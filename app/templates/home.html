@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Home - Contract Management{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Welcome</h1>
+
+{% if not db_ok %}
+  <div class="alert alert-danger" role="alert">
+    Cannot reach the database. Check DB_CONNECTION_STRING and that SQL Server is running.
+  </div>
+{% elif department %}
+  <div class="alert alert-success" role="alert">
+    Database connected. First department: <strong>{{ department.name }}</strong>
+    (id {{ department.department_id }}).
+  </div>
+{% else %}
+  <div class="alert alert-warning" role="alert">
+    Database connected, but the departments table is empty.
+    In development, run <code>python -m db.migrate --seed-dev</code>.
+  </div>
+{% endif %}
+{% endblock %}
