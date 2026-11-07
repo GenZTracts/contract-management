@@ -1,0 +1,7 @@
+-- seed_dev.sql
+-- DEVELOPMENT ONLY. Synthetic data only. Not a migration; the runner applies it
+-- only with --seed-dev and only when APP_ENV=development.
+-- Safe to run more than once.
+
+IF NOT EXISTS (SELECT 1 FROM departments WHERE name = N'Synthetic Cardiology')
+    INSERT INTO departments (name) VALUES (N'Synthetic Cardiology');
