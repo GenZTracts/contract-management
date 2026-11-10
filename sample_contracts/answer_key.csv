@@ -1,0 +1,21 @@
+filename,counterparty,contract_type,services,start_date,end_date,auto_renew,notice_period_days,value,department,has_approval_page
+c01_equipment_lease_pinegrove.pdf,Pinegrove Meridian Corp.,equipment lease,Lease of two bedside patient-monitoring systems with installation and staff training,2024-12-01,2026-11-30,no,,81600,Synthetic Cardiology,yes
+c02_staffing_agency_harrowgate.pdf,Harrowgate Solutions Inc.,staffing agency,Provision of temporary registered nurses for per-diem and weekend coverage,2024-07-01,2026-06-30,yes,90,148800,Synthetic Radiology,no
+c03_software_license_northcrest.pdf,Northcrest Interim Group LLC,software license,"Subscription license for scheduling and workflow software, up to 75 named users",2023-03-01,2026-02-28,yes,60,72000,Synthetic Emergency,yes
+c04_maintenance_vantage.pdf,Vantage Orchard Inc.,maintenance,Preventive maintenance and repair of patient-monitoring equipment with quarterly visits,2025-05-01,2026-04-30,no,,148500,Synthetic Laboratory,no
+c05_supplies_galewind.pdf,Galewind Enterprises LLC,supplies,"Supply of disposable gloves, gowns and masks delivered monthly",2026-03-01,2029-02-28,yes,30,252000,Synthetic Pharmacy,yes
+c06_consulting_opaline.pdf,Opaline Works LLC,consulting,Advisory services to review departmental workflows and recommend efficiency improvements,2025-11-01,2026-10-31,yes,30,92000,Synthetic Cardiology,no
+c07_equipment_lease_mistral.pdf,Mistral Ridge Services Ltd.,equipment lease,"Lease of one mobile diagnostic imaging cart, including delivery and calibration",2025-04-01,2028-03-31,yes,60,1250000,Synthetic Radiology,no
+c08_staffing_agency_tanglewood.pdf,Tanglewood Dynamics Inc.,staffing agency,Provision of locum tenens clinical coverage on an as-needed basis,2025-02-01,2027-01-31,no,,115000,Synthetic Emergency,yes
+c09_software_license_ironvale.pdf,Ironvale Systems Corp.,software license,"Site license for a clinical reporting application, including updates",2025-06-01,2027-03-15,no,,18250,Synthetic Laboratory,no
+c10_maintenance_thistledown.pdf,Thistledown Co.,maintenance,Annual service plan for HVAC and air-handling units serving clinical areas,2024-01-01,2026-12-31,yes,120,415000,Synthetic Pharmacy,yes
+c11_supplies_fernbrook.pdf,Fernbrook Associates LLC,supplies,Supply of sterile dressings and wound-care consumables on standing order,2026-03-01,2027-01-31,yes,90,28900,Synthetic Cardiology,no
+c12_consulting_redwillow.pdf,Redwillow Partners LLC,consulting,Consulting on quality-reporting readiness and documentation practices,2026-06-01,2027-05-31,no,,222000,Synthetic Radiology,yes
+c13_equipment_lease_sunmeadow.pdf,Sunmeadow Logistics Inc.,equipment lease,Lease of a refrigerated specimen storage unit and temperature alarm system,2025-07-01,2027-01-15,no,,63200,Synthetic Emergency,no
+c14_staffing_agency_waverly.pdf,Waverly Quay Ltd.,staffing agency,Supply of contract medical technologists for peak-volume periods,2026-08-01,2028-07-31,yes,90,234000,Synthetic Laboratory,yes
+c15_software_license_ashenford.pdf,Ashenford Labs Inc.,software license,"Hosted license for an inventory tracking application, up to 40 users",2025-10-01,2027-09-30,no,,540000,Synthetic Pharmacy,no
+c16_maintenance_quillfeather.pdf,Quillfeather Partners LLC,maintenance,On-call repair and calibration of diagnostic instruments with 24-hour response,2026-09-01,2028-02-29,yes,60,129600,Synthetic Cardiology,no
+c17_supplies_kestrel.pdf,Kestrel Hollow LLC,supplies,Supply of laboratory reagents and sample containers delivered every two weeks,2026-10-01,2031-09-30,yes,120,2400000,Synthetic Radiology,yes
+c18_consulting_marrowbank.pdf,Marrowbank Holdings Inc.,consulting,Consulting engagement to assess supply-chain practices and propose savings,2026-07-01,2027-06-30,no,,176400,Synthetic Emergency,no
+c19_equipment_lease_brindlemoor.pdf,Brindlemoor Technologies Inc.,equipment lease,Lease of four infusion pump stations with scheduled replacement of worn parts,2026-01-01,2027-12-31,no,,620000,Synthetic Laboratory,yes
+c20_staffing_agency_copperleaf.pdf,Copperleaf Group LLC,staffing agency,Placement of temporary clinical support technicians and unit clerks,2025-09-01,2026-08-31,no,,36750,Synthetic Pharmacy,yes
