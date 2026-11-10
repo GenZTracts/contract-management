@@ -1,0 +1,6 @@
+# Only needed to regenerate the synthetic sample contracts
+# (scripts/generate_sample_contracts.py). Not used by the app itself.
+reportlab==5.1.0
+pillow==13.0.0
+numpy==2.5.4
+pypdfium2==5.15.1
