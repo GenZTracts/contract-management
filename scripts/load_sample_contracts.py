@@ -3,7 +3,7 @@
     python -m scripts.load_sample_contracts
 
 Run `python -m db.migrate --seed-dev` first. Safe to run twice: a row whose
-pdf_filename already exists is skipped. The whole load is one transaction.
+pdf_path already exists is skipped. The whole load is one transaction.
 All SQL lives in db/queries.py; this script only calls those functions.
 """
 
@@ -53,7 +53,7 @@ def load(rows: list[dict], cursor) -> tuple[int, int]:
             auto_renew=row["auto_renew"].strip().lower() == "yes",
             notice_period_days=int(notice) if notice.strip() else None,
             value=Decimal(row["value"]),
-            pdf_filename=row["filename"],
+            pdf_path=row["filename"],
         )
         inserted += 1
     return inserted, skipped

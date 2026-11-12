@@ -1,4 +1,5 @@
 import logging
+import os
 from pathlib import Path
 
 import pyodbc
@@ -13,13 +14,13 @@ from db.queries import (
     CATEGORY_NAMES,
     get_contract,
     get_contract_counts,
-    get_contract_pdf_filename,
+    get_contract_pdf_path,
     get_first_department,
     list_contracts,
 )
 
 APP_DIR = Path(__file__).parent
-SAMPLE_CONTRACTS_DIR = (APP_DIR.parent / "sample_contracts").resolve()
+DEFAULT_PDF_BASE_DIR = APP_DIR.parent / "sample_contracts"
 
 app = FastAPI(title="Hospital Contract Management")
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
@@ -97,27 +98,44 @@ def contract_detail(request: Request, contract_id: int):
     )
 
 
-def _safe_pdf_path(filename: str | None) -> Path | None:
-    """The file inside sample_contracts/, or None if the name is unsafe."""
-    if not filename or "/" in filename or "\\" in filename:
+def pdf_base_dir() -> Path:
+    """The folder PDFs are read from: PDF_BASE_DIR, or sample_contracts if unset.
+
+    Read on every call. A relative value is relative to the project folder.
+    """
+    value = os.environ.get("PDF_BASE_DIR", "").strip()
+    if not value:
+        return DEFAULT_PDF_BASE_DIR
+    path = Path(value)
+    return path if path.is_absolute() else APP_DIR.parent / path
+
+
+def _safe_pdf_path(stored_path: str | None) -> Path | None:
+    """The file for a stored relative path, or None if it is unsafe or missing."""
+    if not stored_path:
         return None
-    if ".." in filename or "\0" in filename:
+    if "\\" in stored_path or "\0" in stored_path or ".." in stored_path:
         return None
-    path = (SAMPLE_CONTRACTS_DIR / filename).resolve()
-    if path.parent != SAMPLE_CONTRACTS_DIR or not path.is_file():
+    if stored_path.startswith("/") or stored_path[1:2] == ":":
+        return None  # absolute, or a Windows drive path such as C:/x
+    if any(part in ("", ".") for part in stored_path.split("/")):
         return None
-    return path
+    base = pdf_base_dir().resolve()
+    target = (base / stored_path).resolve()  # follows symlinks
+    if not target.is_relative_to(base) or not target.is_file():
+        return None
+    return target
 
 
 @app.get("/contracts/{contract_id}/pdf")
 def contract_pdf(contract_id: int):
-    # The file name comes from the database, never from the URL.
+    # The path comes from the database, never from the URL.
     try:
-        filename = get_contract_pdf_filename(contract_id)
+        stored_path = get_contract_pdf_path(contract_id)
     except (pyodbc.Error, RuntimeError):
-        log.exception("Could not load PDF name for contract %s", contract_id)
+        log.exception("Could not load PDF path for contract %s", contract_id)
         raise HTTPException(status_code=503, detail="Database unavailable")
-    path = _safe_pdf_path(filename)
+    path = _safe_pdf_path(stored_path)
     if path is None:
         raise HTTPException(status_code=404)
     return FileResponse(

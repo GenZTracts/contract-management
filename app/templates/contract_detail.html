@@ -22,7 +22,7 @@
     <dt class="col-sm-3">Notice period</dt>
     <dd class="col-sm-9">{% if contract.notice_period_days is none %}None{% else %}{{ contract.notice_period_days }} days{% endif %}</dd>
     <dt class="col-sm-3">Value</dt><dd class="col-sm-9">{{ contract.value | money }}</dd>
-    <dt class="col-sm-3">PDF file</dt><dd class="col-sm-9">{{ contract.pdf_filename }}</dd>
+    <dt class="col-sm-3">PDF path</dt><dd class="col-sm-9">{{ contract.pdf_path }}</dd>
     <dt class="col-sm-3">Created by (user id)</dt><dd class="col-sm-9">{{ contract.created_by }}</dd>
     <dt class="col-sm-3">Created at</dt><dd class="col-sm-9">{{ contract.created_at }}</dd>
   </dl>

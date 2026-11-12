@@ -14,6 +14,7 @@ Read [CLAUDE.md](CLAUDE.md) for the stack and project rules. Use synthetic data 
 2. Install the Microsoft ODBC Driver 18 for SQL Server (and unixODBC on macOS/Linux).
 3. Create an empty database on SQL Server Express (for example `contracts_dev`).
 4. Copy `.env.example` to `.env` and set `DB_CONNECTION_STRING`.
+   Optionally set `PDF_BASE_DIR`, the folder PDFs are read from (default `sample_contracts`; production: a share such as `\\nas01\contracts`).
 5. Apply migrations, and in development add the synthetic seed row:
    ```
    python -m db.migrate --seed-dev

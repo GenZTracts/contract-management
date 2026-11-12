@@ -33,9 +33,9 @@ def get_user_id_by_email(cursor, email: str) -> int | None:
     return row.user_id if row else None
 
 
-def contract_exists(cursor, pdf_filename: str) -> bool:
-    sql = "SELECT 1 FROM contracts WHERE pdf_filename = ?"
-    return cursor.execute(sql, pdf_filename).fetchone() is not None
+def contract_exists(cursor, pdf_path: str) -> bool:
+    sql = "SELECT 1 FROM contracts WHERE pdf_path = ?"
+    return cursor.execute(sql, pdf_path).fetchone() is not None
 
 
 def insert_contract(
@@ -53,13 +53,13 @@ def insert_contract(
     auto_renew,
     notice_period_days,
     value,
-    pdf_filename,
+    pdf_path,
 ) -> None:
     sql = """
         INSERT INTO contracts (
             title, department_id, created_by, status,
             counterparty, contract_type, services, start_date, end_date,
-            auto_renew, notice_period_days, value, pdf_filename
+            auto_renew, notice_period_days, value, pdf_path
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """
     cursor.execute(
@@ -76,7 +76,7 @@ def insert_contract(
         auto_renew,
         notice_period_days,
         value,
-        pdf_filename,
+        pdf_path,
     )
 
 
@@ -184,7 +184,7 @@ def get_contract(contract_id: int) -> dict | None:
                c.created_by, c.status, c.created_at,
                c.counterparty, c.contract_type, c.services,
                c.start_date, c.end_date, c.auto_renew, c.notice_period_days,
-               c.value, c.pdf_filename
+               c.value, c.pdf_path
         FROM contracts AS c
         JOIN departments AS d ON d.department_id = c.department_id
         WHERE c.contract_id = ?
@@ -209,16 +209,16 @@ def get_contract(contract_id: int) -> dict | None:
         "auto_renew": bool(r.auto_renew),
         "notice_period_days": r.notice_period_days,
         "value": r.value,
-        "pdf_filename": r.pdf_filename,
+        "pdf_path": r.pdf_path,
     }
 
 
-def get_contract_pdf_filename(contract_id: int) -> str | None:
-    """The stored PDF file name for a contract, or None if no such contract.
+def get_contract_pdf_path(contract_id: int) -> str | None:
+    """The stored PDF path (relative to PDF_BASE_DIR) for a contract, or None if no such contract.
 
     Department visibility rules are not written yet. Add them here, once.
     """
-    sql = "SELECT pdf_filename FROM contracts WHERE contract_id = ?"
+    sql = "SELECT pdf_path FROM contracts WHERE contract_id = ?"
     with get_connection() as conn:
         row = conn.cursor().execute(sql, contract_id).fetchone()
-    return row.pdf_filename if row else None
+    return row.pdf_path if row else None
