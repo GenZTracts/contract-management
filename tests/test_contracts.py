@@ -42,12 +42,20 @@ def test_contracts_page_shows_rows(monkeypatch):
         "Alpha Test Co.",
         "supplies",
         "Synthetic Cardiology",
-        "2026-12-31",
+        "Dec 31, 2026",
         "Approved",
     ):
         assert text in response.text
     assert "$1,234,567.50" in response.text
     assert "$500.00" in response.text
+    assert "Jun 30, 2027" in response.text
+    assert "2026-12-31" not in response.text
+
+
+def test_display_date_filter():
+    assert main.display_date(date(2026, 12, 31)) == "Dec 31, 2026"
+    assert main.display_date(date(2027, 1, 5)) == "Jan 5, 2027"
+    assert main.display_date(None) == ""
 
 
 def test_contracts_page_keeps_query_order(monkeypatch):

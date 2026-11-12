@@ -3,19 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Contract Management{% endblock %}</title>
+  <title>{% block title %}Home{% endblock %} | {{ APP_NAME }}</title>
   <link rel="stylesheet" href="{{ url_for('static', path='css/bootstrap.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}">
 </head>
 <body>
-  <nav class="navbar navbar-dark bg-dark">
-    <div class="container">
-      <a class="navbar-brand" href="/">Hospital Contract Management</a>
-      <ul class="navbar-nav flex-row">
-        <li class="nav-item"><a class="nav-link" href="/contracts">Contracts</a></li>
-      </ul>
+  <header class="app-header">
+    <div class="container app-header-inner">
+      <a class="app-brand" href="/">{{ APP_NAME }}</a>
+      <nav class="app-nav" aria-label="Main">
+        <a href="/">Dashboard</a>
+        <a href="/contracts">Contracts</a>
+      </nav>
     </div>
-  </nav>
-  <main class="container py-4">
+  </header>
+  <main class="container app-main">
     {% block content %}{% endblock %}
   </main>
 </body>

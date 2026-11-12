@@ -7,14 +7,33 @@ Every query is parameterized; never build SQL from user input.
 from db.connection import get_connection
 
 
-def get_first_department() -> dict | None:
-    """Read one row to prove the database connection works."""
-    sql = "SELECT TOP (1) department_id, name FROM departments ORDER BY department_id"
+def get_admin_display_name() -> str | None:
+    """Display name of the seeded Admin user, or None if there is none."""
+    sql = "SELECT TOP (1) display_name FROM users WHERE role = ? ORDER BY user_id"
     with get_connection() as conn:
-        row = conn.cursor().execute(sql).fetchone()
-    if row is None:
-        return None
-    return {"department_id": row.department_id, "name": row.name}
+        row = conn.cursor().execute(sql, "Admin").fetchone()
+    return row.display_name if row else None
+
+
+LIST_DEPARTMENTS_WITH_COUNTS_SQL = """
+    SELECT d.name, COUNT(c.contract_id) AS contract_count
+    FROM departments AS d
+    LEFT JOIN contracts AS c ON c.department_id = d.department_id
+    GROUP BY d.department_id, d.name
+    ORDER BY d.name
+"""
+
+
+def list_departments_with_counts() -> list[dict]:
+    """Every department with its number of contracts, sorted by name.
+
+    Departments with no contracts are included (LEFT JOIN). Department
+    visibility rules are not written yet, so this counts every contract.
+    Add them here, once, when they exist.
+    """
+    with get_connection() as conn:
+        rows = conn.cursor().execute(LIST_DEPARTMENTS_WITH_COUNTS_SQL).fetchall()
+    return [{"name": r.name, "contract_count": r.contract_count} for r in rows]
 
 
 # --- Loader queries -----------------------------------------------------------

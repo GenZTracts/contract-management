@@ -1,0 +1,163 @@
+/* Application styles, layered on top of the self-hosted Bootstrap.
+   System font stack only; no web fonts, no CDN, no JavaScript. */
+:root {
+  --navy: #12294a;
+  --navy-dark: #0c1c35;
+  --teal: #0f8b8d;
+  --teal-dark: #0b6e70;
+  --page-bg: #f4f6f8;
+  --text: #1f2933;
+  --muted: #5f6c7b;
+  --border: #dde3ea;
+  --shadow: 0 1px 3px rgba(18, 41, 74, 0.08), 0 4px 12px rgba(18, 41, 74, 0.06);
+  --bs-link-color: var(--teal-dark);
+  --bs-link-hover-color: var(--navy);
+  --bs-link-color-rgb: 11, 110, 112;
+  --bs-link-hover-color-rgb: 18, 41, 74;
+}
+
+body {
+  background: var(--page-bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+    Arial, sans-serif;
+  line-height: 1.5;
+}
+
+/* Header */
+.app-header {
+  background: var(--navy);
+  border-bottom: 3px solid var(--teal);
+}
+.app-header-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1.5rem;
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+.app-brand {
+  color: #fff;
+  font-size: 1.15rem;
+  font-weight: 600;
+  text-decoration: none;
+  letter-spacing: 0.01em;
+}
+.app-brand:hover { color: #fff; }
+.app-nav { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; }
+.app-nav a {
+  color: #c9d6e8;
+  text-decoration: none;
+  padding: 0.25rem 0;
+  border-bottom: 2px solid transparent;
+}
+.app-nav a:hover { color: #fff; border-bottom-color: var(--teal); }
+
+/* Layout and headings */
+.app-main { padding-top: 2rem; padding-bottom: 3rem; }
+.page-title {
+  color: var(--navy);
+  font-size: 1.75rem;
+  font-weight: 600;
+  margin-bottom: 1.5rem;
+}
+.section-title {
+  color: var(--navy);
+  font-size: 1.2rem;
+  font-weight: 600;
+  margin-bottom: 0.75rem;
+}
+
+/* Cards */
+.app-card {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  box-shadow: var(--shadow);
+}
+.stat-link { display: block; color: inherit; text-decoration: none; }
+.stat-card { border-top: 4px solid var(--teal); transition: box-shadow 0.15s; }
+.stat-link:hover .stat-card { box-shadow: 0 2px 6px rgba(18, 41, 74, 0.14), 0 8px 20px rgba(18, 41, 74, 0.1); }
+.stat-active { border-top-color: #2e8b57; }
+.stat-expired { border-top-color: #c0392b; }
+.stat-due { border-top-color: #d68910; }
+.stat-label {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.stat-card .display-6 { color: var(--navy); font-weight: 600; }
+
+/* Departments */
+.dept-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 1.25rem;
+}
+.dept-count {
+  background: #e3f3f3;
+  color: var(--teal-dark);
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 0.1rem 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tables */
+.app-table { --bs-table-bg: transparent; }
+.app-table thead th {
+  background: #eef2f6;
+  color: var(--navy);
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+.app-table th, .app-table td { padding: 0.8rem 1rem; vertical-align: middle; }
+.app-table tbody tr:hover { background: #f1f8f8; }
+.app-table td.text-end { font-variant-numeric: tabular-nums; }
+
+/* Detail page */
+.detail-list dt { color: var(--muted); font-weight: 600; padding-top: 0.4rem; padding-bottom: 0.4rem; }
+.detail-list dd { padding-top: 0.4rem; padding-bottom: 0.4rem; margin-bottom: 0; overflow-wrap: anywhere; }
+@media (min-width: 576px) {
+  .detail-list dt, .detail-list dd { border-bottom: 1px solid #eef1f4; }
+}
+@media (max-width: 575.98px) {
+  .detail-list dd { border-bottom: 1px solid #eef1f4; }
+}
+
+/* Buttons */
+.btn-primary {
+  --bs-btn-bg: var(--teal);
+  --bs-btn-border-color: var(--teal);
+  --bs-btn-hover-bg: var(--teal-dark);
+  --bs-btn-hover-border-color: var(--teal-dark);
+  --bs-btn-active-bg: var(--teal-dark);
+  --bs-btn-active-border-color: var(--teal-dark);
+}
+.btn-link { color: var(--teal-dark); }
+
+/* Error panel */
+.error-panel {
+  background: #fdf0ee;
+  border: 1px solid #f1c3bc;
+  border-left: 5px solid #c0392b;
+  border-radius: 0.6rem;
+  color: #7a2218;
+  padding: 1rem 1.25rem;
+}
+
+/* Narrow phones */
+@media (max-width: 575.98px) {
+  .app-main { padding-top: 1.25rem; padding-bottom: 2rem; }
+  .page-title { font-size: 1.4rem; margin-bottom: 1rem; }
+  .app-brand { font-size: 1rem; }
+}

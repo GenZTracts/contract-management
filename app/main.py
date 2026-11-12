@@ -1,5 +1,6 @@
 import logging
 import os
+from datetime import date
 from pathlib import Path
 
 import pyodbc
@@ -12,20 +13,51 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from db.queries import (
     CATEGORY_NAMES,
+    get_admin_display_name,
     get_contract,
     get_contract_counts,
     get_contract_pdf_path,
-    get_first_department,
     list_contracts,
+    list_departments_with_counts,
 )
 
+APP_NAME = "Gifford HealthCare Contract Management System"
 APP_DIR = Path(__file__).parent
 DEFAULT_PDF_BASE_DIR = APP_DIR.parent / "sample_contracts"
 
-app = FastAPI(title="Hospital Contract Management")
+app = FastAPI(title=APP_NAME)
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=APP_DIR / "templates")
+templates.env.globals["APP_NAME"] = APP_NAME
 templates.env.filters["money"] = lambda v: f"${v:,.2f}"
+
+MONTHS = (
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+)  # fixed names, so the server locale never matters
+
+
+def display_date(value: date | None) -> str:
+    """The one place the display format is defined: 'Dec 31, 2026'.
+
+    Display only. Sorting and category rules use the real dates in the database.
+    """
+    if value is None:
+        return ""
+    return f"{MONTHS[value.month - 1]} {value.day}, {value.year}"
+
+
+templates.env.filters["display_date"] = display_date
 log = logging.getLogger(__name__)
 
 
@@ -37,23 +69,38 @@ async def http_error(request: Request, exc: StarletteHTTPException):
     return await http_exception_handler(request, exc)
 
 
+def current_user() -> str | None:
+    """Display name of the signed-in user.
+
+    There is no login yet, so this returns the seeded Admin user's name.
+    Real login replaces this function later.
+    """
+    return get_admin_display_name()
+
+
 @app.get("/")
 def home(request: Request):
     try:
-        department = get_first_department()
+        user_name = current_user()
         counts = get_contract_counts()
+        departments = list_departments_with_counts()
     except (pyodbc.Error, RuntimeError):
-        log.exception("Home page database check failed")
+        log.exception("Dashboard could not load")
         return templates.TemplateResponse(
             request,
             "home.html",
-            {"db_ok": False, "department": None, "counts": None},
+            {"db_ok": False, "user_name": None, "counts": None, "departments": []},
             status_code=503,
         )
     return templates.TemplateResponse(
         request,
         "home.html",
-        {"db_ok": True, "department": department, "counts": counts},
+        {
+            "db_ok": True,
+            "user_name": user_name,
+            "counts": counts,
+            "departments": departments,
+        },
     )
 
 

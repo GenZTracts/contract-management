@@ -1,13 +1,14 @@
 {% extends "base.html" %}
-{% block title %}Contracts{% endblock %}
+{% block title %}{{ heading }} contracts{% endblock %}
 {% block content %}
-<h1 class="h3 mb-3">{{ heading }} contracts{% if db_ok %} ({{ contracts | length }}){% endif %}</h1>
+<h1 class="page-title">{{ heading }} contracts{% if db_ok %} ({{ contracts | length }}){% endif %}</h1>
 {% if not db_ok %}
-  <div class="alert alert-danger">Contracts could not be loaded because the database is unavailable.</div>
+  <div class="error-panel" role="alert">Contracts could not be loaded because the database is unavailable.</div>
 {% elif not contracts %}
   <p class="text-muted">No contracts found.</p>
 {% else %}
-  <table class="table table-striped">
+  <div class="card app-card"><div class="table-responsive">
+  <table class="table app-table mb-0">
     <thead>
       <tr>
         <th>Counterparty</th>
@@ -24,12 +25,13 @@
         <td><a href="/contracts/{{ c.contract_id }}">{{ c.counterparty }}</a></td>
         <td>{{ c.contract_type }}</td>
         <td>{{ c.department }}</td>
-        <td>{{ c.end_date }}</td>
+        <td>{{ c.end_date | display_date }}</td>
         <td class="text-end">{{ c.value | money }}</td>
         <td>{{ c.status }}</td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
+  </div></div>
 {% endif %}
 {% endblock %}

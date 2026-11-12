@@ -52,6 +52,8 @@ def test_detail_page_shows_fields_and_pdf_link(monkeypatch, client):
         "Synthetic Cardiology",
         "60 days",
         "$1,000.00",
+        "Jan 1, 2026",
+        "Jan 1, 2027",
     ):
         assert text in response.text
     assert 'href="/contracts/5/pdf"' in response.text

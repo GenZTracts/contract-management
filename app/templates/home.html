@@ -1,56 +1,62 @@
 {% extends "base.html" %}
-{% block title %}Home - Contract Management{% endblock %}
+{% block title %}Dashboard{% endblock %}
 {% block content %}
-<h1 class="h3 mb-3">Welcome</h1>
-
 {% if not db_ok %}
-  <div class="alert alert-danger" role="alert">
-    Cannot reach the database. Check DB_CONNECTION_STRING and that SQL Server is running.
-  </div>
-{% elif department %}
-  <div class="alert alert-success" role="alert">
-    Database connected. First department: <strong>{{ department.name }}</strong>
-    (id {{ department.department_id }}).
+  <h1 class="page-title">Dashboard</h1>
+  <div class="error-panel" role="alert">
+    <strong>Cannot reach the database.</strong>
+    Check DB_CONNECTION_STRING and that SQL Server is running.
   </div>
 {% else %}
-  <div class="alert alert-warning" role="alert">
-    Database connected, but the departments table is empty.
-    In development, run <code>python -m db.migrate --seed-dev</code>.
-  </div>
-{% endif %}
+  <h1 class="page-title">Welcome{% if user_name %}, {{ user_name }}{% endif %}</h1>
 
-{% if db_ok and counts %}
-<div class="row g-3">
-  <div class="col-md-4">
-    <a class="text-decoration-none" href="/contracts?category=active">
-    <div class="card border-success h-100" id="card-active">
-      <div class="card-body">
-        <div class="card-title text-success">Active</div>
-        <div class="display-6">{{ counts.active }}</div>
-      </div>
+  <div class="row g-3 mb-4">
+    <div class="col-12 col-md-4">
+      <a class="stat-link" href="/contracts?category=active">
+        <div class="card app-card stat-card stat-active h-100" id="card-active">
+          <div class="card-body">
+            <div class="stat-label">Active</div>
+            <div class="display-6">{{ counts.active }}</div>
+          </div>
+        </div>
+      </a>
     </div>
-    </a>
-  </div>
-  <div class="col-md-4">
-    <a class="text-decoration-none" href="/contracts?category=expired">
-    <div class="card border-danger h-100" id="card-expired">
-      <div class="card-body">
-        <div class="card-title text-danger">Expired</div>
-        <div class="display-6">{{ counts.expired }}</div>
-      </div>
+    <div class="col-12 col-md-4">
+      <a class="stat-link" href="/contracts?category=expired">
+        <div class="card app-card stat-card stat-expired h-100" id="card-expired">
+          <div class="card-body">
+            <div class="stat-label">Expired</div>
+            <div class="display-6">{{ counts.expired }}</div>
+          </div>
+        </div>
+      </a>
     </div>
-    </a>
-  </div>
-  <div class="col-md-4">
-    <a class="text-decoration-none" href="/contracts?category=coming_due">
-    <div class="card border-warning h-100" id="card-coming-due">
-      <div class="card-body">
-        <div class="card-title text-warning-emphasis">Coming Due</div>
-        <div class="display-6">{{ counts.coming_due }}</div>
-      </div>
+    <div class="col-12 col-md-4">
+      <a class="stat-link" href="/contracts?category=coming_due">
+        <div class="card app-card stat-card stat-due h-100" id="card-coming-due">
+          <div class="card-body">
+            <div class="stat-label">Coming Due</div>
+            <div class="display-6">{{ counts.coming_due }}</div>
+          </div>
+        </div>
+      </a>
     </div>
-    </a>
   </div>
-</div>
+
+  <h2 class="section-title">Departments</h2>
+  <div class="card app-card" id="departments">
+    {% if departments %}
+    <ul class="list-group list-group-flush">
+      {% for d in departments %}
+      <li class="list-group-item dept-row">
+        <span>{{ d.name }}</span>
+        <span class="dept-count">{{ d.contract_count }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="card-body text-muted">No departments yet.</div>
+    {% endif %}
+  </div>
 {% endif %}
 {% endblock %}
