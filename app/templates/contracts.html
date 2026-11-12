@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Contracts{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Contracts</h1>
+{% if not db_ok %}
+  <div class="alert alert-danger">Contracts could not be loaded because the database is unavailable.</div>
+{% elif not contracts %}
+  <p class="text-muted">No contracts found.</p>
+{% else %}
+  <table class="table table-striped">
+    <thead>
+      <tr>
+        <th>Counterparty</th>
+        <th>Contract type</th>
+        <th>Department</th>
+        <th>End date</th>
+        <th class="text-end">Value</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for c in contracts %}
+      <tr>
+        <td>{{ c.counterparty }}</td>
+        <td>{{ c.contract_type }}</td>
+        <td>{{ c.department }}</td>
+        <td>{{ c.end_date }}</td>
+        <td class="text-end">{{ c.value | money }}</td>
+        <td>{{ c.status }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endif %}
+{% endblock %}
