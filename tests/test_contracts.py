@@ -28,37 +28,43 @@ FAKE_ROWS = [
 ]
 
 
-def _get(monkeypatch, fake):
+def _get(monkeypatch, fake, url="/contracts"):
     # Fake the query function so the test needs no SQL Server.
     monkeypatch.setattr(main, "list_contracts", fake)
-    return TestClient(main.app).get("/contracts")
+    return TestClient(main.app).get(url)
 
 
 def test_contracts_page_shows_rows(monkeypatch):
-    response = _get(monkeypatch, lambda: FAKE_ROWS)
+    response = _get(monkeypatch, lambda category=None: FAKE_ROWS)
 
     assert response.status_code == 200
-    for text in ("Alpha Test Co.", "supplies", "Synthetic Cardiology", "2026-12-31", "Approved"):
+    for text in (
+        "Alpha Test Co.",
+        "supplies",
+        "Synthetic Cardiology",
+        "2026-12-31",
+        "Approved",
+    ):
         assert text in response.text
     assert "$1,234,567.50" in response.text
     assert "$500.00" in response.text
 
 
 def test_contracts_page_keeps_query_order(monkeypatch):
-    response = _get(monkeypatch, lambda: FAKE_ROWS)
+    response = _get(monkeypatch, lambda category=None: FAKE_ROWS)
 
     assert response.text.index("Alpha Test Co.") < response.text.index("Beta Test Co.")
 
 
 def test_contracts_page_empty_state(monkeypatch):
-    response = _get(monkeypatch, lambda: [])
+    response = _get(monkeypatch, lambda category=None: [])
 
     assert response.status_code == 200
     assert "No contracts found." in response.text
 
 
 def test_contracts_page_database_error_gives_503(monkeypatch):
-    def broken():
+    def broken(category=None):
         raise pyodbc.Error("db down")
 
     response = _get(monkeypatch, broken)
@@ -68,6 +74,43 @@ def test_contracts_page_database_error_gives_503(monkeypatch):
 
 
 def test_navbar_links_to_contracts(monkeypatch):
-    response = _get(monkeypatch, lambda: [])
+    response = _get(monkeypatch, lambda category=None: [])
 
     assert 'href="/contracts"' in response.text
+
+
+def test_heading_shows_all_and_row_count(monkeypatch):
+    response = _get(monkeypatch, lambda category=None: FAKE_ROWS)
+
+    assert "All contracts (2)" in response.text
+
+
+def test_category_is_passed_and_shown_in_heading(monkeypatch):
+    seen = []
+
+    def fake(category=None):
+        seen.append(category)
+        return FAKE_ROWS[:1]
+
+    response = _get(monkeypatch, fake, "/contracts?category=coming_due")
+
+    assert response.status_code == 200
+    assert seen == ["coming_due"]
+    assert "Coming due contracts (1)" in response.text
+
+
+def test_invalid_category_gives_404(monkeypatch):
+    def must_not_run(category=None):
+        raise AssertionError("database should not be queried")
+
+    response = _get(monkeypatch, must_not_run, "/contracts?category=bogus")
+
+    assert response.status_code == 404
+    assert "Not found" in response.text
+
+
+def test_rows_link_to_detail_pages(monkeypatch):
+    response = _get(monkeypatch, lambda category=None: FAKE_ROWS)
+
+    assert 'href="/contracts/1"' in response.text
+    assert 'href="/contracts/2"' in response.text

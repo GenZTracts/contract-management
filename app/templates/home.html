@@ -18,4 +18,39 @@
     In development, run <code>python -m db.migrate --seed-dev</code>.
   </div>
 {% endif %}
+
+{% if db_ok and counts %}
+<div class="row g-3">
+  <div class="col-md-4">
+    <a class="text-decoration-none" href="/contracts?category=active">
+    <div class="card border-success h-100" id="card-active">
+      <div class="card-body">
+        <div class="card-title text-success">Active</div>
+        <div class="display-6">{{ counts.active }}</div>
+      </div>
+    </div>
+    </a>
+  </div>
+  <div class="col-md-4">
+    <a class="text-decoration-none" href="/contracts?category=expired">
+    <div class="card border-danger h-100" id="card-expired">
+      <div class="card-body">
+        <div class="card-title text-danger">Expired</div>
+        <div class="display-6">{{ counts.expired }}</div>
+      </div>
+    </div>
+    </a>
+  </div>
+  <div class="col-md-4">
+    <a class="text-decoration-none" href="/contracts?category=coming_due">
+    <div class="card border-warning h-100" id="card-coming-due">
+      <div class="card-body">
+        <div class="card-title text-warning-emphasis">Coming Due</div>
+        <div class="display-6">{{ counts.coming_due }}</div>
+      </div>
+    </div>
+    </a>
+  </div>
+</div>
+{% endif %}
 {% endblock %}

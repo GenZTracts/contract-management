@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Contracts{% endblock %}
 {% block content %}
-<h1 class="h3 mb-3">Contracts</h1>
+<h1 class="h3 mb-3">{{ heading }} contracts{% if db_ok %} ({{ contracts | length }}){% endif %}</h1>
 {% if not db_ok %}
   <div class="alert alert-danger">Contracts could not be loaded because the database is unavailable.</div>
 {% elif not contracts %}
@@ -21,7 +21,7 @@
     <tbody>
       {% for c in contracts %}
       <tr>
-        <td>{{ c.counterparty }}</td>
+        <td><a href="/contracts/{{ c.contract_id }}">{{ c.counterparty }}</a></td>
         <td>{{ c.contract_type }}</td>
         <td>{{ c.department }}</td>
         <td>{{ c.end_date }}</td>
