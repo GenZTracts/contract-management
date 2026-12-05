@@ -46,6 +46,7 @@
       <p class="bank-empty">No spend data.</p>
       {% endif %}
     </section>
+    {% include "_dashboard.html" %}
     <p class="bank-subtitle">Showing: {{ scope }}. Sorted by {{ sort.replace("_", " ") }}, {{ "ascending" if order == "asc" else "descending" }}. Click any column heading to sort by it; click it again to reverse.</p>
     <div class="bank-card">
       {% if contracts %}
@@ -72,7 +73,7 @@
           <tr>
             <td>{{ c.department }}</td>
             <td>{{ c.contract_type }}</td>
-            <td>{{ c.vendor }}</td>
+            <td><a class="vendor-link" href="/contracts/{{ c.id }}">{{ c.vendor }}</a></td>
             <td class="num">{{ c.end_date.isoformat() }}</td>
             <td><span class="status-badge status-{{ c.status|lower }}">{{ c.status }}</span></td>
             <td class="num value">${{ "{:,.2f}".format(c.value) }}</td>

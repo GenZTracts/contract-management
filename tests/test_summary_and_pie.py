@@ -125,4 +125,4 @@ def test_page_pie_empty_message(monkeypatch):
     monkeypatch.setattr(main, "spend_by_department", lambda **kw: [])
     text = client.get("/contracts").text
     assert "No spend data." in text
-    assert "<svg" not in text
+    assert "Pie chart of contract value" not in text

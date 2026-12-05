@@ -11,6 +11,19 @@ from app.security import csrf_token_is_signed, new_csrf_token
 APP_DIR = Path(__file__).parent
 templates = Jinja2Templates(directory=APP_DIR / "templates")
 
+
+def short_money(value) -> str:
+    """$2,400,000 -> $2.4M, $415,000 -> $415K, $18,250 -> $18.3K."""
+    v = float(value)
+    if v >= 1_000_000:
+        return f"${v / 1_000_000:.1f}M".replace(".0M", "M")
+    if v >= 1_000:
+        return f"${v / 1_000:.1f}K".replace(".0K", "K")
+    return f"${v:.0f}"
+
+
+templates.env.filters["short_money"] = short_money
+
 SESSION_COOKIE = "session"
 CSRF_COOKIE = "csrf_token"
 

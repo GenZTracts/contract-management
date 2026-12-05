@@ -118,3 +118,52 @@ body {
 .status-expiring { background: #fbf0cf; color: #6b5200; }
 .status-expired { background: #f7e1dc; color: #8a3220; }
 .bank-bar a.brand { font-size: 1.15rem; }
+
+/* Dashboard charts (drawn with HTML + CSS, no JavaScript) */
+.chart-grid { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); margin-bottom: 1.5rem; }
+.chart-card { padding: 1.25rem; }
+.chart-card.wide { grid-column: 1 / -1; }
+.chart-note { color: var(--muted); font-size: 0.82rem; margin: -0.6rem 0 1rem; }
+.hbar-list { list-style: none; margin: 0; padding: 0; }
+.hbar-list li { align-items: center; display: grid; gap: 0.6rem; grid-template-columns: minmax(90px, 36%) 1fr auto; margin-bottom: 0.65rem; }
+.hbar-label { font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbar-track { background: #eef3f0; border-radius: 4px; display: block; height: 16px; }
+.hbar-fill { background: var(--green); border-radius: 4px; display: block; height: 100%; min-width: 3px; }
+.hbar-fill.alt, .col-fill.alt { background: var(--teal); }
+.hbar-value { color: var(--navy); font-size: 0.85rem; font-variant-numeric: tabular-nums; font-weight: 600; min-width: 3.4rem; text-align: right; }
+.cols { align-items: stretch; display: flex; gap: 0.5rem; height: 210px; }
+.col { align-items: center; display: flex; flex: 1 1 0; flex-direction: column; justify-content: flex-end; min-width: 0; }
+.col-count { color: var(--navy); font-size: 0.8rem; font-variant-numeric: tabular-nums; font-weight: 600; }
+.col-bar { align-items: flex-end; display: flex; flex: 1; width: 100%; }
+.col-fill { background: var(--green); border-radius: 4px 4px 0 0; display: block; min-height: 2px; width: 100%; }
+.col-label { color: var(--muted); font-size: 0.68rem; line-height: 1.15; margin-top: 0.3rem; text-align: center; }
+.cols.hist { height: 230px; }
+.scatter-svg { height: auto; max-width: 100%; width: 100%; }
+.scatter-svg .grid { stroke: #e3e8ee; stroke-width: 1; }
+.scatter-svg .axis { stroke: #9aa5b1; stroke-width: 1; }
+.scatter-svg .today-line { stroke: var(--navy); stroke-dasharray: 4 3; stroke-width: 1; }
+.scatter-svg .tick { fill: var(--muted); font-size: 11px; }
+.scatter-legend { color: var(--muted); display: flex; font-size: 0.82rem; gap: 1.2rem; list-style: none; margin: 0.5rem 0 0; padding: 0; }
+.scatter-legend svg { margin-right: 0.3rem; vertical-align: -2px; }
+
+/* Contract detail page */
+.vendor-link { color: var(--navy); font-weight: 500; text-decoration: none; }
+.vendor-link:hover { color: var(--green); text-decoration: underline; }
+.crumb { font-size: 0.9rem; margin-bottom: 0.6rem; }
+.crumb a { color: var(--green); text-decoration: none; }
+.detail-head { align-items: flex-start; display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; }
+.status-large { font-size: 0.9rem; padding: 0.3rem 1rem; }
+.detail-grid { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); margin-bottom: 1.5rem; }
+.detail-card { padding: 1.25rem; }
+.detail-card.wide { grid-column: 1 / -1; }
+.facts { display: grid; gap: 0.55rem 1rem; grid-template-columns: minmax(120px, 38%) 1fr; margin: 0; }
+.facts dt { color: var(--muted); font-size: 0.78rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.facts .money { color: var(--navy); font-size: 1.25rem; font-variant-numeric: tabular-nums; font-weight: 700; }
+.progress { background: #eef3f0; border-radius: 6px; height: 14px; margin-top: 1.1rem; overflow: hidden; }
+.progress-fill { display: block; height: 100%; }
+.status-active-bar { background: var(--green); }
+.status-expiring-bar { background: #c9a227; }
+.status-expired-bar { background: #b5543c; }
+.progress-ends { color: var(--muted); display: flex; font-size: 0.75rem; justify-content: space-between; margin-top: 0.3rem; }
+.detail-warn { background: #f7e1dc; border-radius: 6px; color: #6f2a1a; font-size: 0.88rem; margin: 1rem 0 0; padding: 0.6rem 0.8rem; }

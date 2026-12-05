@@ -7,16 +7,23 @@ from fastapi.staticfiles import StaticFiles
 
 from app import auth
 from app.auth import current_user
-from app.charts import pie_slices
+from app.charts import pie_slices, scatter_chart, with_percent
 from app.templating import APP_DIR, render, templates
 from db.queries import (
     DEFAULT_ORDER,
     DEFAULT_SORT,
     SORT_COLUMNS,
     contract_status_counts,
+    expirations_by_month,
+    get_contract,
     get_first_department,
     list_contracts_for_table,
+    notice_alerts,
+    scatter_points,
+    spend_by_contract_type,
     spend_by_department,
+    top_vendors_by_spend,
+    value_histogram,
     visible_departments,
 )
 
@@ -69,9 +76,34 @@ def contracts(request: Request, sort: str = DEFAULT_SORT, order: str = DEFAULT_O
             "order": order,
             "counts": contract_status_counts(departments=departments),
             "slices": pie_slices(spend_by_department(departments=departments)),
+            "types": with_percent(
+                spend_by_contract_type(departments=departments), "total"
+            ),
+            "vendors": with_percent(
+                top_vendors_by_spend(departments=departments), "total"
+            ),
+            "months": with_percent(
+                expirations_by_month(departments=departments), "count"
+            ),
+            "histogram": with_percent(
+                value_histogram(departments=departments), "count"
+            ),
+            "scatter": scatter_chart(scatter_points(departments=departments)),
+            "alerts": notice_alerts(departments=departments),
             "scope": "All departments"
             if departments is None
             else ", ".join(departments) or "No department assigned",
         },
         user=user,
     )
+
+
+@app.get("/contracts/{contract_id}")
+def contract_detail(request: Request, contract_id: str):
+    user = current_user(request)
+    if user is None:
+        return RedirectResponse("/login", status_code=303)
+    contract = get_contract(contract_id, departments=visible_departments(user))
+    if contract is None:  # also what a contract in another department looks like
+        return render(request, "contract_not_found.html", user=user, status_code=404)
+    return render(request, "contract_detail.html", {"c": contract}, user=user)
