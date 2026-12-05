@@ -7,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app import auth
 from app.auth import current_user
+from app.paging import DEFAULT_PER_PAGE, PER_PAGE_OPTIONS, paginate
 from app.charts import pie_slices, scatter_chart, with_percent
 from app.templating import APP_DIR, render, templates
 from db.queries import (
@@ -102,8 +103,13 @@ def contracts(
     sort: str = DEFAULT_SORT,
     order: str = DEFAULT_ORDER,
     status: str = "",
+    page: str = "1",
+    per_page: str = str(DEFAULT_PER_PAGE),
 ):
-    """The table page. `status` limits it to Active, Expiring or Expired."""
+    """The table page. `status` limits it to Active, Expiring or Expired.
+
+    The table is split into pages of `per_page` contracts (see app/paging.py).
+    """
     user = current_user(request)
     if user is None:
         return RedirectResponse("/login", status_code=303)
@@ -116,14 +122,20 @@ def contracts(
         status = ""
     departments = visible_departments(user)
     counts = contract_status_counts(departments=departments)
+    rows = list_contracts_for_table(
+        sort=sort, order=order, departments=departments, status=status
+    )
+    paged = paginate(rows, page, per_page)
     return render(
         request,
         "contracts.html",
         {
             "active": "contracts",
-            "contracts": list_contracts_for_table(
-                sort=sort, order=order, departments=departments, status=status
-            ),
+            "contracts": paged["items"],
+            "paged": paged,
+            "per_page": paged["per_page"],
+            "per_page_options": PER_PAGE_OPTIONS,
+            "default_per_page": DEFAULT_PER_PAGE,
             "sort": sort,
             "order": order,
             "status": status,

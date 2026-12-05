@@ -37,7 +37,7 @@ def test_dashboard_tab_has_the_visuals_and_no_table(client):
 
 
 def test_contracts_tab_has_the_table_and_no_charts(client):
-    text = client.get("/contracts").text
+    text = client.get("/contracts?per_page=100").text
     assert 'class="bank-table"' in text and text.count('class="vendor-link"') == 20
     for chart in (
         "Contract status summary",
@@ -61,8 +61,8 @@ def test_two_tabs_and_the_right_one_is_active(client, path, active):
     found = tabs(client.get(path).text)
     assert [href for href, _ in found] == ["/dashboard", "/contracts"]
     assert [href for href, is_active in found if is_active] == [active]
-    html = client.get(path).text
-    assert html.count('aria-current="page"') == 1
+    nav = re.search(r'<nav class="tabs".*?</nav>', client.get(path).text, re.S).group(0)
+    assert nav.count('aria-current="page"') == 1  # the pager has its own current page
 
 
 def test_tab_labels(client):

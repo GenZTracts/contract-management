@@ -146,7 +146,7 @@ def test_detail_page_for_an_ended_auto_renew_contract(fake_db):
 
 
 def test_table_vendors_link_to_their_detail_page(fake_db):
-    text = login(fake_db).get("/contracts").text
+    text = login(fake_db).get("/contracts?per_page=100").text
     assert f'href="/contracts/{C01}"' in text
     assert text.count('class="vendor-link"') == 20
 

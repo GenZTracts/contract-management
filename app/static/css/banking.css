@@ -186,3 +186,19 @@ a.stat-tile:focus-visible, .chip:focus-visible, .badge-link:focus-visible { outl
 .chip-n { color: var(--muted); font-variant-numeric: tabular-nums; margin-left: 0.25rem; }
 .chip-on, .chip-on:hover { background: var(--green); border-color: var(--green); color: #fff; }
 .chip-on .chip-n { color: #e6f2ea; }
+
+/* Per-page choice and page numbers */
+.controls-row { align-items: center; display: flex; flex-wrap: wrap; gap: 0.8rem 1.5rem; justify-content: space-between; margin-bottom: 0.9rem; }
+.controls-row .status-filter { margin-bottom: 0; }
+.per-page { align-items: center; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.per-page-label { color: var(--muted); font-size: 0.85rem; }
+.chip-small { font-size: 0.82rem; padding: 0.25rem 0.7rem; }
+.pager { align-items: center; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; justify-content: space-between; padding: 0.8rem 1rem; }
+.pager-info { color: var(--muted); font-size: 0.85rem; }
+.pager-nav { align-items: center; display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.page-btn { border: 1px solid #c9d3de; border-radius: 6px; color: var(--slate); font-size: 0.85rem; font-variant-numeric: tabular-nums; font-weight: 600; min-width: 2.1rem; padding: 0.3rem 0.65rem; text-align: center; text-decoration: none; }
+a.page-btn:hover { border-color: var(--green); color: var(--green-dark); }
+a.page-btn:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+.page-on { background: var(--green); border-color: var(--green); color: #fff; }
+.page-off { color: #aab4be; }
+.page-gap { color: var(--muted); padding: 0 0.15rem; }

@@ -98,7 +98,7 @@ def test_category_sizes_match_the_counts(tmp_path):
 
 @pytest.mark.parametrize("name", ["active", "expiring", "expired"])
 def test_category_page_shows_only_that_status_and_matches_the_tile(client, name):
-    html = client.get(f"/contracts?status={name}").text
+    html = client.get(f"/contracts?status={name}&per_page=100").text
     expected = contract_status_counts()[name]
     assert badges(html) == [name] * expected
     assert f"{name} contracts only" in html
@@ -141,7 +141,7 @@ def test_dashboard_tiles_link_to_their_category(client):
 
 
 def test_table_badges_and_detail_badge_link_to_the_category(client):
-    html = client.get("/contracts").text
+    html = client.get("/contracts?per_page=100").text
     assert re.search(
         r'<a class="badge-link" href="/contracts\?status=(active|expiring|expired)"',
         table(html),
@@ -157,7 +157,7 @@ def test_unknown_or_hostile_status_is_ignored_and_never_echoed(client):
         "%3Cscript%3Ealert(1)%3C%2Fscript%3E",
         "expired%27%20OR%201%3D1",
     ):
-        r = client.get(f"/contracts?status={q}")
+        r = client.get(f"/contracts?status={q}&per_page=100")
         assert r.status_code == 200
         assert len(badges(r.text)) == 20 and "contracts only" not in r.text
         assert "<script>alert" not in r.text
@@ -178,7 +178,7 @@ def test_categories_respect_department_limits(fake_db):
     c.cookies.set("session", fake_db.start_session(uid))
     mine = list_contracts_for_table(departments=["Synthetic Cardiology"])
     for name in ("active", "expiring", "expired"):
-        html = c.get(f"/contracts?status={name}").text
+        html = c.get(f"/contracts?status={name}&per_page=100").text
         want = [m for m in mine if m["status"].lower() == name]
         assert len(badges(html)) == len(want) if want else "No" in html
         for other in ("Radiology", "Pharmacy", "Laboratory", "Emergency"):

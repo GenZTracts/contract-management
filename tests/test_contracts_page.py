@@ -53,7 +53,8 @@ def test_row_count_matches_csv():
     rows = list_contracts_for_table()
     assert len(rows) == len(_csv_rows())
     assert (
-        _contracts_table(client.get("/contracts").text).count("<tr>") == len(rows) + 1
+        _contracts_table(client.get("/contracts?per_page=100").text).count("<tr>")
+        == len(rows) + 1
     )  # + header
 
 
@@ -78,7 +79,7 @@ def test_same_end_date_ordered_by_vendor(tmp_path):
 
 
 def test_known_row_is_formatted():
-    text = client.get("/contracts").text
+    text = client.get("/contracts?per_page=100").text
     assert "Synthetic Cardiology" in text
     assert "Pinegrove Meridian Corp." in text
     assert "$81,600.00" in text
@@ -141,13 +142,13 @@ def test_page_respects_query_and_marks_the_sorted_column():
 
 
 def test_default_page_is_end_date_ascending():
-    text = client.get("/contracts").text
+    text = client.get("/contracts?per_page=100").text
     assert text.count('aria-sort="ascending"') == 1
     assert "/contracts?sort=end_date&amp;order=desc" in text
 
 
 def test_every_column_heading_is_a_sort_link_and_there_is_no_sort_by_form():
-    text = client.get("/contracts").text
+    text = client.get("/contracts?per_page=100").text
     for key in ("department", "contract_type", "vendor", "end_date", "status", "value"):
         assert f"/contracts?sort={key}&amp;order=" in text
     assert text.count("⇅") == 5  # the five columns not currently sorted
@@ -194,7 +195,7 @@ def test_status_column_matches_the_end_date_rules(tmp_path):
 def test_status_badges_appear_and_agree_with_the_tiles():
     text = client.get("/dashboard").text  # the counts are on the dashboard tab
     table = _contracts_table(
-        client.get("/contracts").text
+        client.get("/contracts?per_page=100").text
     )  # the badges on the table tab
     for status, tile in (
         ("Active", "active"),
