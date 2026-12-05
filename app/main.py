@@ -6,7 +6,16 @@ from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from db.queries import get_first_department, list_contracts_for_table
+from app.charts import pie_slices
+from db.queries import (
+    DEFAULT_ORDER,
+    DEFAULT_SORT,
+    SORT_COLUMNS,
+    contract_status_counts,
+    get_first_department,
+    list_contracts_for_table,
+    spend_by_department,
+)
 
 APP_DIR = Path(__file__).parent
 
@@ -31,7 +40,19 @@ def home(request: Request):
 
 
 @app.get("/contracts")
-def contracts(request: Request):
+def contracts(request: Request, sort: str = DEFAULT_SORT, order: str = DEFAULT_ORDER):
+    if sort not in SORT_COLUMNS:
+        sort = DEFAULT_SORT
+    if order not in ("asc", "desc"):
+        order = DEFAULT_ORDER
     return templates.TemplateResponse(
-        request, "contracts.html", {"contracts": list_contracts_for_table()}
+        request,
+        "contracts.html",
+        {
+            "contracts": list_contracts_for_table(sort=sort, order=order),
+            "sort": sort,
+            "order": order,
+            "counts": contract_status_counts(),
+            "slices": pie_slices(spend_by_department()),
+        },
     )

@@ -5,6 +5,7 @@
   --slate: #1f2d3d;
   --muted: #6b7a8c;
   --line: #e3e8ee;
+  --card-border: #c9a227; /* card outline color; change this one value */
   --page: #eef2f6;
 }
 body {
@@ -27,7 +28,7 @@ body {
 .bank-subtitle { color: var(--muted); font-size: 0.9rem; margin-bottom: 1.25rem; }
 .bank-card {
   background: #fff;
-  border: 1px solid var(--line);
+  border: 1px solid var(--card-border);
   border-radius: 8px;
   box-shadow: 0 1px 3px rgba(11, 37, 69, 0.08);
   overflow: hidden;
@@ -58,3 +59,40 @@ body {
 .bank-table .value { color: var(--navy); font-weight: 600; }
 .bank-empty { color: var(--muted); padding: 2rem 1rem; text-align: center; }
 .bank-footer { color: var(--muted); font-size: 0.85rem; padding: 0.75rem 1rem; border-top: 1px solid var(--line); }
+.sort-form { align-items: center; display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 1rem; }
+.sort-form label { color: var(--muted); font-size: 0.8rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.sort-form select {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--slate);
+  padding: 0.4rem 0.7rem;
+}
+.sort-form button {
+  background: var(--navy);
+  border: 0;
+  border-radius: 6px;
+  color: #fff;
+  font-weight: 600;
+  padding: 0.45rem 1.1rem;
+}
+.sort-form button:hover { background: var(--teal); }
+
+/* Summary tiles */
+.stat-row { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); margin-bottom: 1.25rem; }
+.stat-tile { background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--teal); border-radius: 8px; box-shadow: 0 1px 3px rgba(11, 37, 69, 0.08); padding: 1rem 1.25rem; }
+.stat-tile.stat-warn { border-left-color: var(--gold, #c9a227); }
+.stat-tile.stat-bad { border-left-color: #b5543c; }
+.stat-number { color: var(--navy); font-size: 2rem; font-variant-numeric: tabular-nums; font-weight: 700; line-height: 1.1; }
+.stat-label { color: var(--muted); font-size: 0.8rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+
+/* Pie chart */
+.pie-card { margin-bottom: 1.25rem; padding: 1.25rem; }
+.pie-title { color: var(--navy); font-weight: 600; margin-bottom: 1rem; }
+.pie-body { align-items: center; display: flex; flex-wrap: wrap; gap: 2rem; }
+.pie-svg { flex: 0 0 auto; height: 220px; width: 220px; }
+.legend-table { flex: 1 1 320px; border-collapse: collapse; }
+.legend-table th { color: var(--muted); font-size: 0.72rem; letter-spacing: 0.06em; padding: 0.4rem 0.75rem; text-align: left; text-transform: uppercase; }
+.legend-table td { border-top: 1px solid var(--line); padding: 0.55rem 0.75rem; }
+.legend-table .num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.swatch { border-radius: 2px; display: inline-block; height: 0.8rem; margin-right: 0.6rem; width: 0.8rem; }
