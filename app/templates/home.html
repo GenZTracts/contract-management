@@ -18,4 +18,10 @@
     In development, run <code>python -m db.migrate --seed-dev</code>.
   </div>
 {% endif %}
+{% if landing_url %}
+  <p>
+    <a href="{{ landing_url }}">Contract dashboard</a> &middot;
+    <a href="{{ table_url }}">View contracts</a>
+  </p>
+{% endif %}
 {% endblock %}

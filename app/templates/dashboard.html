@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}Dashboard - Contract Management{% endblock %}
+
+{% macro icon(name) %}
+  <svg class="kpi-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+       stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    {% if name == "all" %}
+      <line x1="5" y1="7" x2="19" y2="7"/><line x1="5" y1="12" x2="19" y2="12"/><line x1="5" y1="17" x2="14" y2="17"/>
+    {% elif name == "expired" %}
+      <circle cx="12" cy="12" r="9"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/>
+    {% elif name == "due" %}
+      <circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/>
+    {% else %}
+      <circle cx="12" cy="12" r="9"/><polyline points="8 12.5 11 15.5 16 9"/>
+    {% endif %}
+  </svg>
+{% endmacro %}
+
+{% macro pie(slices, label) %}
+  {% if slices %}
+    <div class="pie-wrap">
+      <svg class="pie" viewBox="0 0 32 32" role="img" aria-label="{{ label }}">
+        {% for s in slices %}
+          <circle cx="16" cy="16" r="7.9577" fill="none" stroke="{{ s.color }}" stroke-width="15.9155"
+                  stroke-dasharray="{{ s.dash }}" stroke-dashoffset="{{ s.offset }}"
+                  transform="rotate(-90 16 16)">
+            <title>{{ s.name }}: {{ s.value }} ({{ s.percent }}) across {{ s.count }} contract{{ '' if s.count == 1 else 's' }}</title>
+          </circle>
+        {% endfor %}
+      </svg>
+      <ul class="pie-legend">
+        {% for s in slices %}
+          <li>
+            <span class="swatch" style="background: {{ s.color }}"></span>
+            <span class="pie-name">{{ s.name }}</span>
+            <span class="pie-value">{{ s.value }}</span>
+            <span class="pie-pct">{{ s.percent }}</span>
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% else %}
+    <p class="text-secondary mb-0">No value data.</p>
+  {% endif %}
+{% endmacro %}
+
+{% block content %}
+<header class="hero">
+  <div>
+    <p class="hero-eyebrow">Hospital Contract Management</p>
+    <h1 class="hero-title">Contract Dashboard</h1>
+    <p class="hero-sub">Click Expired, Coming Due or Active to see those contracts in the table.</p>
+  </div>
+  <a class="btn btn-light hero-button" href="{{ table_url }}">View all contracts &rarr;</a>
+</header>
+
+{% if not db_ok %}
+  <div class="alert alert-danger" role="alert">
+    Cannot load contracts. Check DB_CONNECTION_STRING and that SQL Server is running.
+  </div>
+{% elif not dashboard %}
+  <div class="alert alert-warning" role="alert">No contracts found.</div>
+{% else %}
+  {% set d = dashboard %}
+
+  <section class="dash" aria-label="Contracts dashboard">
+    <div class="kpi-row">
+      <a class="kpi kpi-link kpi-all" href="{{ table_url }}" title="Show all contracts">
+        <span class="kpi-icon">{{ icon("all") }}</span>
+        <div class="kpi-label">All Contracts</div>
+        <div class="kpi-value">{{ d.total }}</div>
+        <div class="kpi-sub">{{ d.total_value }}</div>
+      </a>
+      <a class="kpi kpi-link kpi-expired" href="{{ status_links['expired'] }}" title="Show only expired contracts">
+        <span class="kpi-icon">{{ icon("expired") }}</span>
+        <div class="kpi-label">Expired</div>
+        <div class="kpi-value">{{ d.status_counts["Expired"] }}</div>
+        <div class="kpi-sub">{{ d.status_values["Expired"] }}</div>
+      </a>
+      <a class="kpi kpi-link kpi-due" href="{{ status_links['due'] }}" title="Show only coming due contracts">
+        <span class="kpi-icon">{{ icon("due") }}</span>
+        <div class="kpi-label">Coming Due</div>
+        <div class="kpi-value">{{ d.status_counts["Coming Due"] }}</div>
+        <div class="kpi-sub">{{ d.status_values["Coming Due"] }}</div>
+      </a>
+      <a class="kpi kpi-link kpi-active" href="{{ status_links['active'] }}" title="Show only active contracts">
+        <span class="kpi-icon">{{ icon("active") }}</span>
+        <div class="kpi-label">Active</div>
+        <div class="kpi-value">{{ d.status_counts["Active"] }}</div>
+        <div class="kpi-sub">{{ d.status_values["Active"] }}</div>
+      </a>
+    </div>
+
+    <div class="total-value">
+      <span class="kpi-label">Total value</span>
+      <span class="total-value-number">{{ d.total_value }}</span>
+    </div>
+
+    <div class="dash-grid">
+      <div class="panel">
+        <h2 class="panel-title">Contracts by status</h2>
+        <div class="segbar" role="img" aria-label="Share of contracts by status">
+          {% for seg in d.segments if seg.count %}
+            <div class="seg seg-{{ seg.tone }}" style="width: {{ seg.width }}%"
+                 title="{{ seg.status }}: {{ seg.count }} of {{ d.total }} contracts">{{ seg.count }}</div>
+          {% endfor %}
+        </div>
+        <ul class="legend">
+          {% for seg in d.segments %}
+            <li><span class="swatch seg-{{ seg.tone }}"></span>{{ seg.status }}
+              <span class="legend-count">{{ seg.count }}</span></li>
+          {% endfor %}
+        </ul>
+      </div>
+
+      <div class="panel">
+        <h2 class="panel-title">Next contracts to expire</h2>
+        {% if d.upcoming %}
+          <ul class="upcoming">
+            {% for u in d.upcoming %}
+              <li>
+                <span class="swatch seg-{{ u.tone }}"></span>
+                <span class="upcoming-name">{{ u.vendor }}</span>
+                <span class="upcoming-days note-{{ u.tone }}">{{ u.days_label }}</span>
+                <span class="upcoming-date">{{ u.end_date }}</span>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="text-secondary mb-0">Every contract has already expired.</p>
+        {% endif %}
+      </div>
+
+      <div class="panel panel-wide">
+        <h2 class="panel-title">Contract value by department</h2>
+        {{ pie(d.pie_department, "Share of total contract value by department") }}
+      </div>
+
+      <div class="panel panel-wide">
+        <h2 class="panel-title">Contract value by type</h2>
+        {{ pie(d.pie_type, "Share of total contract value by contract type") }}
+      </div>
+    </div>
+  </section>
+{% endif %}
+{% endblock %}

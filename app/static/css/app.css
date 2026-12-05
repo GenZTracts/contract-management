@@ -1,0 +1,405 @@
+/* Site theme. Self-hosted, no external fonts or services. Sits on top of Bootstrap.
+   Palette taken from the Gifford Medical Center site stylesheet: green #005f2f,
+   lime #98c043, pale green #f1f9e5 / #e8f2dd, body text #3C4442, 5px corners.
+   Their web font (franklin-gothic-urw) is not self-hostable, so a system stack is used. */
+
+:root {
+  --brand-deep: #005f2f;
+  --brand: #98c043;
+  --brand-soft: #f1f9e5;
+  --expired: #c0392b;
+  --expired-soft: #fbdcd8;
+  --due: #b7791f;
+  --due-soft: #ffeeb3;
+  --active: #1e8449;
+  --active-soft: #cdeed9;
+}
+
+body {
+  background: linear-gradient(to bottom, #f1f9e5 0%, #cad8af 37%, #8aad6b 100%) fixed;
+  min-height: 100vh;
+  font-family: "Franklin Gothic Medium", "Franklin Gothic", "Libre Franklin", "Segoe UI", system-ui, Arial, sans-serif;
+  color: #3c4442;
+  font-weight: 300;
+}
+
+h1, h2, h3, h4, h5, h6 { font-weight: 300; }
+
+.app-navbar {
+  background: #005f2f;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+.colorbar {
+  height: 6px;
+  background: linear-gradient(to right, #005f2f, #98c043);
+}
+
+.app-footer {
+  background: #e8f2dd;
+  color: #005f2f;
+  padding: 1.25rem 0;
+  margin-top: 2rem;
+  font-weight: 400;
+}
+
+.btn-primary, button[type="submit"] {
+  background: #005f2f;
+  border: 0;
+  border-radius: 5px;
+  text-transform: uppercase;
+  font-weight: 500;
+}
+
+.btn-primary:hover, button[type="submit"]:hover {
+  background: #222;
+}
+
+.app-navbar .navbar-brand {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.page-title {
+  color: var(--brand-deep);
+  font-weight: 300;
+}
+
+.contracts-card {
+  border-radius: 5px;
+  overflow: hidden;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+  background: #fff;
+}
+
+.contracts-table thead th {
+  background: var(--brand-deep);
+  color: #fff;
+  font-weight: 400;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  font-size: 0.78rem;
+  border: 0;
+}
+
+.contracts-table thead a:hover {
+  text-decoration: underline !important;
+}
+
+.contracts-table tbody td {
+  padding-top: 0.85rem;
+  padding-bottom: 0.85rem;
+  border-color: rgba(0, 0, 0, 0.05);
+}
+
+.contracts-table tbody tr {
+  border-left: 6px solid transparent;
+  transition: filter 0.12s ease-in-out;
+}
+
+.contracts-table tbody tr:hover {
+  filter: brightness(0.97);
+}
+
+/* Color every cell in the row. Bootstrap paints its own background on each <td>,
+   which would hide a color set only on the <tr>. */
+.contracts-table tbody tr.row-expired > td { background-color: var(--expired-soft); box-shadow: none; }
+.contracts-table tbody tr.row-due     > td { background-color: var(--due-soft);     box-shadow: none; }
+.contracts-table tbody tr.row-active  > td { background-color: var(--active-soft);  box-shadow: none; }
+.row-expired { border-left-color: var(--expired) !important; }
+.row-due     { border-left-color: var(--due) !important; }
+.row-active  { border-left-color: var(--active) !important; }
+
+.status-pill {
+  display: inline-block;
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: #fff;
+}
+
+.pill-expired { background: var(--expired); }
+.pill-due     { background: var(--due); }
+.pill-active  { background: var(--active); }
+
+.days-cell {
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.days-note {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.note-expired { color: var(--expired); }
+.note-due     { color: var(--due); }
+.note-active  { color: var(--active); }
+
+/* ---- Dashboard ---------------------------------------------------------- */
+
+.dash { margin-bottom: 1.75rem; }
+
+.kpi-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.9rem;
+  margin-bottom: 0.9rem;
+}
+
+.kpi {
+  background: #fff;
+  border-radius: 5px;
+  padding: 0.9rem 1.1rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  border-top: 4px solid #005f2f;
+}
+
+.kpi-label {
+  font-size: 0.75rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #5b6b66;
+}
+
+.kpi-value { font-size: 2rem; font-weight: 300; line-height: 1.15; color: #1f2d28; }
+.kpi-sub   { font-size: 0.85rem; color: #5b6b66; }
+.kpi-expired { border-top-color: var(--expired); }
+.kpi-due     { border-top-color: var(--due); }
+.kpi-active  { border-top-color: var(--active); }
+
+.dash-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+  gap: 0.9rem;
+}
+
+.panel {
+  background: #fff;
+  border-radius: 5px;
+  padding: 1.1rem 1.25rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+.panel-title {
+  font-size: 1rem;
+  font-weight: 400;
+  color: #005f2f;
+  margin-bottom: 0.9rem;
+}
+
+/* Segmented status bar: 2px surface gap between segments, 4px rounded ends. */
+.segbar { display: flex; gap: 2px; height: 28px; }
+.seg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 500;
+  min-width: 1.5rem;
+}
+.seg:first-child { border-radius: 4px 0 0 4px; }
+.seg:last-child  { border-radius: 0 4px 4px 0; }
+.seg:only-child  { border-radius: 4px; }
+.seg-expired { background: var(--expired); }
+.seg-due     { background: var(--due); }
+.seg-active  { background: var(--active); }
+
+.legend { list-style: none; padding: 0; margin: 0.9rem 0 0; display: flex; flex-wrap: wrap; gap: 1rem; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 0.4rem; }
+.legend-count { color: #5b6b66; margin-left: 0.25rem; }
+
+.upcoming { list-style: none; padding: 0; margin: 0; }
+.upcoming li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  column-gap: 0.5rem;
+  align-items: baseline;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.07);
+}
+.upcoming li:last-child { border-bottom: 0; }
+.upcoming-days { font-weight: 500; }
+.upcoming-date { grid-column: 2 / 4; font-size: 0.8rem; color: #5b6b66; }
+
+/* Clickable status tiles (plain links, no JavaScript). */
+a.kpi { display: block; text-decoration: none; color: inherit; }
+.kpi-link { transition: transform 0.12s ease-in-out, box-shadow 0.12s ease-in-out; }
+.kpi-link:hover,
+.kpi-link:focus-visible {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.18);
+  color: inherit;
+}
+.kpi-selected { outline: 2px solid #005f2f; outline-offset: 2px; background: #f7fcef; }
+.kpi-expired.kpi-selected { outline-color: var(--expired); }
+.kpi-due.kpi-selected     { outline-color: var(--due); }
+.kpi-active.kpi-selected  { outline-color: var(--active); }
+
+.filter-note { margin: 0 0 0.75rem; color: #3c4442; }
+.filter-note a { color: #005f2f; margin-left: 0.5rem; }
+
+/* Pie charts (inline SVG, no JavaScript). Slices are separated by a small surface gap. */
+.pie-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 1.25rem; }
+.pie { width: 11rem; height: 11rem; flex: 0 0 auto; }
+.pie circle:hover { opacity: 0.85; }
+.pie-legend { list-style: none; padding: 0; margin: 0; flex: 1 1 11rem; }
+.pie-legend li {
+  display: grid;
+  grid-template-columns: auto 1fr auto 3rem;
+  align-items: center;
+  column-gap: 0.5rem;
+  padding: 0.25rem 0;
+  font-size: 0.9rem;
+}
+.pie-name  { overflow-wrap: anywhere; }
+.pie-value { font-weight: 400; }
+.pie-pct   { text-align: right; color: #5b6b66; }
+
+.back-link { color: #005f2f; text-decoration: none; }
+.back-link:hover { text-decoration: underline; }
+
+/* Pie panels span the full width so the legend text has room. */
+.panel-wide { grid-column: 1 / -1; }
+.pie { width: 15rem; height: 15rem; border-radius: 50%; }
+.pie-wrap { gap: 2.5rem; }
+.pie-legend { flex: 1 1 24rem; }
+.pie-legend li { grid-template-columns: auto 1fr auto 4.5rem; column-gap: 1rem; font-size: 1rem; padding: 0.4rem 0; }
+.pie-name { overflow-wrap: normal; }
+
+/* Total value sits on its own row under the status boxes. */
+.total-value {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  background: #fff;
+  border-radius: 5px;
+  padding: 0.9rem 1.25rem;
+  margin-bottom: 0.9rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  border-left: 4px solid #005f2f;
+}
+.total-value-number { font-size: 2rem; font-weight: 300; color: #1f2d28; }
+
+/* Header tabs on the contracts page: All Contracts, Expired, Coming Due, Active. */
+.status-tabs { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+.status-tab {
+  display: inline-block;
+  padding: 0.55rem 1.1rem;
+  border-radius: 5px;
+  background: #fff;
+  color: #1f2d28;
+  text-decoration: none;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 0.85rem;
+  font-weight: 500;
+  border-bottom: 4px solid #005f2f;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+.status-tab:hover { transform: translateY(-2px); color: #1f2d28; }
+.tab-expired { border-bottom-color: var(--expired); }
+.tab-due     { border-bottom-color: var(--due); }
+.tab-active  { border-bottom-color: var(--active); }
+.tab-count   { margin-left: 0.4rem; font-weight: 300; color: #5b6b66; }
+.tab-selected { background: #005f2f; color: #fff; }
+.tab-selected:hover, .tab-selected .tab-count { color: #fff; }
+.tab-selected.tab-expired { background: var(--expired); }
+.tab-selected.tab-due     { background: var(--due); }
+.tab-selected.tab-active  { background: var(--active); }
+
+/* ---- Dashboard polish --------------------------------------------------- */
+
+.hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.75rem 2rem;
+  margin-bottom: 1.5rem;
+  border-radius: 5px;
+  color: #fff;
+  background:
+    radial-gradient(circle at 92% 20%, rgba(152, 192, 67, 0.55) 0, rgba(152, 192, 67, 0) 45%),
+    linear-gradient(120deg, #004a25 0%, #005f2f 55%, #3f8a3d 100%);
+  box-shadow: 0 8px 22px rgba(0, 60, 30, 0.28);
+}
+.hero-eyebrow { margin: 0 0 0.25rem; font-size: 0.8rem; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.85; }
+.hero-title   { margin: 0; font-size: 2.4rem; font-weight: 300; line-height: 1.1; }
+.hero-sub     { margin: 0.5rem 0 0; opacity: 0.9; }
+.hero-button  { color: #005f2f; font-weight: 500; border-radius: 5px; padding: 0.6rem 1.25rem; text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.85rem; }
+.hero-button:hover { background: #98c043; color: #01391d; }
+
+/* Status tiles: tinted background, icon, big number. */
+.kpi {
+  position: relative;
+  border-top: 0;
+  border-left: 6px solid #005f2f;
+  padding: 1rem 1.25rem 1rem 1.4rem;
+  overflow: hidden;
+}
+.kpi-all     { background: #ffffff; }
+.kpi-expired { background: linear-gradient(135deg, #ffffff 40%, var(--expired-soft)); border-left-color: var(--expired); }
+.kpi-due     { background: linear-gradient(135deg, #ffffff 40%, var(--due-soft));     border-left-color: var(--due); }
+.kpi-active  { background: linear-gradient(135deg, #ffffff 40%, var(--active-soft));  border-left-color: var(--active); }
+.kpi-icon {
+  position: absolute;
+  top: 0.9rem;
+  right: 1rem;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: #005f2f;
+}
+.kpi-expired .kpi-icon { background: var(--expired); }
+.kpi-due .kpi-icon     { background: var(--due); }
+.kpi-active .kpi-icon  { background: var(--active); }
+.kpi-icon-svg { width: 1.4rem; height: 1.4rem; }
+.kpi-value { font-size: 2.6rem; }
+
+/* Total value strip. */
+.total-value {
+  color: #fff;
+  background: linear-gradient(90deg, #005f2f, #98c043);
+  border-left: 0;
+  padding: 1rem 1.5rem;
+}
+.total-value .kpi-label { color: rgba(255, 255, 255, 0.9); font-size: 0.85rem; }
+.total-value-number { color: #fff; font-size: 2.2rem; }
+
+/* Panels. */
+.panel {
+  border-top: 4px solid #98c043;
+  padding: 1.25rem 1.5rem;
+  transition: box-shadow 0.15s ease-in-out;
+}
+.panel:hover { box-shadow: 0 8px 20px rgba(0, 0, 0, 0.16); }
+.panel-title { font-size: 1.1rem; letter-spacing: 0.02em; }
+.segbar { height: 34px; }
+.seg { font-size: 0.9rem; }
+.pie { filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.18)); }
+.pie-legend li { border-bottom: 1px solid rgba(0, 0, 0, 0.06); }
+.pie-legend li:last-child { border-bottom: 0; }
+.swatch { width: 12px; height: 12px; border-radius: 3px; }
+
+/* Gentle entrance. Skipped for people who ask for less motion. */
+@keyframes rise-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.hero, .kpi, .total-value, .panel { animation: rise-in 0.4s ease-out both; }
+.kpi:nth-child(2) { animation-delay: 0.05s; }
+.kpi:nth-child(3) { animation-delay: 0.1s; }
+.kpi:nth-child(4) { animation-delay: 0.15s; }
+@media (prefers-reduced-motion: reduce) {
+  .hero, .kpi, .total-value, .panel { animation: none; }
+  .kpi-link, .panel { transition: none; }
+}

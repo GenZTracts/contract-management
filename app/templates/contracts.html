@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Contracts - Contract Management{% endblock %}
+{% block content %}
+<div class="mb-4">
+  <p class="mb-2"><a class="back-link" href="{{ landing_url }}">&larr; Dashboard</a></p>
+  <h1 class="h2 page-title mb-1">Contracts</h1>
+  <p class="text-secondary mb-0">Click a column heading to sort; click it again to reverse the order.</p>
+</div>
+
+{% if not db_ok %}
+  <div class="alert alert-danger" role="alert">
+    Cannot load contracts. Check DB_CONNECTION_STRING and that SQL Server is running.
+  </div>
+{% elif not total_count %}
+  <div class="alert alert-warning" role="alert">No contracts found.</div>
+{% else %}
+  <nav class="status-tabs" aria-label="Filter contracts by status">
+    {% for tab in status_tabs %}
+      <a class="status-tab tab-{{ tab.tone }} {% if tab.selected %}tab-selected{% endif %}"
+         href="{{ tab.href }}" {% if tab.selected %}aria-current="page"{% endif %}>
+        {{ tab.label }} <span class="tab-count">{{ tab.count }}</span>
+      </a>
+    {% endfor %}
+  </nav>
+
+  {% if status_filter %}
+    <p class="filter-note">
+      Showing only <strong>{{ status_filter_label }}</strong> contracts ({{ contracts|length }} of {{ total_count }}).
+      <a href="{{ all_link }}">Show all</a>
+    </p>
+  {% endif %}
+
+  {% if not contracts %}
+    <div class="alert alert-warning" role="alert">No {{ status_filter_label|lower }} contracts.</div>
+  {% else %}
+  <div class="contracts-card">
+    <div class="table-responsive">
+      <table class="table contracts-table align-middle mb-0">
+        <thead>
+          <tr>
+            {% for col in columns %}
+              <th scope="col" class="py-3 {% if col.numeric %}text-end{% endif %}">
+                <a href="{{ col.href }}" class="text-white text-decoration-none d-inline-block" title="Sort by {{ col.label }}">
+                  {{ col.label }}
+                  <span class="ms-1 {% if not col.active %}opacity-50{% endif %}">{{ col.arrow or "⇅" }}</span>
+                </a>
+              </th>
+            {% endfor %}
+            <th scope="col" class="py-3">Status</th>
+            <th scope="col" class="py-3">Days to Expiry</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in contracts %}
+            {% set tone = {"Expired": "expired", "Coming Due": "due", "Active": "active"}[c.status] %}
+            <tr class="row-{{ tone }}">
+              <td>{{ c.vendor }}</td>
+              <td>{{ c.contract_type }}</td>
+              <td>{{ c.end_date.isoformat() }}</td>
+              <td class="text-end">${{ "{:,.2f}".format(c.value) }}</td>
+              <td>{{ c.department }}</td>
+              <td>
+                <span class="status-pill pill-{{ tone }}">{{ c.status }}</span>
+              </td>
+              <td class="days-cell note-{{ tone }}">{{ c.days_label }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+  <p class="text-secondary small mt-3 mb-0">
+    <span class="status-pill pill-expired">Red</span> ended before today &nbsp;
+    <span class="status-pill pill-due">Yellow</span> ends within one month &nbsp;
+    <span class="status-pill pill-active">Green</span> ends later than that
+  </p>
+{% endif %}
+{% endblock %}
