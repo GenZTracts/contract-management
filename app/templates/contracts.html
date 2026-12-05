@@ -46,38 +46,25 @@
       <p class="bank-empty">No spend data.</p>
       {% endif %}
     </section>
-    <p class="bank-subtitle">Showing: {{ scope }}. Sorted by {{ sort.replace("_", " ") }}, {{ "ascending" if order == "asc" else "descending" }}.</p>
-    <form method="get" action="/contracts" class="sort-form">
-      <label for="sort">Sort by</label>
-      <select id="sort" name="sort">
-        {% for key, label in [
-          ("department", "Department"),
-          ("contract_type", "Contract type"),
-          ("vendor", "Vendor"),
-          ("end_date", "End date"),
-          ("status", "Status"),
-          ("value", "Value")] %}
-        <option value="{{ key }}"{% if key == sort %} selected{% endif %}>{{ label }}</option>
-        {% endfor %}
-      </select>
-      <label for="order" class="visually-hidden">Order</label>
-      <select id="order" name="order">
-        <option value="asc"{% if order == "asc" %} selected{% endif %}>Ascending</option>
-        <option value="desc"{% if order == "desc" %} selected{% endif %}>Descending</option>
-      </select>
-      <button type="submit">Sort</button>
-    </form>
+    <p class="bank-subtitle">Showing: {{ scope }}. Sorted by {{ sort.replace("_", " ") }}, {{ "ascending" if order == "asc" else "descending" }}. Click any column heading to sort by it; click it again to reverse.</p>
     <div class="bank-card">
       {% if contracts %}
       <table class="bank-table">
         <thead>
           <tr>
-            <th>Department</th>
-            <th>Contract type</th>
-            <th>Vendor</th>
-            <th class="num">End date</th>
-            <th>Status</th>
-            <th class="num">Value</th>
+            {% for key, label, align in [
+              ("department", "Department", ""),
+              ("contract_type", "Contract type", ""),
+              ("vendor", "Vendor", ""),
+              ("end_date", "End date", "num"),
+              ("status", "Status", ""),
+              ("value", "Value", "num")] %}
+            {% set is_current = (key == sort) %}
+            {% set next_order = "desc" if (is_current and order == "asc") else "asc" %}
+            <th class="{{ align }}"{% if is_current %} aria-sort="{{ 'ascending' if order == 'asc' else 'descending' }}"{% endif %}>
+              <a class="sort-link{% if is_current %} active{% endif %}" href="/contracts?sort={{ key }}&amp;order={{ next_order }}">{{ label }}{% if is_current %} <span class="arrow">{{ "▲" if order == "asc" else "▼" }}</span>{% else %} <span class="arrow idle">⇅</span>{% endif %}</a>
+            </th>
+            {% endfor %}
           </tr>
         </thead>
         <tbody>

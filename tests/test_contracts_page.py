@@ -43,7 +43,7 @@ def test_page_shows_only_the_chosen_columns():
         "Status",
         "Value",
     ):
-        assert f">{header}</th>" in table
+        assert re.search(rf">\s*{header}\s*<span", table)
     assert len(re.findall(r"<th[ >]", table)) == 6
     for hidden in ("auto_renew", "notice_period", "filename", "approval", ".pdf"):
         assert hidden not in response.text.lower()
@@ -127,30 +127,34 @@ def test_invalid_sort_params_fall_back_to_default():
     assert response.status_code == 200
 
 
-def test_page_respects_query_and_selects_current_choice():
+def test_page_respects_query_and_marks_the_sorted_column():
     text = client.get("/contracts?sort=value&order=desc").text
     amounts = [
         float(m.replace(",", "")) for m in re.findall(r'value">\$([\d,.]+)<', text)
     ]
     assert amounts == sorted(amounts, reverse=True)
-    assert '<option value="value" selected>' in text
-    assert '<option value="desc" selected>' in text
+    assert text.count('aria-sort="descending"') == 1
+    assert "▼" in text
+    # the sorted column's link flips to ascending; the others start ascending
+    assert "/contracts?sort=value&amp;order=asc" in text
+    assert "/contracts?sort=vendor&amp;order=asc" in text
 
 
 def test_default_page_is_end_date_ascending():
     text = client.get("/contracts").text
-    assert '<option value="end_date" selected>' in text
-    assert '<option value="asc" selected>' in text
+    assert text.count('aria-sort="ascending"') == 1
+    assert "/contracts?sort=end_date&amp;order=desc" in text
 
 
-def test_sort_by_form_lists_all_columns_and_has_no_header_links():
+def test_every_column_heading_is_a_sort_link_and_there_is_no_sort_by_form():
     text = client.get("/contracts").text
-    assert '<form method="get" action="/contracts"' in text
     for key in ("department", "contract_type", "vendor", "end_date", "status", "value"):
-        assert f'<option value="{key}"' in text
-    assert '<option value="asc"' in text and '<option value="desc"' in text
-    assert 'type="submit"' in text
-    assert "sort-link" not in text
+        assert f"/contracts?sort={key}&amp;order=" in text
+    assert text.count("⇅") == 5  # the five columns not currently sorted
+    assert text.count("▲") == 1
+    assert "Sort by" not in text
+    assert '<form method="get"' not in text
+    assert "<select" not in text
     assert "<script" not in text.lower()
 
 
@@ -206,7 +210,8 @@ def test_status_badges_appear_and_agree_with_the_tiles():
 
 def test_status_sort_link_via_page():
     text = client.get("/contracts?sort=status&order=asc").text
-    assert '<option value="status" selected>' in text
+    assert text.count('aria-sort="ascending"') == 1
+    assert "/contracts?sort=status&amp;order=desc" in text
     badges = re.findall(r'status-badge status-(\w+)"', _contracts_table(text))
     ranks = {"expired": 0, "expiring": 1, "active": 2}
     assert [ranks[b] for b in badges] == sorted(ranks[b] for b in badges)
