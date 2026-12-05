@@ -14,7 +14,9 @@
       <nav class="bar-nav" aria-label="Account">
         {% if user and not user.is_dev %}
         <span class="bar-user">{{ user.display_name }} &middot; {{ user.role }}</span>
-        {% if user.role == "Admin" %}<a href="/admin/users">Approve users</a>{% endif %}
+        {% endif %}
+        {% if user and user.role == "Admin" %}<a href="/admin/users">Approve users</a>{% endif %}
+        {% if user and not user.is_dev %}
         <form method="post" action="/logout" class="bar-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <button type="submit" class="bar-link">Sign out</button>
