@@ -7,7 +7,7 @@
     <h1 class="h3 bank-title">{{ c.vendor }}</h1>
     <p class="bank-subtitle">{{ c.contract_type|capitalize }} &middot; {{ c.department }}</p>
   </div>
-  <span class="status-badge status-{{ c.status|lower }} status-large">{{ c.status }}</span>
+  <a class="badge-link" href="/contracts?status={{ c.status|lower }}" title="Show all {{ c.status|lower }} contracts"><span class="status-badge status-{{ c.status|lower }} status-large">{{ c.status }}</span></a>
 </div>
 
 <div class="detail-grid">

@@ -13,6 +13,7 @@ from db.queries import (
     DEFAULT_ORDER,
     DEFAULT_SORT,
     SORT_COLUMNS,
+    STATUS_FILTERS,
     contract_status_counts,
     expirations_by_month,
     get_contract,
@@ -96,8 +97,13 @@ def dashboard(request: Request):
 
 
 @app.get("/contracts")
-def contracts(request: Request, sort: str = DEFAULT_SORT, order: str = DEFAULT_ORDER):
-    """The table page."""
+def contracts(
+    request: Request,
+    sort: str = DEFAULT_SORT,
+    order: str = DEFAULT_ORDER,
+    status: str = "",
+):
+    """The table page. `status` limits it to Active, Expiring or Expired."""
     user = current_user(request)
     if user is None:
         return RedirectResponse("/login", status_code=303)
@@ -105,17 +111,24 @@ def contracts(request: Request, sort: str = DEFAULT_SORT, order: str = DEFAULT_O
         sort = DEFAULT_SORT
     if order not in ("asc", "desc"):
         order = DEFAULT_ORDER
+    status = status.strip().lower()
+    if status not in STATUS_FILTERS:
+        status = ""
     departments = visible_departments(user)
+    counts = contract_status_counts(departments=departments)
     return render(
         request,
         "contracts.html",
         {
             "active": "contracts",
             "contracts": list_contracts_for_table(
-                sort=sort, order=order, departments=departments
+                sort=sort, order=order, departments=departments, status=status
             ),
             "sort": sort,
             "order": order,
+            "status": status,
+            "counts": counts,
+            "total": sum(counts.values()),
             "scope": _scope(departments),
         },
         user=user,

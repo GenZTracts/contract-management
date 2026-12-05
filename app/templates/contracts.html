@@ -2,7 +2,13 @@
 {% block title %}Contracts - Gifford Contracts{% endblock %}
 {% block content %}
     <h1 class="h3 bank-title">Contracts</h1>
-    <p class="bank-subtitle">Showing: {{ scope }}. Sorted by {{ sort.replace("_", " ") }}, {{ "ascending" if order == "asc" else "descending" }}. Click any column heading to sort by it; click it again to reverse.</p>
+    <nav class="status-filter" aria-label="Contract status">
+      {% set sq = "" %}
+      {% for key, label, n in [("", "All", total), ("active", "Active", counts.active), ("expiring", "Expiring", counts.expiring), ("expired", "Expired", counts.expired)] %}
+      <a class="chip chip-{{ key or 'all' }}{% if status == key %} chip-on{% endif %}"{% if status == key %} aria-current="true"{% endif %} href="/contracts?sort={{ sort }}&amp;order={{ order }}{% if key %}&amp;status={{ key }}{% endif %}">{{ label }} <span class="chip-n">{{ n }}</span></a>
+      {% endfor %}
+    </nav>
+    <p class="bank-subtitle">Showing: {{ scope }}{% if status %}, {{ status }} contracts only{% endif %}. Sorted by {{ sort.replace("_", " ") }}, {{ "ascending" if order == "asc" else "descending" }}. Click any column heading to sort by it; click it again to reverse.</p>
     <div class="bank-card">
       {% if contracts %}
       <table class="bank-table">
@@ -18,7 +24,7 @@
             {% set is_current = (key == sort) %}
             {% set next_order = "desc" if (is_current and order == "asc") else "asc" %}
             <th class="{{ align }}"{% if is_current %} aria-sort="{{ 'ascending' if order == 'asc' else 'descending' }}"{% endif %}>
-              <a class="sort-link{% if is_current %} active{% endif %}" href="/contracts?sort={{ key }}&amp;order={{ next_order }}">{{ label }}{% if is_current %} <span class="arrow">{{ "▲" if order == "asc" else "▼" }}</span>{% else %} <span class="arrow idle">⇅</span>{% endif %}</a>
+              <a class="sort-link{% if is_current %} active{% endif %}" href="/contracts?sort={{ key }}&amp;order={{ next_order }}{% if status %}&amp;status={{ status }}{% endif %}">{{ label }}{% if is_current %} <span class="arrow">{{ "▲" if order == "asc" else "▼" }}</span>{% else %} <span class="arrow idle">⇅</span>{% endif %}</a>
             </th>
             {% endfor %}
           </tr>
@@ -30,7 +36,7 @@
             <td>{{ c.contract_type }}</td>
             <td><a class="vendor-link" href="/contracts/{{ c.id }}">{{ c.vendor }}</a></td>
             <td class="num">{{ c.end_date.isoformat() }}</td>
-            <td><span class="status-badge status-{{ c.status|lower }}">{{ c.status }}</span></td>
+            <td><a class="badge-link" href="/contracts?status={{ c.status|lower }}" title="Show all {{ c.status|lower }} contracts"><span class="status-badge status-{{ c.status|lower }}">{{ c.status }}</span></a></td>
             <td class="num value">${{ "{:,.2f}".format(c.value) }}</td>
           </tr>
           {% endfor %}
@@ -38,7 +44,7 @@
       </table>
       <div class="bank-footer">{{ contracts|length }} contracts</div>
       {% else %}
-      <p class="bank-empty">No contracts found.</p>
+      <p class="bank-empty">{% if status %}No {{ status }} contracts. <a href="/contracts">Show all contracts</a>{% else %}No contracts found.{% endif %}</p>
       {% endif %}
     </div>
 {% endblock %}

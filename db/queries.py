@@ -103,6 +103,7 @@ def contract_status(end_date: date, today: date) -> str:
 
 
 STATUS_RANK = {"Expired": 0, "Expiring": 1, "Active": 2}
+STATUS_FILTERS = ("active", "expiring", "expired")
 
 
 def contract_status_counts(
@@ -329,12 +330,15 @@ def list_contracts_for_table(
     order: str = DEFAULT_ORDER,
     departments: list[str] | None = None,
     today: date | None = None,
+    status: str | None = None,
 ) -> list[dict]:
     """Return department, contract type, vendor, end date, status and value.
 
     `sort` must be one of SORT_COLUMNS and `order` "asc" or "desc"; anything else
     falls back to the defaults (end date, soonest first). Ties are ordered by
-    vendor name, then end date. Returns an empty list if the file is missing.
+    vendor name, then end date. `status` ("active", "expiring" or "expired",
+    any case) keeps only that category; anything else keeps all contracts.
+    Returns an empty list if the file is missing.
     """
     if sort not in SORT_COLUMNS:
         sort = DEFAULT_SORT
@@ -344,6 +348,9 @@ def list_contracts_for_table(
     today = today or date.today()
     for c in contracts:
         c["status"] = contract_status(c["end_date"], today)
+    wanted = (status or "").strip().lower()
+    if wanted in STATUS_FILTERS:
+        contracts = [c for c in contracts if c["status"].lower() == wanted]
 
     def key(c):
         if sort == "status":  # Expired, then Expiring, then Active

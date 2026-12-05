@@ -4,18 +4,18 @@
     <h1 class="h3 bank-title">Dashboard</h1>
     <p class="bank-subtitle">Showing: {{ scope }}. Charts and counts for the contracts you can see.</p>
     <section class="stat-row" aria-label="Contract status summary">
-      <div class="stat-tile">
+      <a class="stat-tile" href="/contracts?status=active">
         <div class="stat-number">{{ counts.active }}</div>
         <div class="stat-label">Active contracts</div>
-      </div>
-      <div class="stat-tile stat-warn">
+      </a>
+      <a class="stat-tile stat-warn" href="/contracts?status=expiring">
         <div class="stat-number">{{ counts.expiring }}</div>
         <div class="stat-label">Expiring within 30 days</div>
-      </div>
-      <div class="stat-tile stat-bad">
+      </a>
+      <a class="stat-tile stat-bad" href="/contracts?status=expired">
         <div class="stat-number">{{ counts.expired }}</div>
         <div class="stat-label">Expired contracts</div>
-      </div>
+      </a>
     </section>
     <section class="bank-card pie-card" aria-label="Contract spend by department">
       <h2 class="h6 pie-title">Contract spend by department</h2>

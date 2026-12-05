@@ -173,3 +173,16 @@ body {
 .tab { background: #d4e9db; border-radius: 8px 8px 0 0; color: var(--green-dark); font-weight: 600; padding: 0.6rem 1.6rem; text-decoration: none; }
 .tab:hover { background: #c3e0cd; }
 .tab-active, .tab-active:hover { background: var(--green); color: #fff; }
+
+/* Clickable status tiles and the status category chips */
+a.stat-tile { color: inherit; display: block; text-decoration: none; transition: box-shadow 0.15s, transform 0.15s; }
+a.stat-tile:hover { box-shadow: 0 3px 10px rgba(11, 37, 69, 0.16); transform: translateY(-1px); }
+a.stat-tile:focus-visible, .chip:focus-visible, .badge-link:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+.badge-link { text-decoration: none; }
+.badge-link:hover .status-badge { box-shadow: 0 0 0 2px rgba(11, 37, 69, 0.25); }
+.status-filter { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.9rem; }
+.chip { background: #fff; border: 1px solid #c9d3de; border-radius: 999px; color: var(--slate); font-size: 0.88rem; font-weight: 600; padding: 0.35rem 0.95rem; text-decoration: none; }
+.chip:hover { border-color: var(--green); }
+.chip-n { color: var(--muted); font-variant-numeric: tabular-nums; margin-left: 0.25rem; }
+.chip-on, .chip-on:hover { background: var(--green); border-color: var(--green); color: #fff; }
+.chip-on .chip-n { color: #e6f2ea; }
