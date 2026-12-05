@@ -10,8 +10,11 @@ def test_contracts_opens_without_login_in_development_mode(monkeypatch):
     monkeypatch.setenv("DEV_SKIP_LOGIN", "1")
     r = client.get("/contracts")
     assert r.status_code == 200
-    assert "Dev mode (login skipped)" in r.text
     assert "Showing: All departments" in r.text
+    # nothing in the header says dev mode, a name, a role or offers sign out
+    for hidden in ("Dev mode", "login skipped", "Sign out", "Approve users", "Admin"):
+        assert hidden not in r.text
+    assert 'href="/login"' not in r.text  # and it does not look signed out either
 
 
 def test_switch_does_nothing_outside_development(monkeypatch):
@@ -37,3 +40,20 @@ def test_dev_mode_does_not_touch_the_database(monkeypatch, fake_db):
     monkeypatch.setenv("DEV_SKIP_LOGIN", "1")
     client.get("/contracts")
     assert fake_db.users == {} and fake_db.sessions == {}
+
+
+def test_dashboard_also_opens_and_shows_no_dev_label(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("DEV_SKIP_LOGIN", "1")
+    r = client.get("/dashboard")
+    assert r.status_code == 200
+    assert "Dev mode" not in r.text and "Sign out" not in r.text
+
+
+def test_a_real_signed_in_admin_still_sees_name_role_and_sign_out(fake_db):
+    uid = fake_db.add_user("a@example.test", "Synthetic Admin", role="Admin")
+    c = TestClient(main.app, follow_redirects=False)
+    c.cookies.set("session", fake_db.start_session(uid))
+    text = c.get("/contracts").text
+    assert "Synthetic Admin" in text and "Admin" in text
+    assert "Sign out" in text and "Approve users" in text

@@ -27,7 +27,7 @@ from db.queries import (
     visible_departments,
 )
 
-app = FastAPI(title="Gifford contracts")
+app = FastAPI(title="Gifford Contracts")
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 app.include_router(auth.router)
 log = logging.getLogger(__name__)

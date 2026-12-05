@@ -58,7 +58,8 @@ def dev_login_skipped() -> bool:
 DEV_USER = {
     "user_id": 0,
     "email": "dev@example.test",
-    "display_name": "Dev mode (login skipped)",
+    "display_name": "Dev",
+    "is_dev": True,  # the header shows no name, role or sign-out for this user
     "role": "Admin",  # sees every department
     "is_active": True,
     "department_id": None,

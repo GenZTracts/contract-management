@@ -182,11 +182,11 @@ def test_sign_out_needs_csrf_token(client, fake_db):
 def test_site_title_is_gifford_contracts(client, fake_db):
     for path in ("/login", "/signup"):
         text = client.get(path).text
-        assert "<title>" in text and "Gifford contracts</title>" in text
-        assert 'class="brand">Gifford contracts</a>' in text
+        assert "<title>" in text and "Gifford Contracts</title>" in text
+        assert 'class="brand">Gifford Contracts</a>' in text
     uid = fake_db.add_user("a@example.test")
     client.cookies.set("session", fake_db.start_session(uid))
-    assert "Gifford contracts</title>" in client.get("/contracts").text
+    assert "Gifford Contracts</title>" in client.get("/contracts").text
 
 
 def test_header_links_follow_sign_in_state(client, fake_db):
