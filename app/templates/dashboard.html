@@ -16,6 +16,8 @@
   </svg>
 {% endmacro %}
 
+{% macro count(n) %}<div class="kpi-value count-up" style="--to: {{ n }}"><span class="count-real">{{ n }}</span></div>{% endmacro %}
+
 {% macro pie(slices, label) %}
   {% if slices %}
     <div class="pie-wrap">
@@ -51,7 +53,10 @@
     <h1 class="hero-title">Contract Dashboard</h1>
     <p class="hero-sub">Click Expired, Coming Due or Active to see those contracts in the table.</p>
   </div>
-  <a class="btn btn-light hero-button" href="{{ table_url }}">View all contracts &rarr;</a>
+  <div class="hero-actions">
+    <a class="btn btn-outline-light hero-button" href="{{ calendar_url }}">Calendar</a>
+    <a class="btn btn-light hero-button" href="{{ table_url }}">View all contracts &rarr;</a>
+  </div>
 </header>
 
 {% if not db_ok %}
@@ -68,32 +73,27 @@
       <a class="kpi kpi-link kpi-all" href="{{ table_url }}" title="Show all contracts">
         <span class="kpi-icon">{{ icon("all") }}</span>
         <div class="kpi-label">All Contracts</div>
-        <div class="kpi-value">{{ d.total }}</div>
+        {{ count(d.total) }}
         <div class="kpi-sub">{{ d.total_value }}</div>
       </a>
       <a class="kpi kpi-link kpi-expired" href="{{ status_links['expired'] }}" title="Show only expired contracts">
         <span class="kpi-icon">{{ icon("expired") }}</span>
         <div class="kpi-label">Expired</div>
-        <div class="kpi-value">{{ d.status_counts["Expired"] }}</div>
+        {{ count(d.status_counts["Expired"]) }}
         <div class="kpi-sub">{{ d.status_values["Expired"] }}</div>
       </a>
       <a class="kpi kpi-link kpi-due" href="{{ status_links['due'] }}" title="Show only coming due contracts">
         <span class="kpi-icon">{{ icon("due") }}</span>
         <div class="kpi-label">Coming Due</div>
-        <div class="kpi-value">{{ d.status_counts["Coming Due"] }}</div>
+        {{ count(d.status_counts["Coming Due"]) }}
         <div class="kpi-sub">{{ d.status_values["Coming Due"] }}</div>
       </a>
       <a class="kpi kpi-link kpi-active" href="{{ status_links['active'] }}" title="Show only active contracts">
         <span class="kpi-icon">{{ icon("active") }}</span>
         <div class="kpi-label">Active</div>
-        <div class="kpi-value">{{ d.status_counts["Active"] }}</div>
+        {{ count(d.status_counts["Active"]) }}
         <div class="kpi-sub">{{ d.status_values["Active"] }}</div>
       </a>
-    </div>
-
-    <div class="total-value">
-      <span class="kpi-label">Total value</span>
-      <span class="total-value-number">{{ d.total_value }}</span>
     </div>
 
     <div class="dash-grid">
@@ -139,6 +139,86 @@
       <div class="panel panel-wide">
         <h2 class="panel-title">Contract value by type</h2>
         {{ pie(d.pie_type, "Share of total contract value by contract type") }}
+      </div>
+
+      <div class="panel panel-wide">
+        <h2 class="panel-title">Contracts expiring over the next 12 months</h2>
+        <div class="columns" role="img" aria-label="Number of contracts ending in each of the next 12 months">
+          {% for m in d.timeline %}
+            <div class="col-item" title="{{ m.label }} {{ m.year }}: {{ m.count }} contract{{ '' if m.count == 1 else 's' }} ending, {{ m.value }}">
+              <div class="col-track" style="--h: {{ m.count_height }}%">
+                <span class="col-value">{{ m.count if m.count else "" }}</span>
+                <div class="col-bar" style="height: var(--h)"></div>
+              </div>
+              <div class="col-label">{{ m.label }}{% if m.show_year %}<span class="col-year">{{ m.year }}</span>{% endif %}</div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="panel panel-wide">
+        <h2 class="panel-title">Value expiring by month</h2>
+        <div class="columns" role="img" aria-label="Total contract value ending in each of the next 12 months">
+          {% for m in d.timeline %}
+            <div class="col-item" title="{{ m.label }} {{ m.year }}: {{ m.value }} across {{ m.count }} contract{{ '' if m.count == 1 else 's' }}">
+              <div class="col-track" style="--h: {{ m.value_height }}%">
+                <span class="col-value">{{ m.value_short }}</span>
+                <div class="col-bar col-bar-value" style="height: var(--h)"></div>
+              </div>
+              <div class="col-label">{{ m.label }}{% if m.show_year %}<span class="col-year">{{ m.year }}</span>{% endif %}</div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2 class="panel-title">Top vendors by value</h2>
+        <div class="bars">
+          {% for b in d.vendors %}
+            <div class="bar-row" title="{{ b.name }}: {{ b.value }} across {{ b.count }} contract{{ '' if b.count == 1 else 's' }}">
+              <div class="bar-name">{{ b.name }}</div>
+              <div class="bar-track"><div class="bar-fill" style="width: {{ b.width }}%"></div></div>
+              <div class="bar-value">{{ b.value }}</div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2 class="panel-title">Status by department</h2>
+        <div class="bars">
+          {% for row in d.department_status %}
+            <div class="bar-row">
+              <div class="bar-name">{{ row.name }}</div>
+              <div class="stack">
+                {% for seg in row.segments %}
+                  <div class="stack-seg seg-{{ seg.tone }}" style="width: {{ seg.width }}%"
+                       title="{{ row.name }} - {{ seg.status }}: {{ seg.count }}"></div>
+                {% endfor %}
+              </div>
+              <div class="bar-value">{{ row.total }}</div>
+            </div>
+          {% endfor %}
+        </div>
+        <ul class="legend">
+          {% for seg in d.segments %}
+            <li><span class="swatch seg-{{ seg.tone }}"></span>{{ seg.status }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+
+      <div class="panel panel-wide">
+        <h2 class="panel-title">Automatic renewal</h2>
+        <p class="renew-line">
+          <strong>{{ d.auto_renew.count }}</strong> of {{ d.auto_renew.total }} contracts renew automatically
+          ({{ d.auto_renew.percent }}%).
+          {% if d.auto_renew.notice_alerts %}
+            <span class="tag tag-notice">{{ d.auto_renew.notice_alerts }} need notice attention</span>
+          {% endif %}
+        </p>
+        <div class="meter" role="img" aria-label="{{ d.auto_renew.percent }} percent of contracts renew automatically">
+          <div class="meter-fill" style="width: {{ d.auto_renew.percent }}%"></div>
+        </div>
       </div>
     </div>
   </section>

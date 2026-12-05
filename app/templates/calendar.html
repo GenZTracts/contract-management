@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Calendar - Contract Management{% endblock %}
+{% block content %}
+<div class="mb-4">
+  <p class="mb-2"><a class="back-link" href="{{ landing_url }}">&larr; Dashboard</a></p>
+  <h1 class="h2 page-title mb-1">Contract Calendar</h1>
+  <p class="text-secondary mb-0">Each contract appears on the day it ends. Press Ctrl+P to print.</p>
+</div>
+
+{% if not db_ok %}
+  <div class="alert alert-danger" role="alert">
+    Cannot load contracts. Check DB_CONNECTION_STRING and that SQL Server is running.
+  </div>
+{% else %}
+  {% set m = month %}
+  <div class="cal-header">
+    <a class="cal-nav" href="?month={{ m.prev }}" aria-label="Previous month">&larr; Prev</a>
+    <h2 class="cal-title">{{ m.title }}</h2>
+    <a class="cal-nav" href="?month={{ m.next }}" aria-label="Next month">Next &rarr;</a>
+  </div>
+  <p class="cal-sub">
+    {{ m.total }} contract{{ '' if m.total == 1 else 's' }} ending this month.
+    <a href="?month={{ today_key }}">Jump to today</a>
+    &middot; <a href="{{ table_url }}">View table</a>
+  </p>
+
+  <div class="cal">
+    {% for name in m.weekdays %}<div class="cal-weekday">{{ name }}</div>{% endfor %}
+    {% for week in m.weeks %}
+      {% for day in week %}
+        <div class="cal-day {% if not day.in_month %}cal-out{% endif %} {% if day.is_today %}cal-today{% endif %}">
+          <span class="cal-num">{{ day.day }}</span>
+          {% for c in day.contracts %}
+            <span class="cal-event cal-{{ c.tone }}" title="{{ c.vendor }}">{{ c.vendor }}</span>
+          {% endfor %}
+        </div>
+      {% endfor %}
+    {% endfor %}
+  </div>
+
+  <p class="text-secondary small mt-3 mb-0">
+    <span class="status-pill pill-expired">Red</span> already ended &nbsp;
+    <span class="status-pill pill-due">Yellow</span> ends within one month &nbsp;
+    <span class="status-pill pill-active">Green</span> ends later than that
+  </p>
+{% endif %}
+{% endblock %}

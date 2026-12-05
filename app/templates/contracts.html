@@ -1,10 +1,12 @@
 {% extends "base.html" %}
 {% block title %}Contracts - Contract Management{% endblock %}
 {% block content %}
-<div class="mb-4">
-  <p class="mb-2"><a class="back-link" href="{{ landing_url }}">&larr; Dashboard</a></p>
-  <h1 class="h2 page-title mb-1">Contracts</h1>
-  <p class="text-secondary mb-0">Click a column heading to sort; click it again to reverse the order.</p>
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4">
+  <div>
+    <p class="mb-2"><a class="back-link" href="{{ landing_url }}">&larr; Dashboard</a></p>
+    <h1 class="h2 page-title mb-1">Contracts</h1>
+    <p class="text-secondary mb-0">Click a column heading to sort; click it again to reverse the order. Press Ctrl+P to print this list.</p>
+  </div>
 </div>
 
 {% if not db_ok %}
@@ -23,19 +25,56 @@
     {% endfor %}
   </nav>
 
+  <form class="filter-form" method="get" action="{{ nav_table_url }}" role="search">
+    <input type="hidden" name="sort" value="{{ sort }}">
+    <input type="hidden" name="direction" value="{{ direction }}">
+    {% if status_filter %}<input type="hidden" name="status" value="{{ status_filter }}">{% endif %}
+    <label class="visually-hidden" for="q">Search contracts</label>
+    <input class="form-control filter-search" id="q" type="search" name="q" value="{{ q }}"
+           maxlength="100" placeholder="Search vendor, type or department">
+    <label class="visually-hidden" for="department">Department</label>
+    <select class="form-select filter-select" id="department" name="department">
+      <option value="">All departments</option>
+      {% for name in departments %}
+        <option value="{{ name }}" {% if name == department %}selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select>
+    <label class="visually-hidden" for="type">Contract type</label>
+    <select class="form-select filter-select" id="type" name="type">
+      <option value="">All types</option>
+      {% for name in types %}
+        <option value="{{ name }}" {% if name == type %}selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn btn-primary">Search</button>
+  </form>
+
+  {% if chips %}
+    <div class="chips" aria-label="Active filters">
+      {% for chip in chips %}
+        <a class="chip" href="{{ chip.href }}" title="Remove this filter">{{ chip.label }} <span aria-hidden="true">&times;</span></a>
+      {% endfor %}
+      <a class="chip-clear" href="{{ clear_all_href }}">Clear all</a>
+    </div>
+  {% endif %}
+
   {% if status_filter %}
     <p class="filter-note">
-      Showing only <strong>{{ status_filter_label }}</strong> contracts ({{ contracts|length }} of {{ total_count }}).
+      Showing only <strong>{{ status_filter_label }}</strong> contracts ({{ contracts|length }} of {{ base_count }}).
       <a href="{{ all_link }}">Show all</a>
     </p>
   {% endif %}
 
   {% if not contracts %}
-    <div class="alert alert-warning" role="alert">No {{ status_filter_label|lower }} contracts.</div>
+    {% if status_filter and base_count %}
+      <div class="alert alert-warning" role="alert">No {{ status_filter_label|lower }} contracts.</div>
+    {% else %}
+      <div class="alert alert-warning" role="alert">No contracts match your search.</div>
+    {% endif %}
   {% else %}
   <div class="contracts-card">
-    <div class="table-responsive">
-      <table class="table contracts-table align-middle mb-0">
+    <div class="table-scroll">
+      <table class="table contracts-table density-compact align-middle mb-0">
         <thead>
           <tr>
             {% for col in columns %}
@@ -48,13 +87,18 @@
             {% endfor %}
             <th scope="col" class="py-3">Status</th>
             <th scope="col" class="py-3">Days to Expiry</th>
+            <th scope="col" class="py-3">Term</th>
           </tr>
         </thead>
         <tbody>
           {% for c in contracts %}
             {% set tone = {"Expired": "expired", "Coming Due": "due", "Active": "active"}[c.status] %}
             <tr class="row-{{ tone }}">
-              <td>{{ c.vendor }}</td>
+              <td>
+                {{ c.vendor }}
+                {% if c.auto_renew %}<span class="tag tag-renew" title="Renews by itself unless notice is given">Renews automatically</span>{% endif %}
+                {% if c.notice %}<span class="tag tag-notice">{{ c.notice.label }}</span>{% endif %}
+              </td>
               <td>{{ c.contract_type }}</td>
               <td>{{ c.end_date.isoformat() }}</td>
               <td class="text-end">${{ "{:,.2f}".format(c.value) }}</td>
@@ -63,6 +107,10 @@
                 <span class="status-pill pill-{{ tone }}">{{ c.status }}</span>
               </td>
               <td class="days-cell note-{{ tone }}">{{ c.days_label }}</td>
+              <td class="term-cell" title="{{ c.progress }}% of the contract term has passed">
+                <div class="term"><div class="term-fill term-{{ tone }}" style="width: {{ c.progress }}%"></div></div>
+                <span class="term-pct">{{ c.progress }}%</span>
+              </td>
             </tr>
           {% endfor %}
         </tbody>

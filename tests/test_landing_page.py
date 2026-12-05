@@ -14,7 +14,10 @@ ROW = {
     "contract_id": 1,
     "vendor": "Synthetic Vendor Inc.",
     "contract_type": "consulting",
+    "start_date": date(2025, 1, 1),
     "end_date": date(2026, 12, 31),
+    "auto_renew": False,
+    "notice_period_days": None,
     "value": Decimal("81600"),
     "department": "Synthetic Cardiology",
 }
@@ -65,7 +68,6 @@ def test_landing_has_dashboard_and_two_pies(monkeypatch):
     html = _get(monkeypatch, LANDING, _rows()).text
     for text in (
         "All Contracts",
-        "Total value",
         "Contracts by status",
         "Next contracts to expire",
         "Contract value by department",
@@ -79,8 +81,8 @@ def test_landing_has_dashboard_and_two_pies(monkeypatch):
 
 def test_landing_status_counts(monkeypatch):
     html = _get(monkeypatch, LANDING, _rows()).text
-    assert html.count('kpi-value">1<') == 3  # one expired, one due, one active
-    assert 'kpi-value">3<' in html  # total
+    assert html.count('count-real">1<') == 3  # one expired, one due, one active
+    assert 'count-real">3<' in html  # total
 
 
 def test_landing_database_error_returns_503(monkeypatch):
@@ -155,11 +157,11 @@ def test_filter_with_no_matches_says_so(monkeypatch):
     assert "No expired contracts" in html
 
 
-def test_landing_total_value_is_below_the_status_boxes(monkeypatch):
+def test_landing_has_no_total_value_header(monkeypatch):
     html = _get(monkeypatch, LANDING, _rows()).text
-    assert html.index("All Contracts") < html.index("Total value")
-    assert html.index('kpi-label">Active<') < html.index("Total value")
-    assert 'class="total-value"' in html
+    assert "Total value" not in html and "total-value" not in html
+    # The dollar total still shows inside the All Contracts box.
+    assert "$244,800" in html.split('kpi-label">Expired<')[0]
 
 
 def test_pie_svg_is_a_full_circle(monkeypatch):
@@ -172,7 +174,7 @@ def test_pie_svg_is_a_full_circle(monkeypatch):
 
 def test_pie_panels_span_full_width(monkeypatch):
     html = _get(monkeypatch, LANDING, _rows()).text
-    assert html.count("panel-wide") == 2
+    assert html.count("panel-wide") >= 2
 
 
 def test_table_page_has_four_header_tabs_with_counts(monkeypatch):
@@ -206,3 +208,19 @@ def test_landing_has_banner_and_status_icons(monkeypatch):
 def test_motion_is_disabled_for_reduced_motion_users():
     css = (main.APP_DIR / "static" / "css" / "app.css").read_text(encoding="utf-8")
     assert "prefers-reduced-motion: reduce" in css
+
+
+def test_font_is_inter_and_self_hosted():
+    css = (main.APP_DIR / "static" / "css" / "app.css").read_text(encoding="utf-8")
+    assert 'font-family: "Inter"' in css
+    assert "fonts.googleapis" not in css and "http" not in css.replace("https://", "")
+    for weight in (300, 400, 500, 600):
+        assert f"inter-latin-{weight}-normal.woff2" in css
+        font = main.APP_DIR / "static" / "fonts" / f"inter-latin-{weight}-normal.woff2"
+        assert font.read_bytes()[:4] == b"wOF2"
+    assert (main.APP_DIR / "static" / "fonts" / "Inter-LICENSE.txt").exists()
+
+
+def test_font_files_are_served(monkeypatch):
+    response = TestClient(main.app).get("/static/fonts/inter-latin-400-normal.woff2")
+    assert response.status_code == 200 and response.content[:4] == b"wOF2"

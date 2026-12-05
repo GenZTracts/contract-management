@@ -1,5 +1,7 @@
 """Numbers for the contracts dashboard. Pure functions, no database access."""
 
+import calendar
+from datetime import date
 from decimal import Decimal
 
 from app.contract_status import ACTIVE, COMING_DUE, EXPIRED
@@ -24,6 +26,18 @@ PIE_GAP = 0.25
 
 def money(value: Decimal) -> str:
     return f"${value:,.0f}"
+
+
+def compact_money(value: Decimal) -> str:
+    """Short dollar figure for small chart labels: $415K, $1.3M. Empty for zero."""
+    if value <= 0:
+        return ""
+    if value >= 1_000_000:
+        text = f"{float(value) / 1_000_000:.1f}".removesuffix(".0")
+        return f"${text}M"
+    if value >= 1_000:
+        return f"${float(value) / 1_000:.0f}K"
+    return f"${float(value):.0f}"
 
 
 def pie_slices(totals: dict[str, Decimal], counts: dict[str, int]) -> list[dict]:
@@ -61,8 +75,116 @@ def pie_slices(totals: dict[str, Decimal], counts: dict[str, int]) -> list[dict]
     return slices
 
 
-def build_dashboard(contracts: list[dict]) -> dict:
+TIMELINE_MONTHS = 12
+VENDOR_LIMIT = 8
+
+
+def _scaled(value: Decimal | int, biggest: Decimal | int) -> float:
+    return round(float(value / biggest * 100), 1) if biggest else 0.0
+
+
+def expiry_timeline(contracts: list[dict], today: date) -> list[dict]:
+    """Contracts ending in each of the next 12 months, as counts and dollar value.
+
+    Starts with the current month. Contracts that already expired are not counted.
+    """
+    months = []
+    year, month = today.year, today.month
+    for _ in range(TIMELINE_MONTHS):
+        months.append({"year": year, "month": month, "count": 0, "total": Decimal(0)})
+        month += 1
+        if month == 13:
+            year, month = year + 1, 1
+    by_key = {(m["year"], m["month"]): m for m in months}
+    for c in contracts:
+        if c["end_date"] < today:
+            continue
+        slot = by_key.get((c["end_date"].year, c["end_date"].month))
+        if slot:
+            slot["count"] += 1
+            slot["total"] += c["value"]
+    most_count = max((m["count"] for m in months), default=0)
+    most_value = max((m["total"] for m in months), default=Decimal(0))
+    return [
+        {
+            "label": calendar.month_abbr[m["month"]],
+            "year": m["year"],
+            "show_year": m["month"] == 1 or m is months[0],
+            "count": m["count"],
+            "value": money(m["total"]),
+            "value_short": compact_money(m["total"]),
+            "count_height": _scaled(m["count"], most_count),
+            "value_height": _scaled(m["total"], most_value),
+        }
+        for m in months
+    ]
+
+
+def vendor_bars(contracts: list[dict]) -> list[dict]:
+    """Top vendors by total contract value, largest first."""
+    totals: dict[str, Decimal] = {}
+    counts: dict[str, int] = {}
+    for c in contracts:
+        totals[c["vendor"]] = totals.get(c["vendor"], Decimal(0)) + c["value"]
+        counts[c["vendor"]] = counts.get(c["vendor"], 0) + 1
+    ranked = sorted(totals.items(), key=lambda kv: (-kv[1], kv[0]))[:VENDOR_LIMIT]
+    biggest = ranked[0][1] if ranked else Decimal(0)
+    return [
+        {
+            "name": name,
+            "value": money(total),
+            "count": counts[name],
+            "width": _scaled(total, biggest),
+        }
+        for name, total in ranked
+    ]
+
+
+def department_status(contracts: list[dict]) -> list[dict]:
+    """One stacked bar per department, split by status. Bars share one scale."""
+    rows: dict[str, dict[str, int]] = {}
+    for c in contracts:
+        row = rows.setdefault(c["department"], {s: 0 for s in STATUS_ORDER})
+        row[c["status"]] += 1
+    most = max((sum(r.values()) for r in rows.values()), default=0)
+    result = []
+    for name, counts in sorted(
+        rows.items(), key=lambda kv: (-sum(kv[1].values()), kv[0])
+    ):
+        result.append(
+            {
+                "name": name,
+                "total": sum(counts.values()),
+                "segments": [
+                    {
+                        "status": s,
+                        "tone": STATUS_TONE[s],
+                        "count": counts[s],
+                        "width": _scaled(counts[s], most),
+                    }
+                    for s in STATUS_ORDER
+                    if counts[s]
+                ],
+            }
+        )
+    return result
+
+
+def auto_renew_summary(contracts: list[dict]) -> dict:
+    """How many contracts renew by themselves, and how many need notice attention."""
+    total = len(contracts)
+    renewing = [c for c in contracts if c["auto_renew"]]
+    return {
+        "count": len(renewing),
+        "total": total,
+        "percent": round(len(renewing) / total * 100) if total else 0,
+        "notice_alerts": sum(1 for c in renewing if c.get("notice")),
+    }
+
+
+def build_dashboard(contracts: list[dict], today: date | None = None) -> dict:
     """Summarize contracts that already carry a 'status' and 'days_label'."""
+    today = today or date.today()
     total_value = sum((c["value"] for c in contracts), Decimal(0))
 
     status_counts = {s: 0 for s in STATUS_ORDER}
@@ -107,6 +229,10 @@ def build_dashboard(contracts: list[dict]) -> dict:
         "segments": segments,
         "pie_department": pie_slices(dept_totals, dept_counts),
         "pie_type": pie_slices(type_totals, type_counts),
+        "timeline": expiry_timeline(contracts, today),
+        "vendors": vendor_bars(contracts),
+        "department_status": department_status(contracts),
+        "auto_renew": auto_renew_summary(contracts),
         "upcoming": [
             {
                 "vendor": c["vendor"],

@@ -4,8 +4,19 @@ from decimal import Decimal
 from app.dashboard import OTHER_NAME, PIE_COLORS, build_dashboard, money, pie_slices
 
 
-def _c(vendor, status, value, department="Synthetic A", ctype="consulting", end=None):
+def _c(
+    vendor,
+    status,
+    value,
+    department="Synthetic A",
+    ctype="consulting",
+    end=None,
+    auto_renew=False,
+    notice=None,
+):
     return {
+        "auto_renew": auto_renew,
+        "notice": notice,
         "vendor": vendor,
         "status": status,
         "value": Decimal(value),

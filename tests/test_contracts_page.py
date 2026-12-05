@@ -15,7 +15,10 @@ ROW = {
     "contract_id": 1,
     "vendor": "Synthetic Vendor Inc.",
     "contract_type": "consulting",
+    "start_date": date(2025, 1, 1),
     "end_date": date(2026, 12, 31),
+    "auto_renew": False,
+    "notice_period_days": None,
     "value": Decimal("81600"),
     "department": "Synthetic Cardiology",
 }
@@ -128,7 +131,10 @@ class FakeCursor:
                 contract_id=1,
                 counterparty="V",
                 contract_type="t",
+                start_date=date(2025, 1, 1),
                 end_date=date(2026, 1, 1),
+                auto_renew=0,
+                notice_period_days=None,
                 value=Decimal("1"),
                 department="D",
             )

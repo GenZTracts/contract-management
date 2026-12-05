@@ -120,8 +120,9 @@ def get_contract_list(
     )
     order = CONTRACT_SORT_DIRECTIONS.get(direction, "ASC")
     sql = (
-        "SELECT c.contract_id, c.counterparty, c.contract_type, c.end_date, "
-        "c.value, d.name AS department "
+        "SELECT c.contract_id, c.counterparty, c.contract_type, c.start_date, "
+        "c.end_date, c.auto_renew, c.notice_period_days, c.value, "
+        "d.name AS department "
         "FROM contracts AS c "
         "JOIN departments AS d ON d.department_id = c.department_id "
         f"ORDER BY {column} {order}, c.contract_id"
@@ -133,7 +134,10 @@ def get_contract_list(
             "contract_id": r.contract_id,
             "vendor": r.counterparty,
             "contract_type": r.contract_type,
+            "start_date": r.start_date,
             "end_date": r.end_date,
+            "auto_renew": bool(r.auto_renew),
+            "notice_period_days": r.notice_period_days,
             "value": r.value,
             "department": r.department,
         }

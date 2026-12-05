@@ -1,16 +1,26 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-bs-theme="{{ theme|default('light') }}" data-theme="{{ theme|default('light') }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Contract Management{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', path='css/bootstrap.min.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/features.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/refine.css') }}">
 </head>
 <body>
   <nav class="navbar navbar-dark app-navbar">
     <div class="container">
       <a class="navbar-brand" href="/">Hospital Contract Management</a>
+      <div class="app-nav-links">
+        <a href="{{ nav_landing_url }}">Dashboard</a>
+        <a href="{{ nav_table_url }}">Contracts</a>
+        <a href="{{ nav_calendar_url }}">Calendar</a>
+        {% if theme_toggle_href %}
+          <a class="theme-toggle" href="{{ theme_toggle_href }}">{{ theme_toggle_label }}</a>
+        {% endif %}
+      </div>
     </div>
   </nav>
   <div class="colorbar"></div>

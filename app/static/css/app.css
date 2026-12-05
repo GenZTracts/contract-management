@@ -1,7 +1,39 @@
 /* Site theme. Self-hosted, no external fonts or services. Sits on top of Bootstrap.
    Palette taken from the Gifford Medical Center site stylesheet: green #005f2f,
    lime #98c043, pale green #f1f9e5 / #e8f2dd, body text #3C4442, 5px corners.
-   Their web font (franklin-gothic-urw) is not self-hostable, so a system stack is used. */
+   Type is Inter (SIL Open Font License), self-hosted from static/fonts. */
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url("../fonts/inter-latin-300-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../fonts/inter-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("../fonts/inter-latin-500-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("../fonts/inter-latin-600-normal.woff2") format("woff2");
+}
 
 :root {
   --brand-deep: #005f2f;
@@ -18,7 +50,7 @@
 body {
   background: linear-gradient(to bottom, #f1f9e5 0%, #cad8af 37%, #8aad6b 100%) fixed;
   min-height: 100vh;
-  font-family: "Franklin Gothic Medium", "Franklin Gothic", "Libre Franklin", "Segoe UI", system-ui, Arial, sans-serif;
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
   color: #3c4442;
   font-weight: 300;
 }
