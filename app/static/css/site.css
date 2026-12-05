@@ -1,0 +1,324 @@
+/* Site theme: green palette and layout modelled on a rural hospital website.
+   Loaded after Bootstrap, so these rules win. No web fonts: the app must run
+   offline in the hospital data center, so we use a system font stack. */
+
+:root {
+  --site-green: #005f2f;
+  --site-green-dark: #01391d;
+  --site-green-light: #98c043;
+  --site-green-pale: #e8f2dd;
+  --site-bg: #f1f9e5;
+  --site-text: #3c4442;
+
+  --bs-body-font-family: "Franklin Gothic Book", "Franklin Gothic Medium",
+    "Libre Franklin", "Segoe UI", Arial, sans-serif;
+  --bs-body-color: var(--site-text);
+  --bs-heading-color: var(--site-green);
+  --bs-link-color-rgb: 0, 95, 47;
+  --bs-link-hover-color-rgb: 1, 57, 29;
+}
+
+body {
+  background-color: var(--site-bg);
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+main {
+  flex: 1 0 auto;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  color: var(--site-green);
+  font-weight: 600;
+}
+
+/* Thin bar above the header */
+.site-utility {
+  background-color: var(--site-green-dark);
+  color: #fff;
+  font-size: 0.875rem;
+}
+
+/* White header: name on the left, navigation on the right */
+.site-header {
+  background-color: #fff;
+}
+
+.site-brand {
+  color: var(--site-green);
+  font-size: 1.5rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.site-brand:hover {
+  color: var(--site-green-dark);
+}
+
+.site-nav a {
+  color: var(--site-green);
+  font-weight: 600;
+  text-decoration: none;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 0.5rem 0.75rem;
+  border-radius: 5px;
+}
+
+.site-nav a:hover,
+.site-nav a[aria-current="page"] {
+  background-color: var(--site-green-pale);
+  color: var(--site-green-dark);
+}
+
+/* Green gradient strip under the header */
+.site-colorbar {
+  height: 6px;
+  background: linear-gradient(to right, var(--site-green), var(--site-green-light));
+}
+
+/* White content panel */
+.site-panel {
+  background-color: #fff;
+  border-radius: 5px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+/* Buttons: green, rounded, uppercase */
+.site-button {
+  background-color: var(--site-green);
+  border-color: var(--site-green);
+  color: #fff;
+  font-weight: 500;
+  text-transform: uppercase;
+  border-radius: 5px;
+}
+
+.site-button:hover,
+.site-button:focus {
+  background-color: var(--site-green-dark);
+  border-color: var(--site-green-dark);
+  color: #fff;
+}
+
+/* Contracts table */
+.contracts-table thead th {
+  background-color: var(--site-green);
+  color: #fff;
+  white-space: nowrap;
+}
+
+.contracts-table thead th a {
+  color: #fff;
+  text-decoration: none;
+}
+
+.contracts-table thead th a:hover {
+  text-decoration: underline;
+}
+
+/* Hover darkens whatever color the row already has. */
+.contracts-table tbody tr:hover > * {
+  --bs-table-bg-state: rgba(0, 0, 0, 0.06);
+}
+
+/* Row colors by end date. Pale fills keep the dark text readable;
+   the Status column says the same thing without color. */
+.contracts-table .row-active > *,
+.row-key-swatch.row-active {
+  --bs-table-bg: #dcefd2;
+  background-color: #dcefd2;
+}
+
+.contracts-table .row-due_soon > *,
+.row-key-swatch.row-due_soon {
+  --bs-table-bg: #fff1bf;
+  background-color: #fff1bf;
+}
+
+.contracts-table .row-expired > *,
+.row-key-swatch.row-expired {
+  --bs-table-bg: #f9d6d5;
+  background-color: #f9d6d5;
+}
+
+.row-state {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #4a524f;
+}
+
+.row-key-swatch {
+  display: inline-block;
+  width: 0.9rem;
+  height: 0.9rem;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  border-radius: 2px;
+  margin-right: 0.35rem;
+  vertical-align: -0.1rem;
+}
+
+/* Summary boxes above the table */
+.stat-tile {
+  border-top: 4px solid var(--site-green);
+}
+
+.stat-label {
+  color: var(--site-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-bottom: 0.25rem;
+}
+
+.stat-value {
+  color: var(--site-green);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.1;
+  margin-bottom: 0.25rem;
+}
+
+/* Number colors only. Each passes 3:1 contrast on white at this large, bold size. */
+.stat-value-active {
+  color: #1e7d32;
+}
+
+.stat-value-expired {
+  color: #c62828;
+}
+
+.stat-value-due-soon {
+  color: #b8860b;
+}
+
+.stat-note {
+  color: #6c757d;
+  font-size: 0.8125rem;
+  margin-bottom: 0;
+}
+
+/* Spending by department pie */
+.spending-pie {
+  width: 100%;
+  max-width: 210px;
+}
+
+.spending-pie path,
+.spending-pie circle {
+  stroke: #fff; /* 2px white gap between slices */
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.spending-pie-label {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.spending-swatch {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 2px;
+  margin-right: 0.35rem;
+  vertical-align: -0.05rem;
+}
+
+.spending-legend th,
+.spending-legend td {
+  font-size: 0.875rem;
+}
+
+/* Total spending per year line chart */
+.trend-grid {
+  stroke: #e7e7e7;
+  stroke-width: 1;
+}
+
+.trend-baseline {
+  stroke: #c2c2c2;
+}
+
+.trend-axis-label {
+  fill: #6c757d;
+  font-size: 14px;
+}
+
+.trend-line {
+  fill: none;
+  stroke: var(--site-green);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.trend-dot {
+  fill: var(--site-green);
+  stroke: #fff; /* 2px ring so dots stand off the line */
+  stroke-width: 2;
+}
+
+.trend-hit {
+  fill: transparent; /* bigger hover target for the tooltip */
+}
+
+.trend-point:hover .trend-dot {
+  fill: var(--site-green-dark);
+}
+
+.trend-value-label {
+  fill: var(--site-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* Chart panels under the summary boxes */
+.chart-title {
+  color: var(--site-green);
+  font-size: 1rem;
+  font-weight: 700;
+  margin-bottom: 0.75rem;
+}
+
+.spending-bar-track {
+  height: 14px;
+  background-color: #eef2ec;
+  border-radius: 0 4px 4px 0;
+  margin: 0.2rem 0;
+}
+
+.spending-bar {
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+}
+
+.spending-list li + li {
+  border-top: 1px solid #e7e7e7;
+}
+
+.spending-list-percent {
+  color: var(--site-green);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.spending-total {
+  display: flex;
+  justify-content: space-between;
+  border-top: 2px solid var(--site-text);
+  padding-top: 0.4rem;
+  font-weight: 700;
+}
+
+/* Footer */
+.site-footer {
+  background-color: var(--site-green);
+  color: #fff;
+  font-size: 0.875rem;
+}

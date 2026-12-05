@@ -1,0 +1,217 @@
+{% extends "base.html" %}
+{% block title %}Gifford Health Care Contracts{% endblock %}
+{% block content %}
+<h1 class="h2 mb-3 text-center fw-bold">Gifford Health Care Contracts</h1>
+
+{% if not db_ok %}
+  <div class="alert alert-danger" role="alert">
+    Cannot load contracts. Check DB_CONNECTION_STRING and that SQL Server is running.
+  </div>
+{% elif not contracts %}
+  <div class="alert alert-warning" role="alert">
+    No contracts yet. In development, run <code>python -m scripts.load_sample_contracts</code>.
+  </div>
+{% else %}
+{# Each summary box has one chart under it, in the same column. #}
+<section class="row row-cols-1 row-cols-md-2 row-cols-xl-4 g-3 mb-3" aria-label="Contract summary">
+  <div class="col d-flex flex-column gap-3">
+    <div class="site-panel stat-tile p-3">
+      <h2 class="stat-label">Active</h2>
+      <p class="stat-value stat-value-active">{{ summary.active }}</p>
+      <p class="stat-note">End after today</p>
+    </div>
+    <div class="site-panel chart-panel p-3 flex-grow-1">
+      <h3 class="chart-title" id="pie-heading">Spending Percentages per Department</h3>
+      <svg class="spending-pie d-block mx-auto mb-3" viewBox="0 0 200 200"
+           role="img" aria-labelledby="pie-heading">
+        {% for s in spending %}
+          <g>
+            <title>{{ s.department }}: {{ "%.1f" | format(s.percent) }}% ({{ "${:,.2f}".format(s.total) }})</title>
+            {% if s.path %}
+              <path d="{{ s.path }}" fill="{{ s.color }}"/>
+            {% else %}
+              <circle cx="100" cy="100" r="96" fill="{{ s.color }}"/>
+            {% endif %}
+          </g>
+        {% endfor %}
+        {% for s in spending if s.label_x is not none %}
+          <text x="{{ s.label_x }}" y="{{ s.label_y }}" fill="{{ s.text_color }}"
+                text-anchor="middle" dominant-baseline="central"
+                class="spending-pie-label" aria-hidden="true">{{ "%.0f" | format(s.percent) }}%</text>
+        {% endfor %}
+      </svg>
+      <table class="table table-sm spending-legend mb-0">
+        <caption class="visually-hidden">Spending percentages per department</caption>
+        <thead>
+          <tr>
+            <th scope="col">Department</th>
+            <th scope="col" class="text-end">Share</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in spending %}
+            <tr>
+              <th scope="row" class="fw-normal">
+                <span class="spending-swatch" style="background-color: {{ s.color }}"></span>{{ s.department }}
+              </th>
+              <td class="text-end">{{ "%.1f" | format(s.percent) }}%</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="col d-flex flex-column gap-3">
+    <div class="site-panel stat-tile p-3">
+      <h2 class="stat-label">Expired</h2>
+      <p class="stat-value stat-value-expired">{{ summary.expired }}</p>
+      <p class="stat-note">Ended before today</p>
+    </div>
+    <div class="site-panel chart-panel p-3 flex-grow-1">
+      <h3 class="chart-title" id="list-heading">Spending per Department</h3>
+      <ol class="spending-list list-unstyled mb-0" aria-labelledby="list-heading">
+        {% for s in spending %}
+          <li class="d-flex align-items-center justify-content-between py-2">
+            <span>
+              <span class="spending-swatch" style="background-color: {{ s.color }}"></span>{{ s.department }}
+              <span class="d-block text-secondary small ms-4">{{ "${:,.0f}".format(s.total) }}</span>
+            </span>
+            <span class="spending-list-percent">{{ "%.1f" | format(s.percent) }}%</span>
+          </li>
+        {% endfor %}
+      </ol>
+      <p class="spending-total small mb-0">Total <span>{{ "${:,.0f}".format(spending_total) }}</span></p>
+    </div>
+  </div>
+
+  <div class="col d-flex flex-column gap-3">
+    <div class="site-panel stat-tile p-3">
+      <h2 class="stat-label">Due soon</h2>
+      <p class="stat-value stat-value-due-soon">{{ summary.due_soon }}</p>
+      <p class="stat-note">End within {{ summary.due_soon_days }} days</p>
+    </div>
+    <div class="site-panel chart-panel p-3 flex-grow-1" aria-labelledby="trend-heading">
+      <h3 class="chart-title" id="trend-heading">Total Spending over Time</h3>
+      <p class="text-secondary small mb-2">All departments, by the year each contract started.</p>
+      <svg class="trend-chart d-block w-100" viewBox="0 0 {{ trend.width }} {{ trend.height }}"
+           role="img" aria-labelledby="trend-heading">
+        {% for t in trend.ticks %}
+          <line class="trend-grid{% if loop.first %} trend-baseline{% endif %}"
+                x1="{{ trend.left }}" x2="{{ trend.right }}" y1="{{ t.y }}" y2="{{ t.y }}"/>
+          <text class="trend-axis-label" x="{{ trend.left - 6 }}" y="{{ t.y }}"
+                text-anchor="end" dominant-baseline="central">{{ t.label }}</text>
+        {% endfor %}
+        {% for p in trend.points %}
+          <text class="trend-axis-label" x="{{ p.x }}" y="{{ trend.base_y + 24 }}"
+                text-anchor="middle">{{ p.year }}</text>
+        {% endfor %}
+        <polyline class="trend-line" points="{{ trend.polyline }}"/>
+        {% for p in trend.points %}
+          <g class="trend-point">
+            <title>{{ p.year }}: {{ "${:,.0f}".format(p.total) }}</title>
+            <circle class="trend-hit" cx="{{ p.x }}" cy="{{ p.y }}" r="12"/>
+            <circle class="trend-dot" cx="{{ p.x }}" cy="{{ p.y }}" r="4.5"/>
+          </g>
+          {% if loop.last %}
+            <text class="trend-value-label" x="{{ p.x }}" y="{{ p.y - 12 }}"
+                  text-anchor="{{ 'end' if trend.points | length > 1 else 'middle' }}">{{ "${:,.0f}".format(p.total) }}</text>
+          {% endif %}
+        {% endfor %}
+      </svg>
+      <table class="visually-hidden">
+        <caption>Total spending over time</caption>
+        <thead><tr><th scope="col">Year</th><th scope="col">Total value</th></tr></thead>
+        <tbody>
+          {% for p in trend.points %}
+            <tr><th scope="row">{{ p.year }}</th><td>{{ "${:,.0f}".format(p.total) }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="col d-flex flex-column gap-3">
+    <div class="site-panel stat-tile p-3">
+      <h2 class="stat-label">Total spending</h2>
+      <p class="stat-value">{{ "${:,.0f}".format(summary.total_spending) }}</p>
+      <p class="stat-note">All contracts</p>
+    </div>
+    <div class="site-panel chart-panel p-3 flex-grow-1">
+      <h3 class="chart-title" id="bar-heading">Spending per Department</h3>
+      {% set top = spending[0].percent %}
+      <ul class="spending-bars list-unstyled mb-0" aria-labelledby="bar-heading">
+        {% for s in spending %}
+          <li class="mb-3">
+            <div class="d-flex justify-content-between small">
+              <span><span class="spending-swatch" style="background-color: {{ s.color }}"></span>{{ s.department }}</span>
+              <span class="fw-semibold">{{ "%.1f" | format(s.percent) }}%</span>
+            </div>
+            <div class="spending-bar-track" aria-hidden="true">
+              <div class="spending-bar" style="width: {{ "%.2f" | format(s.percent / top * 100) }}%; background-color: {{ s.color }}"></div>
+            </div>
+            <div class="text-secondary small">{{ "${:,.0f}".format(s.total) }}</div>
+          </li>
+        {% endfor %}
+      </ul>
+      <p class="spending-total small mb-0">Total <span>{{ "${:,.0f}".format(spending_total) }}</span></p>
+    </div>
+  </div>
+</section>
+
+  <form class="site-panel p-3 mb-3 d-flex flex-wrap align-items-center gap-2"
+        method="get" action="/contracts">
+    <label class="fw-semibold" for="sort_by">Sort by</label>
+    <select class="form-select w-auto" id="sort_by" name="sort_by">
+      {% for option in sort_options %}
+        <option value="{{ option.value }}"
+                {% if option.value == sort ~ "-" ~ order %}selected{% endif %}>{{ option.label }}</option>
+      {% endfor %}
+    </select>
+    <button class="btn site-button" type="submit">Sort</button>
+  </form>
+  <div class="site-panel p-3">
+    <ul class="row-key list-inline small mb-2" aria-label="Row colors">
+      <li class="list-inline-item"><span class="row-key-swatch row-active"></span>Active (more than {{ summary.due_soon_days }} days left)</li>
+      <li class="list-inline-item"><span class="row-key-swatch row-due_soon"></span>Due soon (ends within {{ summary.due_soon_days }} days)</li>
+      <li class="list-inline-item"><span class="row-key-swatch row-expired"></span>Expired</li>
+    </ul>
+    <div class="table-responsive">
+      <table class="table contracts-table align-middle mb-0">
+        <caption>
+          {%- set n = contracts | length -%}
+          {{ n }} contract{{ "" if n == 1 else "s" }}, sorted by {{ sort_label }}.
+          You can also select a column heading to sort.
+        </caption>
+        <thead>
+          <tr>
+            {% for key, label in columns.items() %}
+              {% set next_order = ("desc" if order == "asc" else "asc") if key == sort else first_order(key) %}
+              <th scope="col"
+                  {% if key == "value" %}class="text-end"{% endif %}
+                  {% if key == sort %}aria-sort="{{ 'ascending' if order == 'asc' else 'descending' }}"{% endif %}>
+                <a href="/contracts?sort={{ key }}&amp;order={{ next_order }}">
+                  {{ label }}{% if key == sort %} {{ "▲" if order == "asc" else "▼" }}{% endif %}
+                </a>
+              </th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in contracts %}
+            <tr class="row-{{ c.state }}">
+              <td>{{ c.counterparty }}</td>
+              <td class="text-nowrap">{{ c.end_date.strftime("%b %d, %Y") }}</td>
+              <td class="text-end text-nowrap">{{ "${:,.2f}".format(c.value) }}</td>
+              <td>{{ c.contract_type | capitalize }}</td>
+              <td>{{ c.department }}</td>
+              <td class="text-nowrap"><span class="row-state">{{ state_labels[c.state] }}</span></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+{% endif %}
+{% endblock %}

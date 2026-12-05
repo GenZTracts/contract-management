@@ -82,3 +82,33 @@ def insert_contract(cursor, contract: dict) -> None:
         contract["value"],
         contract["pdf_path"],
     )
+
+
+# --- Contracts list page ----------------------------------------------------
+# TODO: department visibility rules. There is no login yet, so this returns
+# every contract. When users exist, filter by the viewer's department here.
+
+
+def list_contracts() -> list[dict]:
+    """Fields the contracts page needs: the table's columns, plus start_date for
+    the spending-per-year chart."""
+    sql = """
+        SELECT c.counterparty, c.start_date, c.end_date, c.value, c.contract_type,
+               d.name AS department
+        FROM contracts AS c
+        JOIN departments AS d ON d.department_id = c.department_id
+        ORDER BY c.value DESC, c.counterparty
+    """
+    with get_connection() as conn:
+        rows = conn.cursor().execute(sql).fetchall()
+    return [
+        {
+            "counterparty": r.counterparty,
+            "start_date": r.start_date,
+            "end_date": r.end_date,
+            "value": r.value,
+            "contract_type": r.contract_type,
+            "department": r.department,
+        }
+        for r in rows
+    ]
