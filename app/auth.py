@@ -3,6 +3,7 @@
 Plain HTML forms only (no JavaScript). Every POST checks a CSRF token.
 """
 
+import os
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -42,7 +43,32 @@ async def read_form(request: Request) -> dict[str, str]:
     return form
 
 
+def dev_login_skipped() -> bool:
+    """Local development only: lets you open pages without logging in.
+
+    Needs BOTH APP_ENV=development and DEV_SKIP_LOGIN=1, so it cannot switch on
+    by accident in production. Nothing is read from or written to the database.
+    """
+    return (
+        os.environ.get("APP_ENV") == "development"
+        and os.environ.get("DEV_SKIP_LOGIN") == "1"
+    )
+
+
+DEV_USER = {
+    "user_id": 0,
+    "email": "dev@example.test",
+    "display_name": "Dev mode (login skipped)",
+    "role": "Admin",  # sees every department
+    "is_active": True,
+    "department_id": None,
+    "department_name": None,
+}
+
+
 def current_user(request: Request) -> dict | None:
+    if dev_login_skipped():
+        return dict(DEV_USER)
     token = request.cookies.get(SESSION_COOKIE)
     if not token:
         return None
