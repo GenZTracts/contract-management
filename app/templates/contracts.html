@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Contracts - Contract Management{% endblock %}
+{% block content %}
+<h1 class="h3 mb-1">Contracts quick view</h1>
+
+{% if not db_ok %}
+  <div class="alert alert-danger" role="alert">
+    Cannot reach the database. Check DB_CONNECTION_STRING and that SQL Server is running.
+  </div>
+{% else %}
+  <p class="text-muted">
+    Closest to expiring first. Click a box to show only those contracts, and click a column title to sort.
+  </p>
+
+  <div class="row g-3 mb-4">
+    {% for tile in view.tiles %}
+    <div class="col-12 col-md-4">
+      <a href="{{ tile.url }}" class="card text-decoration-none text-body h-100 border-3 {{ tile.border }}{% if tile.active %} shadow{% endif %}"
+         {% if tile.active %}aria-current="true"{% endif %}>
+        <div class="card-body">
+          <div class="display-6 fw-semibold">{{ tile.count }}</div>
+          <div class="fw-semibold">{{ tile.label }}</div>
+          <div class="small text-muted">{{ tile.note }}{% if tile.active %} (click again to show all){% endif %}</div>
+        </div>
+      </a>
+    </div>
+    {% endfor %}
+  </div>
+
+  {% if view.filtered %}
+  <p class="small text-muted">
+    Showing {{ view.shown }} of {{ view.total }} contracts.
+    <a href="{{ view.clear_filter_url }}">Show all</a>
+  </p>
+  {% endif %}
+
+  <div class="table-responsive">
+    <table class="table table-bordered align-middle">
+      <thead class="table-dark">
+        <tr>
+          {% for h in view.headers %}
+          <th scope="col"{% if h.align_end %} class="text-end"{% endif %}{% if h.sorted %} aria-sort="{{ 'descending' if h.arrow == '▼' else 'ascending' }}"{% endif %}>
+            <a href="{{ h.url }}" class="text-white text-decoration-none">{{ h.label }}
+              <span{% if not h.sorted %} class="opacity-50"{% endif %}>{{ h.arrow }}</span></a>
+          </th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in view.rows %}
+        <tr class="{{ c.row_class }}">
+          <td class="fw-semibold">{{ c.counterparty }}</td>
+          <td>{{ c.contract_type|title }}</td>
+          <td>{{ c.department }}</td>
+          <td class="text-nowrap">{{ c.end_date.isoformat() }}</td>
+          <td class="text-end text-nowrap">${{ '{:,.0f}'.format(c.value) }}</td>
+          <td class="text-nowrap"><span class="badge {{ c.badge_class }}">{{ c.pill }}</span></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="text-center text-muted">No contracts to show.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="small text-muted">Statuses are based on today's date, {{ today.isoformat() }}.</p>
+{% endif %}
+{% endblock %}

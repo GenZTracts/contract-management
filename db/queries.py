@@ -4,6 +4,8 @@ Department visibility rules will be written once, here, and nowhere else.
 Every query is parameterized; never build SQL from user input.
 """
 
+from datetime import date, timedelta
+
 from db.connection import get_connection
 
 
@@ -89,3 +91,63 @@ def insert_contract(
         value,
         pdf_path,
     )
+
+
+def get_contracts_overview(today: date, window_days: int = 30) -> list[dict]:
+    """Every non-draft contract with its department and a status label.
+
+    Status is Expired (end_date before today), Due for renewal (ends today or
+    within window_days days) or Ongoing (ends later). Sorting and filtering are
+    done in Python, so no user input ever reaches this SQL.
+    """
+    cutoff = today + timedelta(days=window_days)
+    sql = """
+        SELECT c.contract_id, c.counterparty, c.contract_type,
+               d.name AS department, c.end_date, c.value,
+               CASE
+                   WHEN c.end_date < ? THEN 'Expired'
+                   WHEN c.end_date <= ? THEN 'Due for renewal'
+                   ELSE 'Ongoing'
+               END AS status
+        FROM contracts AS c
+        JOIN departments AS d ON d.department_id = c.department_id
+        WHERE c.status <> 'Draft'
+    """
+    with get_connection() as conn:
+        rows = conn.cursor().execute(sql, today, cutoff).fetchall()
+    return [
+        {
+            "contract_id": r.contract_id,
+            "counterparty": r.counterparty,
+            "contract_type": r.contract_type,
+            "department": r.department,
+            "end_date": r.end_date,
+            "value": r.value,
+            "status": r.status,
+        }
+        for r in rows
+    ]
+
+
+def get_contracts_for_stats() -> list[dict]:
+    """Department, dates and value of every non-draft contract, for the charts.
+
+    All totals, percentages and quarterly spreading are done in Python.
+    """
+    sql = """
+        SELECT d.name AS department, c.start_date, c.end_date, c.value
+        FROM contracts AS c
+        JOIN departments AS d ON d.department_id = c.department_id
+        WHERE c.status <> 'Draft'
+    """
+    with get_connection() as conn:
+        rows = conn.cursor().execute(sql).fetchall()
+    return [
+        {
+            "department": r.department,
+            "start_date": r.start_date,
+            "end_date": r.end_date,
+            "value": r.value,
+        }
+        for r in rows
+    ]

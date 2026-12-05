@@ -5,11 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Contract Management{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', path='css/bootstrap.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}">
 </head>
 <body>
   <nav class="navbar navbar-dark bg-dark">
     <div class="container">
       <a class="navbar-brand" href="/">Hospital Contract Management</a>
+      <div class="d-flex gap-4 ms-auto">
+        <a class="nav-link text-white" href="/contracts">Contracts</a>
+        <a class="nav-link text-white" href="/stats">Statistics</a>
+      </div>
     </div>
   </nav>
   <main class="container py-4">

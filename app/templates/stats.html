@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Statistics - Contract Management{% endblock %}
+{% block content %}
+<h1 class="h3 mb-1">Contract statistics</h1>
+
+{% if not db_ok %}
+  <div class="alert alert-danger" role="alert">
+    Cannot reach the database. Check DB_CONNECTION_STRING and that SQL Server is running.
+  </div>
+{% elif stats.total_count == 0 %}
+  <div class="alert alert-warning" role="alert">
+    There are no contracts yet, so there is nothing to chart.
+  </div>
+{% else %}
+  <p class="text-muted">
+    {{ stats.total_count }} contracts across {{ stats.departments|length }} departments,
+    ${{ '{:,.0f}'.format(stats.total_spend) }} in total value. Drafts are not counted.
+  </p>
+
+  {# ---------- Pie ---------- #}
+  <section class="chart-card" aria-labelledby="pie-title">
+    <div class="chart-head">
+      <h2 class="h5 mb-0" id="pie-title">Share of each department</h2>
+      <nav class="seg" aria-label="Pie chart measure">
+        {% for t in stats.toggle %}
+        <a href="{{ t.url }}"{% if t.active %} class="active" aria-current="true"{% endif %}>{{ t.label }}</a>
+        {% endfor %}
+      </nav>
+    </div>
+    <div class="chart-body">
+      <svg class="chart pie" viewBox="0 0 300 300" role="img"
+           aria-label="Pie chart of each department's share of {{ 'contracts' if stats.metric == 'count' else 'total contract value' }}">
+        {% if stats.pie.full %}
+          <circle cx="150" cy="150" r="130" class="slice s{{ stats.pie.full.index }}"/>
+          <text x="150" y="156" text-anchor="middle" class="pie-label">100%</text>
+        {% else %}
+          {% for s in stats.pie.slices %}
+          <path d="{{ s.path }}" class="slice s{{ s.index }}"/>
+          {% endfor %}
+          {% for s in stats.pie.slices if s.show_label %}
+          <text x="{{ s.label_x }}" y="{{ s.label_y + 5 }}" text-anchor="middle" class="pie-label">{{ '%.1f'|format(s.pct) }}%</text>
+          {% endfor %}
+        {% endif %}
+      </svg>
+      <table class="legend">
+        <thead><tr><th>Department</th><th class="text-end">Share</th><th class="text-end">{{ 'Contracts' if stats.metric == 'count' else 'Value' }}</th></tr></thead>
+        <tbody>
+          {% for d in stats.departments %}
+          <tr class="s{{ d.index }}">
+            <td><span class="swatch"></span>{{ d.name }}</td>
+            <td class="text-end">{{ '%.1f'|format(d.count_pct if stats.metric == 'count' else d.spend_pct) }}%</td>
+            <td class="text-end">{% if stats.metric == 'count' %}{{ d.count }}{% else %}${{ '{:,.0f}'.format(d.spend) }}{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  {# ---------- Bars ---------- #}
+  <section class="chart-card" aria-labelledby="bar-title">
+    <div class="chart-head"><h2 class="h5 mb-0" id="bar-title">Contracts per department</h2></div>
+    <div class="chart-body">
+      <svg class="chart bars" viewBox="0 0 {{ stats.bars.width }} {{ stats.bars.height }}" role="img"
+           aria-label="Bar chart of the number of contracts in each department">
+        {% for g in stats.bars.grid %}
+        <line x1="{{ g.x }}" x2="{{ g.x }}" y1="{{ stats.bars.grid_top }}" y2="{{ stats.bars.grid_bottom }}" class="grid"/>
+        <text x="{{ g.x }}" y="{{ stats.bars.grid_top - 6 }}" text-anchor="middle" class="axis">{{ g.label }}</text>
+        {% endfor %}
+        {% for b in stats.bars.bars %}
+        <text x="{{ stats.bars.label_x }}" y="{{ b.y + stats.bars.bar_h / 2 + 5 }}" text-anchor="end" class="bar-name">{{ b.name }}</text>
+        <rect x="{{ stats.bars.label_x + 12 }}" y="{{ b.y }}" width="{{ b.width }}" height="{{ stats.bars.bar_h }}" rx="6" class="slice s{{ b.index }}"/>
+        <text x="{{ b.value_x }}" y="{{ b.y + stats.bars.bar_h / 2 + 5 }}" class="bar-value">{{ b.count }}</text>
+        {% endfor %}
+      </svg>
+    </div>
+  </section>
+
+  {# ---------- Line ---------- #}
+  {% if stats.line %}
+  <section class="chart-card" aria-labelledby="line-title">
+    <div class="chart-head"><h2 class="h5 mb-0" id="line-title">Spend over time by department</h2></div>
+    <div class="chart-body stack">
+      <svg class="chart lines" viewBox="0 0 {{ stats.line.width }} {{ stats.line.height }}" role="img"
+           aria-label="Line chart of quarterly spend for each department from {{ stats.line.first_label }} to {{ stats.line.last_label }}">
+        {% for g in stats.line.y_grid %}
+        <line x1="{{ stats.line.left }}" x2="{{ stats.line.right }}" y1="{{ g.y }}" y2="{{ g.y }}" class="grid"/>
+        <text x="{{ stats.line.left - 10 }}" y="{{ g.y + 4 }}" text-anchor="end" class="axis">{{ g.label }}</text>
+        {% endfor %}
+        {% for xl in stats.line.x_labels %}
+        <text x="{{ xl.x }}" y="{{ stats.line.bottom + 24 }}" text-anchor="middle" class="axis">{{ xl.label }}</text>
+        {% endfor %}
+        {% if stats.line.today_x %}
+        <line x1="{{ stats.line.today_x }}" x2="{{ stats.line.today_x }}" y1="{{ stats.line.top }}" y2="{{ stats.line.bottom }}" class="today"/>
+        <text x="{{ stats.line.today_x + 6 }}" y="{{ stats.line.top + 12 }}" class="axis">Today</text>
+        {% endif %}
+        {% for l in stats.line.lines %}
+        <polyline points="{{ l.points }}" class="line s{{ l.index }}"/>
+        {% endfor %}
+      </svg>
+      <ul class="legend-inline">
+        {% for d in stats.departments %}
+        <li class="s{{ d.index }}"><span class="swatch"></span>{{ d.name }}</li>
+        {% endfor %}
+      </ul>
+      <p class="small text-muted mb-0">
+        Each contract's value is spread evenly over the days it runs and added up by quarter.
+        Quarters after today ({{ today.isoformat() }}) are projected from the contract dates.
+      </p>
+    </div>
+  </section>
+  {% endif %}
+{% endif %}
+{% endblock %}
