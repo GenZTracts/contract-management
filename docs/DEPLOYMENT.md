@@ -49,7 +49,8 @@ the mentor says otherwise.
    listens only on the server, not on the network.
 8. **Firewall.** Allow port 443 from the staff network only. Do not expose port 8000 or
    the SQL Server port to the internet.
-9. **Check it works.** Open the address, sign up with a test user, approve it as the Admin
+9. **Check it works.** Open `/health` (it reads one department row, so it proves the
+   database connection). Then open the address, sign up with a test user, approve it as the Admin
    (`/admin/users`), log in as that user, and confirm they see only their own department.
 
 ## Things the mentor should know before go-live

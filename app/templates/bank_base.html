@@ -33,9 +33,9 @@
   <main class="container py-4">
     {% if user and active %}
     <nav class="tabs" aria-label="Sections">
+      <a href="/about" class="tab{% if active == 'about' %} tab-active{% endif %}"{% if active == 'about' %} aria-current="page"{% endif %}>About</a>
       <a href="/dashboard" class="tab{% if active == 'dashboard' %} tab-active{% endif %}"{% if active == 'dashboard' %} aria-current="page"{% endif %}>Dashboard</a>
       <a href="/contracts" class="tab{% if active == 'contracts' %} tab-active{% endif %}"{% if active == 'contracts' %} aria-current="page"{% endif %}>Contracts</a>
-      <a href="/about" class="tab{% if active == 'about' %} tab-active{% endif %}"{% if active == 'about' %} aria-current="page"{% endif %}>About</a>
     </nav>
     {% endif %}
     {% block content %}{% endblock %}

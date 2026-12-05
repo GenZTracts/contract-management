@@ -46,7 +46,14 @@ def database_unavailable(request: Request, exc: pyodbc.Error):
 
 
 @app.get("/")
-def home(request: Request):
+def landing():
+    """The first thing people see is the About page."""
+    return RedirectResponse(auth.LANDING_PAGE, status_code=303)
+
+
+@app.get("/health")
+def health(request: Request):
+    """Checks the database connection by reading one department row."""
     try:
         department = get_first_department()
     except (pyodbc.Error, RuntimeError):

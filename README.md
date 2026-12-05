@@ -15,6 +15,7 @@ on a contract that renews by itself?
 | Dashboard | `/dashboard` | Counts of Active, Expiring (next 30 days) and Expired contracts, a spend-by-department pie chart, bar charts for spend by contract type and top vendors, contracts ending each month, a contract-size histogram, a value-vs-time-to-expiry scatterplot, and a table of auto-renew cancel-by alerts. The count tiles link to the matching contract list. |
 | Contracts | `/contracts` | The contract table: click a column heading to sort, filter by Active / Expiring / Expired, and choose 5, 10, 25, 50 or 100 contracts per page. |
 | Contract detail | `/contracts/<id>` | One contract: overview, term and timeline, financials, renewal and notice, document. |
+| About | `/about` | What the app is for, the statuses, who can see what, how to get access. Open to everyone, and the first page people see. |
 | Log in, Sign up | `/login`, `/signup` | New accounts start switched off. |
 | Approve users | `/admin/users` | An Admin approves new accounts and chooses their role. |
 
@@ -59,8 +60,9 @@ The charts are drawn on the server with HTML, CSS and SVG, so the app uses no Ja
 ```
 uvicorn app.main:app --reload
 ```
-Open http://127.0.0.1:8000/dashboard (or `/contracts`). Log in first unless
-`DEV_SKIP_LOGIN=1` is set. The home page (`/`) reads one department row to prove the
+Open http://127.0.0.1:8000. The address redirects to the About page (`/about`), which is
+also where you land after logging in. Log in first to see `/dashboard` and `/contracts`,
+unless `DEV_SKIP_LOGIN=1` is set. `/health` reads one department row to prove the
 database connection works.
 
 ## Test and lint

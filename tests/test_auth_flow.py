@@ -87,7 +87,9 @@ def test_post_without_csrf_token_is_rejected(client, fake_db):
 def test_login_success_sets_hardened_cookie_and_stores_only_the_hash(client, fake_db):
     fake_db.add_user("a@example.test", "Synthetic Alice", PASSWORD_HASH)
     r = post(client, "/login", {"email": "A@Example.test", "password": PASSWORD})
-    assert r.status_code == 303 and r.headers["location"] == "/contracts"
+    assert (
+        r.status_code == 303 and r.headers["location"] == "/about"
+    )  # the landing page
     cookie = r.headers["set-cookie"]
     assert "session=" in cookie and "HttpOnly" in cookie and "SameSite=lax" in cookie
     token = client.cookies.get("session")

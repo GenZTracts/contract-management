@@ -83,13 +83,13 @@ def test_signed_out_header_has_an_about_link_but_no_tabs(signed_out):
     assert 'class="tabs"' not in text
 
 
-def test_signed_in_users_get_about_as_the_third_tab(signed_in):
+def test_signed_in_users_get_about_as_the_first_tab(signed_in):
     text = signed_in.get("/about").text
     nav = re.search(r'<nav class="tabs".*?</nav>', text, re.S).group(0)
     assert re.findall(r'href="(/[a-z]+)" class="tab( tab-active)?"', nav) == [
+        ("/about", " tab-active"),
         ("/dashboard", ""),
         ("/contracts", ""),
-        ("/about", " tab-active"),
     ]
     assert nav.count('aria-current="page"') == 1
     assert (
@@ -99,3 +99,35 @@ def test_signed_in_users_get_about_as_the_third_tab(signed_in):
 
 def test_about_is_plain_html(signed_out):
     assert "<script" not in signed_out.get("/about").text.lower()
+
+
+# --- About is the landing page ------------------------------------------------
+
+
+def test_the_address_sends_everyone_to_about(signed_out):
+    r = signed_out.get("/")
+    assert r.status_code == 303 and r.headers["location"] == "/about"
+    assert signed_out.get("/about").status_code == 200
+
+
+def test_signed_in_users_are_sent_to_about_from_login_and_signup(signed_in):
+    for path in ("/login", "/signup"):
+        r = signed_in.get(path)
+        assert r.status_code == 303 and r.headers["location"] == "/about"
+
+
+def test_the_database_check_moved_to_health(signed_out, monkeypatch):
+    monkeypatch.setattr(
+        main,
+        "get_first_department",
+        lambda: {"department_id": 1, "name": "Synthetic Cardiology"},
+    )
+    r = signed_out.get("/health")
+    assert r.status_code == 200 and "Synthetic Cardiology" in r.text
+    from pyodbc import Error
+
+    def boom():
+        raise Error("down")
+
+    monkeypatch.setattr(main, "get_first_department", boom)
+    assert signed_out.get("/health").status_code == 503

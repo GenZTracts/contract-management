@@ -16,6 +16,7 @@ from app import security
 from app.templating import CSRF_COOKIE, SESSION_COOKIE, cookie_secure, render
 from db import auth_queries as aq
 
+LANDING_PAGE = "/about"  # where people go first, and after logging in
 router = APIRouter()
 throttle = security.LoginThrottle()
 
@@ -92,7 +93,7 @@ def _client_key(request: Request, email: str) -> str:
 @router.get("/signup")
 def signup_form(request: Request):
     if is_signed_in(current_user(request)):
-        return RedirectResponse("/contracts", status_code=303)
+        return RedirectResponse(LANDING_PAGE, status_code=303)
     return render(
         request, "signup.html", {"departments": aq.list_departments(), "form": {}}
     )
@@ -147,7 +148,7 @@ async def signup(request: Request):
 @router.get("/login")
 def login_form(request: Request):
     if is_signed_in(current_user(request)):
-        return RedirectResponse("/contracts", status_code=303)
+        return RedirectResponse(LANDING_PAGE, status_code=303)
     return render(request, "login.html", {"email": ""})
 
 
@@ -194,7 +195,7 @@ async def login(request: Request):
         hours=SESSION_HOURS
     )
     aq.create_session(user["user_id"], security.hash_token(token), expires)
-    response = RedirectResponse("/contracts", status_code=303)
+    response = RedirectResponse(LANDING_PAGE, status_code=303)
     response.set_cookie(
         SESSION_COOKIE,
         token,
