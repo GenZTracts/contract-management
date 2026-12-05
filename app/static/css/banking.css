@@ -96,3 +96,34 @@ body {
 .legend-table td { border-top: 1px solid var(--line); padding: 0.55rem 0.75rem; }
 .legend-table .num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .swatch { border-radius: 2px; display: inline-block; height: 0.8rem; margin-right: 0.6rem; width: 0.8rem; }
+
+/* Header account area */
+.bar-inner { align-items: center; display: flex; flex-wrap: wrap; gap: 0.75rem; justify-content: space-between; }
+.bar-nav { align-items: center; display: flex; flex-wrap: wrap; gap: 1.1rem; }
+.bar-nav a, .bar-link { color: #fff; font-size: 0.9rem; font-weight: 500; text-decoration: none; }
+.bar-nav a:hover, .bar-link:hover { text-decoration: underline; }
+.bar-user { color: #c8d3e0; font-size: 0.85rem; }
+.bar-form { margin: 0; }
+.bar-link { background: none; border: 0; cursor: pointer; padding: 0; }
+
+/* Log in / sign up / admin forms */
+.auth-card { margin: 1.5rem auto; max-width: 440px; padding: 1.75rem; }
+.auth-form { display: flex; flex-direction: column; gap: 0.35rem; }
+.auth-form label { color: var(--muted); font-size: 0.78rem; font-weight: 600; letter-spacing: 0.05em; margin-top: 0.6rem; text-transform: uppercase; }
+.auth-form input, .auth-form select, .approve-form select {
+  background: #fff; border: 1px solid #c9d3de; border-radius: 6px; color: var(--slate); padding: 0.5rem 0.7rem;
+}
+.auth-form input:focus, .auth-form select:focus { border-color: var(--teal); outline: 2px solid rgba(19, 128, 138, 0.25); }
+.auth-button { background: var(--navy); border: 0; border-radius: 6px; color: #fff; font-weight: 600; margin-top: 1rem; padding: 0.55rem 1.2rem; }
+.auth-button:hover { background: var(--teal); }
+.auth-alt { color: var(--muted); font-size: 0.9rem; margin: 1rem 0 0; }
+.auth-alt a { color: var(--teal); }
+.approve-form { align-items: center; display: flex; gap: 0.6rem; margin: 0; }
+.approve-form .auth-button { margin-top: 0; padding: 0.4rem 1rem; }
+
+/* Status badges: always show the word, never color alone */
+.status-badge { border-radius: 999px; display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 0.15rem 0.65rem; }
+.status-active { background: #e3f3ee; color: #0d5c46; }
+.status-expiring { background: #fbf0cf; color: #6b5200; }
+.status-expired { background: #f7e1dc; color: #8a3220; }
+.bank-bar a.brand { font-size: 1.15rem; }

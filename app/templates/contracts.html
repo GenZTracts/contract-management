@@ -1,17 +1,6 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Contracts - Contract Management</title>
-  <link rel="stylesheet" href="{{ url_for('static', path='css/bootstrap.min.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', path='css/banking.css') }}">
-</head>
-<body>
-  <header class="bank-bar">
-    <div class="container"><a href="/">Hospital Contract Management</a></div>
-  </header>
-  <main class="container py-4">
+{% extends "bank_base.html" %}
+{% block title %}Contracts - Gifford contracts{% endblock %}
+{% block content %}
     <h1 class="h3 bank-title">Contracts</h1>
     <section class="stat-row" aria-label="Contract status summary">
       <div class="stat-tile">
@@ -57,7 +46,7 @@
       <p class="bank-empty">No spend data.</p>
       {% endif %}
     </section>
-    <p class="bank-subtitle">Sorted by {{ sort.replace("_", " ") }}, {{ "ascending" if order == "asc" else "descending" }}.</p>
+    <p class="bank-subtitle">Showing: {{ scope }}. Sorted by {{ sort.replace("_", " ") }}, {{ "ascending" if order == "asc" else "descending" }}.</p>
     <form method="get" action="/contracts" class="sort-form">
       <label for="sort">Sort by</label>
       <select id="sort" name="sort">
@@ -66,6 +55,7 @@
           ("contract_type", "Contract type"),
           ("vendor", "Vendor"),
           ("end_date", "End date"),
+          ("status", "Status"),
           ("value", "Value")] %}
         <option value="{{ key }}"{% if key == sort %} selected{% endif %}>{{ label }}</option>
         {% endfor %}
@@ -86,6 +76,7 @@
             <th>Contract type</th>
             <th>Vendor</th>
             <th class="num">End date</th>
+            <th>Status</th>
             <th class="num">Value</th>
           </tr>
         </thead>
@@ -96,6 +87,7 @@
             <td>{{ c.contract_type }}</td>
             <td>{{ c.vendor }}</td>
             <td class="num">{{ c.end_date.isoformat() }}</td>
+            <td><span class="status-badge status-{{ c.status|lower }}">{{ c.status }}</span></td>
             <td class="num value">${{ "{:,.2f}".format(c.value) }}</td>
           </tr>
           {% endfor %}
@@ -106,6 +98,4 @@
       <p class="bank-empty">No contracts found.</p>
       {% endif %}
     </div>
-  </main>
-</body>
-</html>
+{% endblock %}

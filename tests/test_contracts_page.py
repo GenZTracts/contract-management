@@ -1,5 +1,7 @@
 import csv
 import re
+
+import pytest
 from datetime import date
 from pathlib import Path
 
@@ -9,6 +11,14 @@ from app import main
 from db.queries import ANSWER_KEY_CSV, list_contracts_for_table
 
 client = TestClient(main.app)
+
+
+@pytest.fixture(autouse=True)
+def _signed_in_admin(fake_db):
+    uid = fake_db.add_user("admin@example.test", "Synthetic Admin", role="Admin")
+    client.cookies.set("session", fake_db.start_session(uid))
+    yield
+    client.cookies.clear()
 
 
 def _contracts_table(html):
@@ -21,13 +31,20 @@ def _csv_rows():
         return list(csv.DictReader(f))
 
 
-def test_page_shows_only_the_five_columns():
+def test_page_shows_only_the_chosen_columns():
     response = client.get("/contracts")
     assert response.status_code == 200
     table = _contracts_table(response.text)
-    for header in ("Department", "Contract type", "Vendor", "End date", "Value"):
+    for header in (
+        "Department",
+        "Contract type",
+        "Vendor",
+        "End date",
+        "Status",
+        "Value",
+    ):
         assert f">{header}</th>" in table
-    assert len(re.findall(r"<th[ >]", table)) == 5
+    assert len(re.findall(r"<th[ >]", table)) == 6
     for hidden in ("auto_renew", "notice_period", "filename", "approval", ".pdf"):
         assert hidden not in response.text.lower()
 
@@ -129,9 +146,67 @@ def test_default_page_is_end_date_ascending():
 def test_sort_by_form_lists_all_columns_and_has_no_header_links():
     text = client.get("/contracts").text
     assert '<form method="get" action="/contracts"' in text
-    for key in ("department", "contract_type", "vendor", "end_date", "value"):
+    for key in ("department", "contract_type", "vendor", "end_date", "status", "value"):
         assert f'<option value="{key}"' in text
     assert '<option value="asc"' in text and '<option value="desc"' in text
     assert 'type="submit"' in text
     assert "sort-link" not in text
     assert "<script" not in text.lower()
+
+
+def test_status_column_matches_the_end_date_rules(tmp_path):
+    from datetime import timedelta
+
+    today = date(2026, 6, 15)
+    d = lambda n: (today + timedelta(days=n)).isoformat()  # noqa: E731
+    p = tmp_path / "k.csv"
+    p.write_text(
+        "filename,counterparty,contract_type,services,start_date,end_date,"
+        "auto_renew,notice_period_days,value,department,has_approval_page\n"
+        f"a.pdf,A,lease,x,2020-01-01,{d(-1)},no,,1,Synthetic A,no\n"
+        f"b.pdf,B,lease,x,2020-01-01,{d(0)},no,,1,Synthetic A,no\n"
+        f"c.pdf,C,lease,x,2020-01-01,{d(30)},no,,1,Synthetic A,no\n"
+        f"d.pdf,D,lease,x,2020-01-01,{d(31)},no,,1,Synthetic A,no\n",
+        encoding="utf-8",
+    )
+    rows = list_contracts_for_table(p, today=today)
+    assert {r["vendor"]: r["status"] for r in rows} == {
+        "A": "Expired",
+        "B": "Expiring",
+        "C": "Expiring",
+        "D": "Active",
+    }
+    by_status = list_contracts_for_table(p, sort="status", order="asc", today=today)
+    assert [r["status"] for r in by_status] == [
+        "Expired",
+        "Expiring",
+        "Expiring",
+        "Active",
+    ]
+    desc = list_contracts_for_table(p, sort="status", order="desc", today=today)
+    assert [r["status"] for r in desc] == ["Active", "Expiring", "Expiring", "Expired"]
+
+
+def test_status_badges_appear_and_agree_with_the_tiles():
+    text = client.get("/contracts").text
+    table = _contracts_table(text)
+    for status, tile in (
+        ("Active", "active"),
+        ("Expiring", "expiring"),
+        ("Expired", "expired"),
+    ):
+        shown = table.count(f'status-badge status-{tile}"')
+        tile_count = int(
+            re.search(
+                rf'stat-number">(\d+)<(?:(?!stat-number).)*?{status}', text, re.S
+            ).group(1)
+        )
+        assert shown == tile_count
+
+
+def test_status_sort_link_via_page():
+    text = client.get("/contracts?sort=status&order=asc").text
+    assert '<option value="status" selected>' in text
+    badges = re.findall(r'status-badge status-(\w+)"', _contracts_table(text))
+    ranks = {"expired": 0, "expiring": 1, "active": 2}
+    assert [ranks[b] for b in badges] == sorted(ranks[b] for b in badges)

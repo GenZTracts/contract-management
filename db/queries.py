@@ -32,14 +32,35 @@ ANSWER_KEY_CSV = (
 )
 
 
-def _read_contracts(csv_path: Path | None = None) -> list[dict]:
-    """Read the five table fields from the CSV, unsorted. Missing file -> []."""
+# --- Department visibility (the one place this rule is written) ---------------
+# Legal, Finance and Admin see every department. Everyone else sees only their
+# own department, and sees nothing if they have none.
+
+ALL_DEPARTMENT_ROLES = frozenset({"Legal", "Finance", "Admin"})
+
+
+def visible_departments(user: dict) -> list[str] | None:
+    """Department names this user may see. None means every department."""
+    if user["role"] in ALL_DEPARTMENT_ROLES:
+        return None
+    name = user.get("department_name")
+    return [name] if name else []
+
+
+def _read_contracts(
+    csv_path: Path | None = None, departments: list[str] | None = None
+) -> list[dict]:
+    """Read the five table fields from the CSV, unsorted. Missing file -> [].
+
+    `departments` limits the rows to those departments; None means no limit.
+    """
     path = csv_path or ANSWER_KEY_CSV
     try:
         with open(path, newline="", encoding="utf-8") as f:
             rows = list(csv.DictReader(f))
     except FileNotFoundError:
         return []
+    allowed = None if departments is None else set(departments)
     return [
         {
             "department": r["department"],
@@ -49,14 +70,34 @@ def _read_contracts(csv_path: Path | None = None) -> list[dict]:
             "value": Decimal(r["value"]),
         }
         for r in rows
+        if allowed is None or r["department"] in allowed
     ]
 
 
 EXPIRING_WINDOW_DAYS = 30
 
 
+def contract_status(end_date: date, today: date) -> str:
+    """Status label for an end date. The one place these cutoffs are defined.
+
+    Expired:  before today
+    Expiring: today through today + 30 days
+    Active:   more than 30 days after today
+    """
+    if end_date < today:
+        return "Expired"
+    if end_date <= today + timedelta(days=EXPIRING_WINDOW_DAYS):
+        return "Expiring"
+    return "Active"
+
+
+STATUS_RANK = {"Expired": 0, "Expiring": 1, "Active": 2}
+
+
 def contract_status_counts(
-    csv_path: Path | None = None, today: date | None = None
+    csv_path: Path | None = None,
+    today: date | None = None,
+    departments: list[str] | None = None,
 ) -> dict:
     """Count contracts by status. The three groups never overlap.
 
@@ -65,29 +106,25 @@ def contract_status_counts(
     active:   end date more than 30 days after today
     """
     today = today or date.today()
-    cutoff = today + timedelta(days=EXPIRING_WINDOW_DAYS)
     counts = {"active": 0, "expiring": 0, "expired": 0}
-    for c in _read_contracts(csv_path):
-        if c["end_date"] < today:
-            counts["expired"] += 1
-        elif c["end_date"] <= cutoff:
-            counts["expiring"] += 1
-        else:
-            counts["active"] += 1
+    for c in _read_contracts(csv_path, departments):
+        counts[contract_status(c["end_date"], today).lower()] += 1
     return counts
 
 
-def spend_by_department(csv_path: Path | None = None) -> list[dict]:
+def spend_by_department(
+    csv_path: Path | None = None, departments: list[str] | None = None
+) -> list[dict]:
     """Total contract value per department, largest first."""
     totals: dict[str, Decimal] = {}
-    for c in _read_contracts(csv_path):
+    for c in _read_contracts(csv_path, departments):
         totals[c["department"]] = totals.get(c["department"], Decimal(0)) + c["value"]
     rows = [{"department": d, "total": t} for d, t in totals.items()]
     rows.sort(key=lambda r: (-r["total"], r["department"].lower()))
     return rows
 
 
-SORT_COLUMNS = ("department", "contract_type", "vendor", "end_date", "value")
+SORT_COLUMNS = ("department", "contract_type", "vendor", "end_date", "status", "value")
 DEFAULT_SORT = "end_date"
 DEFAULT_ORDER = "asc"
 
@@ -96,8 +133,10 @@ def list_contracts_for_table(
     csv_path: Path | None = None,
     sort: str = DEFAULT_SORT,
     order: str = DEFAULT_ORDER,
+    departments: list[str] | None = None,
+    today: date | None = None,
 ) -> list[dict]:
-    """Return department, contract type, vendor, end date and value per contract.
+    """Return department, contract type, vendor, end date, status and value.
 
     `sort` must be one of SORT_COLUMNS and `order` "asc" or "desc"; anything else
     falls back to the defaults (end date, soonest first). Ties are ordered by
@@ -107,9 +146,14 @@ def list_contracts_for_table(
         sort = DEFAULT_SORT
     if order not in ("asc", "desc"):
         order = DEFAULT_ORDER
-    contracts = _read_contracts(csv_path)
+    contracts = _read_contracts(csv_path, departments)
+    today = today or date.today()
+    for c in contracts:
+        c["status"] = contract_status(c["end_date"], today)
 
     def key(c):
+        if sort == "status":  # Expired, then Expiring, then Active
+            return STATUS_RANK[c["status"]]
         v = c[sort]
         return v.lower() if isinstance(v, str) else v
 
