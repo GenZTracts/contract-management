@@ -1,11 +1,23 @@
 from datetime import date, timedelta
 from decimal import Decimal
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app import main
 from app.charts import pie_slices
 from db.queries import contract_status_counts, spend_by_department
+
+client = TestClient(main.app)
+
+
+@pytest.fixture(autouse=True)
+def _signed_in_admin(fake_db):
+    uid = fake_db.add_user("admin@example.test", "Synthetic Admin", role="Admin")
+    client.cookies.set("session", fake_db.start_session(uid))
+    yield
+    client.cookies.clear()
+
 
 HEADER = (
     "filename,counterparty,contract_type,services,start_date,end_date,"
@@ -93,9 +105,9 @@ def test_page_shows_the_three_counts_and_the_pie(monkeypatch):
     monkeypatch.setattr(
         main,
         "contract_status_counts",
-        lambda: {"active": 11, "expiring": 3, "expired": 6},
+        lambda **kw: {"active": 11, "expiring": 3, "expired": 6},
     )
-    text = TestClient(main.app).get("/contracts").text
+    text = client.get("/contracts").text
     for number, label in (
         ("11", "Active contracts"),
         ("3", "Expiring within 30 days"),
@@ -110,7 +122,7 @@ def test_page_shows_the_three_counts_and_the_pie(monkeypatch):
 
 
 def test_page_pie_empty_message(monkeypatch):
-    monkeypatch.setattr(main, "spend_by_department", lambda: [])
-    text = TestClient(main.app).get("/contracts").text
+    monkeypatch.setattr(main, "spend_by_department", lambda **kw: [])
+    text = client.get("/contracts").text
     assert "No spend data." in text
     assert "<svg" not in text
