@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from db.queries import get_first_department, list_contracts_for_table
+from db.queries import get_first_department
 
 APP_DIR = Path(__file__).parent
 
@@ -27,11 +27,4 @@ def home(request: Request):
         )
     return templates.TemplateResponse(
         request, "home.html", {"db_ok": True, "department": department}
-    )
-
-
-@app.get("/contracts")
-def contracts(request: Request):
-    return templates.TemplateResponse(
-        request, "contracts.html", {"contracts": list_contracts_for_table()}
     )
