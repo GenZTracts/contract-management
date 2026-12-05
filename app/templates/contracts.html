@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contracts - Contract Management</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='css/bootstrap.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/banking.css') }}">
+</head>
+<body>
+  <header class="bank-bar">
+    <div class="container"><a href="/">Hospital Contract Management</a></div>
+  </header>
+  <main class="container py-4">
+    <h1 class="h3 bank-title">Contracts</h1>
+    <section class="stat-row" aria-label="Contract status summary">
+      <div class="stat-tile">
+        <div class="stat-number">{{ counts.active }}</div>
+        <div class="stat-label">Active contracts</div>
+      </div>
+      <div class="stat-tile stat-warn">
+        <div class="stat-number">{{ counts.expiring }}</div>
+        <div class="stat-label">Expiring within 30 days</div>
+      </div>
+      <div class="stat-tile stat-bad">
+        <div class="stat-number">{{ counts.expired }}</div>
+        <div class="stat-label">Expired contracts</div>
+      </div>
+    </section>
+    <section class="bank-card pie-card" aria-label="Contract spend by department">
+      <h2 class="h6 pie-title">Contract spend by department</h2>
+      {% if slices %}
+      <div class="pie-body">
+        <svg viewBox="0 0 200 200" role="img" aria-label="Pie chart of contract value by department" class="pie-svg">
+          {% for s in slices %}
+            {% if s.full %}
+          <circle cx="100" cy="100" r="90" fill="{{ s.color }}"><title>{{ s.department }}: ${{ "{:,.2f}".format(s.total) }}</title></circle>
+            {% elif s.path %}
+          <path d="{{ s.path }}" fill="{{ s.color }}" stroke="#fff" stroke-width="1.5"><title>{{ s.department }}: ${{ "{:,.2f}".format(s.total) }}</title></path>
+            {% endif %}
+          {% endfor %}
+        </svg>
+        <table class="legend-table">
+          <thead><tr><th>Department</th><th class="num">Total value</th><th class="num">Share</th></tr></thead>
+          <tbody>
+            {% for s in slices %}
+            <tr>
+              <td><span class="swatch" style="background: {{ s.color }}"></span>{{ s.department }}</td>
+              <td class="num">${{ "{:,.2f}".format(s.total) }}</td>
+              <td class="num">{{ "{:.1f}".format(s.percent) }}%</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="bank-empty">No spend data.</p>
+      {% endif %}
+    </section>
+    <p class="bank-subtitle">Sorted by {{ sort.replace("_", " ") }}, {{ "ascending" if order == "asc" else "descending" }}.</p>
+    <form method="get" action="/contracts" class="sort-form">
+      <label for="sort">Sort by</label>
+      <select id="sort" name="sort">
+        {% for key, label in [
+          ("department", "Department"),
+          ("contract_type", "Contract type"),
+          ("vendor", "Vendor"),
+          ("end_date", "End date"),
+          ("value", "Value")] %}
+        <option value="{{ key }}"{% if key == sort %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <label for="order" class="visually-hidden">Order</label>
+      <select id="order" name="order">
+        <option value="asc"{% if order == "asc" %} selected{% endif %}>Ascending</option>
+        <option value="desc"{% if order == "desc" %} selected{% endif %}>Descending</option>
+      </select>
+      <button type="submit">Sort</button>
+    </form>
+    <div class="bank-card">
+      {% if contracts %}
+      <table class="bank-table">
+        <thead>
+          <tr>
+            <th>Department</th>
+            <th>Contract type</th>
+            <th>Vendor</th>
+            <th class="num">End date</th>
+            <th class="num">Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in contracts %}
+          <tr>
+            <td>{{ c.department }}</td>
+            <td>{{ c.contract_type }}</td>
+            <td>{{ c.vendor }}</td>
+            <td class="num">{{ c.end_date.isoformat() }}</td>
+            <td class="num value">${{ "{:,.2f}".format(c.value) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <div class="bank-footer">{{ contracts|length }} contracts</div>
+      {% else %}
+      <p class="bank-empty">No contracts found.</p>
+      {% endif %}
+    </div>
+  </main>
+</body>
+</html>
