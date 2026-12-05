@@ -23,3 +23,11 @@ Rural hospital contract management. Built by students with mentor review. Produc
 9. Every feature needs tests. The department visibility rules need the most.
 
 ## Roles
+
+Visibility is decided by role, in one function (`visibility_condition` in db/queries.py):
+- Admin, Legal and Finance see all contracts.
+- Department Head and Employee see only contracts in their own department.
+- A user with no department and no global role sees nothing.
+- A contract outside the user's scope returns 404 (not 403) on the detail page and the PDF route.
+
+Employee and Department Head see the same contracts for now, until the approval workflow separates them.

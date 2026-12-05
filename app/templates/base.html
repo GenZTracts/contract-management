@@ -11,10 +11,20 @@
   <header class="app-header">
     <div class="container app-header-inner">
       <a class="app-brand" href="/">{{ APP_NAME }}</a>
+      {% if request.state.user %}
       <nav class="app-nav" aria-label="Main">
         <a href="/">Dashboard</a>
         <a href="/contracts">Contracts</a>
       </nav>
+      <div class="app-user">
+        <span class="app-user-name">{{ request.state.user.display_name }}</span>
+        <span class="app-user-role">{{ request.state.user.role }}</span>
+        <form method="post" action="/logout" class="app-logout">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+          <button class="btn btn-sm btn-outline-light" type="submit">Logout</button>
+        </form>
+      </div>
+      {% endif %}
     </div>
   </header>
   <main class="container app-main">

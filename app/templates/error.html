@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+<h1 class="page-title">{{ heading }}</h1>
+<div class="card app-card"><div class="card-body">
+  <p>{{ message }}</p>
+  <a class="btn btn-primary" href="/">Back to the dashboard</a>
+</div></div>
+{% endblock %}

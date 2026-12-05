@@ -2,9 +2,9 @@ from datetime import date
 from decimal import Decimal
 
 import pyodbc
-from fastapi.testclient import TestClient
 
 from app import main
+from tests.helpers import logged_in_client
 
 FAKE_ROWS = [
     {
@@ -31,11 +31,11 @@ FAKE_ROWS = [
 def _get(monkeypatch, fake, url="/contracts"):
     # Fake the query function so the test needs no SQL Server.
     monkeypatch.setattr(main, "list_contracts", fake)
-    return TestClient(main.app).get(url)
+    return logged_in_client(monkeypatch).get(url)
 
 
 def test_contracts_page_shows_rows(monkeypatch):
-    response = _get(monkeypatch, lambda category=None: FAKE_ROWS)
+    response = _get(monkeypatch, lambda user, category=None: FAKE_ROWS)
 
     assert response.status_code == 200
     for text in (
@@ -59,20 +59,20 @@ def test_display_date_filter():
 
 
 def test_contracts_page_keeps_query_order(monkeypatch):
-    response = _get(monkeypatch, lambda category=None: FAKE_ROWS)
+    response = _get(monkeypatch, lambda user, category=None: FAKE_ROWS)
 
     assert response.text.index("Alpha Test Co.") < response.text.index("Beta Test Co.")
 
 
 def test_contracts_page_empty_state(monkeypatch):
-    response = _get(monkeypatch, lambda category=None: [])
+    response = _get(monkeypatch, lambda user, category=None: [])
 
     assert response.status_code == 200
     assert "No contracts found." in response.text
 
 
 def test_contracts_page_database_error_gives_503(monkeypatch):
-    def broken(category=None):
+    def broken(user, category=None):
         raise pyodbc.Error("db down")
 
     response = _get(monkeypatch, broken)
@@ -82,13 +82,13 @@ def test_contracts_page_database_error_gives_503(monkeypatch):
 
 
 def test_navbar_links_to_contracts(monkeypatch):
-    response = _get(monkeypatch, lambda category=None: [])
+    response = _get(monkeypatch, lambda user, category=None: [])
 
     assert 'href="/contracts"' in response.text
 
 
 def test_heading_shows_all_and_row_count(monkeypatch):
-    response = _get(monkeypatch, lambda category=None: FAKE_ROWS)
+    response = _get(monkeypatch, lambda user, category=None: FAKE_ROWS)
 
     assert "All contracts (2)" in response.text
 
@@ -96,7 +96,7 @@ def test_heading_shows_all_and_row_count(monkeypatch):
 def test_category_is_passed_and_shown_in_heading(monkeypatch):
     seen = []
 
-    def fake(category=None):
+    def fake(user, category=None):
         seen.append(category)
         return FAKE_ROWS[:1]
 
@@ -108,7 +108,7 @@ def test_category_is_passed_and_shown_in_heading(monkeypatch):
 
 
 def test_invalid_category_gives_404(monkeypatch):
-    def must_not_run(category=None):
+    def must_not_run(user, category=None):
         raise AssertionError("database should not be queried")
 
     response = _get(monkeypatch, must_not_run, "/contracts?category=bogus")
@@ -118,7 +118,7 @@ def test_invalid_category_gives_404(monkeypatch):
 
 
 def test_rows_link_to_detail_pages(monkeypatch):
-    response = _get(monkeypatch, lambda category=None: FAKE_ROWS)
+    response = _get(monkeypatch, lambda user, category=None: FAKE_ROWS)
 
     assert 'href="/contracts/1"' in response.text
     assert 'href="/contracts/2"' in response.text

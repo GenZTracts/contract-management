@@ -3,9 +3,9 @@ from decimal import Decimal
 
 import pyodbc
 import pytest
-from fastapi.testclient import TestClient
 
 from app import main
+from tests.helpers import logged_in_client
 
 CONTRACT = {
     "contract_id": 5,
@@ -28,16 +28,16 @@ CONTRACT = {
 
 
 @pytest.fixture
-def client():
-    return TestClient(main.app)
+def client(monkeypatch):
+    return logged_in_client(monkeypatch)
 
 
 def _fake_contract(monkeypatch, value):
-    monkeypatch.setattr(main, "get_contract", lambda contract_id: value)
+    monkeypatch.setattr(main, "get_contract", lambda user, contract_id: value)
 
 
 def _fake_path(monkeypatch, value):
-    monkeypatch.setattr(main, "get_contract_pdf_path", lambda contract_id: value)
+    monkeypatch.setattr(main, "get_contract_pdf_path", lambda user, contract_id: value)
 
 
 def test_detail_page_shows_fields_and_pdf_link(monkeypatch, client):
@@ -71,7 +71,7 @@ def test_detail_unknown_id_gives_404_page(monkeypatch, client):
 
 
 def test_detail_database_error_gives_503(monkeypatch, client):
-    def broken(contract_id):
+    def broken(user, contract_id):
         raise pyodbc.Error("db down")
 
     monkeypatch.setattr(main, "get_contract", broken)

@@ -161,3 +161,22 @@ body {
   .page-title { font-size: 1.4rem; margin-bottom: 1rem; }
   .app-brand { font-size: 1rem; }
 }
+
+/* Signed-in user in the header, and the login page */
+.app-user {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: #fff;
+}
+.app-user-role {
+  font-size: 0.8rem;
+  color: #c9d6e6;
+}
+.app-logout {
+  margin: 0;
+}
+.login-wrap {
+  max-width: 26rem;
+  margin: 2rem auto;
+}

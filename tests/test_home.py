@@ -2,10 +2,10 @@ import re
 
 import pyodbc
 import pytest
-from fastapi.testclient import TestClient
 
 from app import main
 from db import queries
+from tests.helpers import logged_in_client
 
 COUNTS = {"active": 7, "expired": 3, "coming_due": 2}
 DEPARTMENTS = [
@@ -15,16 +15,16 @@ DEPARTMENTS = [
 ]
 
 
-def _get(monkeypatch, user="Synthetic Admin", counts=COUNTS, departments=DEPARTMENTS):
-    # Fake the query functions so the tests need no SQL Server.
-    # A callable is used as given, so a test can pass one that raises.
+def _get(monkeypatch, counts=COUNTS, departments=DEPARTMENTS):
+    # Fake the query functions so the tests need no SQL Server. They take the
+    # signed-in user. A callable is used as given, so a test can pass one that raises.
     def as_fn(value):
-        return value if callable(value) else (lambda: value)
+        return value if callable(value) else (lambda user: value)
 
-    monkeypatch.setattr(main, "get_admin_display_name", as_fn(user))
+    client = logged_in_client(monkeypatch)  # signs in as the synthetic Admin
     monkeypatch.setattr(main, "get_contract_counts", as_fn(counts))
     monkeypatch.setattr(main, "list_departments_with_counts", as_fn(departments))
-    return TestClient(main.app).get("/")
+    return client.get("/")
 
 
 def _card_number(html, card_id):
@@ -46,13 +46,6 @@ def test_home_page_shows_welcome_name(monkeypatch):
 
     assert response.status_code == 200
     assert "Welcome, Synthetic Admin" in response.text
-
-
-def test_home_page_welcome_without_name(monkeypatch):
-    response = _get(monkeypatch, user=None)
-
-    assert response.status_code == 200
-    assert re.search(r"<h1[^>]*>Welcome</h1>", response.text)
 
 
 def test_database_connected_message_is_gone(monkeypatch):
@@ -116,12 +109,12 @@ def test_cards_link_to_filtered_lists(monkeypatch):
         assert f'href="/contracts?category={category}"' in response.text
 
 
-@pytest.mark.parametrize("failing", ["user", "counts", "departments"])
+@pytest.mark.parametrize("failing", ["counts", "departments"])
 @pytest.mark.parametrize(
     "error", [pyodbc.Error("db down"), RuntimeError("no conn string")]
 )
 def test_home_page_database_error_gives_503(monkeypatch, failing, error):
-    def broken():
+    def broken(user):
         raise error
 
     response = _get(monkeypatch, **{failing: broken})
@@ -179,9 +172,10 @@ def _fake_connection(monkeypatch, rows):
 
 
 def test_departments_sql_keeps_empty_departments_and_sorts_by_name():
-    sql = " ".join(queries.LIST_DEPARTMENTS_WITH_COUNTS_SQL.split())
+    sql = " ".join(queries.build_departments_sql("1 = 1").split())
 
     assert "LEFT JOIN contracts" in sql
+    assert "WHERE 1 = 1" in sql
     assert sql.endswith("ORDER BY d.name")
 
 
@@ -189,34 +183,13 @@ def test_list_departments_with_counts_returns_dicts(monkeypatch):
     rows = [_Row(name="A", contract_count=0), _Row(name="B", contract_count=4)]
     log = _fake_connection(monkeypatch, rows)
 
-    result = queries.list_departments_with_counts()
+    result = queries.list_departments_with_counts({"role": "Admin"})
 
     assert result == [
         {"name": "A", "contract_count": 0},
         {"name": "B", "contract_count": 4},
     ]
     assert log[0][1] == ()
-
-
-def test_get_admin_display_name_binds_role_as_parameter(monkeypatch):
-    log = _fake_connection(monkeypatch, [_Row(display_name="Synthetic Admin")])
-
-    assert queries.get_admin_display_name() == "Synthetic Admin"
-    sql, params = log[0]
-    assert "?" in sql and "Admin" not in sql
-    assert params == ("Admin",)
-
-
-def test_get_admin_display_name_none_when_no_admin(monkeypatch):
-    _fake_connection(monkeypatch, [])
-
-    assert queries.get_admin_display_name() is None
-
-
-def test_current_user_returns_admin_name(monkeypatch):
-    monkeypatch.setattr(main, "get_admin_display_name", lambda: "Synthetic Admin")
-
-    assert main.current_user() == "Synthetic Admin"
 
 
 def test_counts_sql_uses_database_date_and_case():
@@ -230,9 +203,9 @@ def test_counts_sql_uses_database_date_and_case():
 def test_counts_and_list_share_category_conditions():
     for name, condition in queries.CATEGORY_CONDITIONS.items():
         assert condition in queries.CONTRACT_COUNTS_SQL
-        assert condition in queries.build_list_sql(name)
+        assert condition in queries.build_list_sql("1 = 1", name)
 
 
 def test_list_sql_rejects_unknown_category():
     with pytest.raises(ValueError):
-        queries.build_list_sql("bogus'; DROP TABLE contracts;--")
+        queries.build_list_sql("1 = 1", "bogus'; DROP TABLE contracts;--")
