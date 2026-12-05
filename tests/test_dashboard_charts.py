@@ -190,7 +190,7 @@ def test_employee_page_shows_no_other_department_in_any_chart(fake_db):
     )
     c = TestClient(main.app, follow_redirects=False)
     c.cookies.set("session", fake_db.start_session(uid, "emp-token"))
-    text = c.get("/contracts").text
+    text = c.get("/contracts").text + c.get("/dashboard").text  # both tabs
     assert text.count("Synthetic Cardiology") >= 1
     for other in ("Radiology", "Pharmacy", "Laboratory", "Emergency"):
         assert f"Synthetic {other}" not in text
@@ -239,7 +239,7 @@ def test_short_money():
 
 
 def test_page_has_every_chart_and_no_javascript():
-    text = client.get("/contracts").text
+    text = client.get("/dashboard").text
     for title in (
         "Spend by contract type",
         "Top vendors by spend",
@@ -268,8 +268,8 @@ def test_page_empty_states(monkeypatch):
     ):
         monkeypatch.setattr(main, name, lambda **kw: [])
     monkeypatch.setattr(main, "scatter_points", lambda **kw: [])
-    text = client.get("/contracts").text
+    text = client.get("/dashboard").text
     assert text.count("No data.") >= 3
     assert "No contracts end in the next 12 months." in text
     assert "No auto-renew deadlines need attention." in text
-    assert client.get("/contracts").status_code == 200
+    assert client.get("/dashboard").status_code == 200

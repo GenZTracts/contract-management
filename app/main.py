@@ -55,25 +55,24 @@ def home(request: Request):
     )
 
 
-@app.get("/contracts")
-def contracts(request: Request, sort: str = DEFAULT_SORT, order: str = DEFAULT_ORDER):
+def _scope(departments: list[str] | None) -> str:
+    if departments is None:
+        return "All departments"
+    return ", ".join(departments) or "No department assigned"
+
+
+@app.get("/dashboard")
+def dashboard(request: Request):
+    """The visual page: status counts and charts."""
     user = current_user(request)
     if user is None:
         return RedirectResponse("/login", status_code=303)
-    if sort not in SORT_COLUMNS:
-        sort = DEFAULT_SORT
-    if order not in ("asc", "desc"):
-        order = DEFAULT_ORDER
     departments = visible_departments(user)  # None = every department
     return render(
         request,
-        "contracts.html",
+        "dashboard.html",
         {
-            "contracts": list_contracts_for_table(
-                sort=sort, order=order, departments=departments
-            ),
-            "sort": sort,
-            "order": order,
+            "active": "dashboard",
             "counts": contract_status_counts(departments=departments),
             "slices": pie_slices(spend_by_department(departments=departments)),
             "types": with_percent(
@@ -90,9 +89,34 @@ def contracts(request: Request, sort: str = DEFAULT_SORT, order: str = DEFAULT_O
             ),
             "scatter": scatter_chart(scatter_points(departments=departments)),
             "alerts": notice_alerts(departments=departments),
-            "scope": "All departments"
-            if departments is None
-            else ", ".join(departments) or "No department assigned",
+            "scope": _scope(departments),
+        },
+        user=user,
+    )
+
+
+@app.get("/contracts")
+def contracts(request: Request, sort: str = DEFAULT_SORT, order: str = DEFAULT_ORDER):
+    """The table page."""
+    user = current_user(request)
+    if user is None:
+        return RedirectResponse("/login", status_code=303)
+    if sort not in SORT_COLUMNS:
+        sort = DEFAULT_SORT
+    if order not in ("asc", "desc"):
+        order = DEFAULT_ORDER
+    departments = visible_departments(user)
+    return render(
+        request,
+        "contracts.html",
+        {
+            "active": "contracts",
+            "contracts": list_contracts_for_table(
+                sort=sort, order=order, departments=departments
+            ),
+            "sort": sort,
+            "order": order,
+            "scope": _scope(departments),
         },
         user=user,
     )
@@ -106,4 +130,9 @@ def contract_detail(request: Request, contract_id: str):
     contract = get_contract(contract_id, departments=visible_departments(user))
     if contract is None:  # also what a contract in another department looks like
         return render(request, "contract_not_found.html", user=user, status_code=404)
-    return render(request, "contract_detail.html", {"c": contract}, user=user)
+    return render(
+        request,
+        "contract_detail.html",
+        {"c": contract, "active": "contracts"},
+        user=user,
+    )

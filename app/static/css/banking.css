@@ -167,3 +167,9 @@ body {
 .status-expired-bar { background: #b5543c; }
 .progress-ends { color: var(--muted); display: flex; font-size: 0.75rem; justify-content: space-between; margin-top: 0.3rem; }
 .detail-warn { background: #f7e1dc; border-radius: 6px; color: #6f2a1a; font-size: 0.88rem; margin: 1rem 0 0; padding: 0.6rem 0.8rem; }
+
+/* Tabs: two pages, one tab each (plain links, no JavaScript) */
+.tabs { border-bottom: 2px solid var(--green); display: flex; gap: 0.35rem; margin-bottom: 1.4rem; }
+.tab { background: #d4e9db; border-radius: 8px 8px 0 0; color: var(--green-dark); font-weight: 600; padding: 0.6rem 1.6rem; text-decoration: none; }
+.tab:hover { background: #c3e0cd; }
+.tab-active, .tab-active:hover { background: var(--green); color: #fff; }

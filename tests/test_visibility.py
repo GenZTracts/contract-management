@@ -63,13 +63,13 @@ def test_empty_department_list_returns_nothing():
     }
 
 
-def _page(fake_db, role, department):
+def _page(fake_db, role, department, path="/contracts"):
     uid = fake_db.add_user(
         "u@example.test", "Synthetic Viewer", role=role, department=department
     )
     client = TestClient(main.app, follow_redirects=False)
     client.cookies.set("session", fake_db.start_session(uid))
-    return client.get("/contracts")
+    return client.get(path)
 
 
 def _departments_in_table(html):
@@ -79,13 +79,15 @@ def _departments_in_table(html):
 
 
 def test_employee_page_shows_only_own_department_everywhere(fake_db):
-    page = _page(fake_db, "Employee", CARDIOLOGY)
-    assert page.status_code == 200
-    assert _departments_in_table(page.text) == {CARDIOLOGY}
-    assert "Showing: Synthetic Cardiology" in page.text
-    for other in ("Radiology", "Pharmacy", "Laboratory", "Emergency"):
-        assert f"Synthetic {other}" not in page.text  # not in table, pie or legend
-    assert "$332,100.00" in page.text  # Cardiology's own total
+    table_page = _page(fake_db, "Employee", CARDIOLOGY)
+    visual_page = _page(fake_db, "Employee", CARDIOLOGY, "/dashboard")
+    assert table_page.status_code == visual_page.status_code == 200
+    assert _departments_in_table(table_page.text) == {CARDIOLOGY}
+    for page in (table_page, visual_page):  # both tabs obey the limit
+        assert "Showing: Synthetic Cardiology" in page.text
+        for other in ("Radiology", "Pharmacy", "Laboratory", "Emergency"):
+            assert f"Synthetic {other}" not in page.text
+    assert "$332,100.00" in visual_page.text  # Cardiology's own total in the pie legend
 
 
 def test_department_head_page_is_limited_too(fake_db):
@@ -101,11 +103,14 @@ def test_privileged_page_shows_all_departments(fake_db, role):
 
 
 def test_user_without_department_sees_an_empty_page(fake_db):
-    page = _page(fake_db, "Employee", None)
-    assert page.status_code == 200
-    assert "No contracts found" in page.text and "No spend data" in page.text
-    assert "Synthetic Radiology" not in page.text
-    assert "No department assigned" in page.text
+    table_page = _page(fake_db, "Employee", None)
+    visual_page = _page(fake_db, "Employee", None, "/dashboard")
+    assert table_page.status_code == visual_page.status_code == 200
+    assert "No contracts found" in table_page.text
+    assert "No spend data" in visual_page.text
+    for page in (table_page, visual_page):
+        assert "Synthetic Radiology" not in page.text
+        assert "No department assigned" in page.text
 
 
 def test_sort_parameters_cannot_bypass_the_department_limit(fake_db):

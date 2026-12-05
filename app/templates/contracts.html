@@ -2,51 +2,6 @@
 {% block title %}Contracts - Gifford contracts{% endblock %}
 {% block content %}
     <h1 class="h3 bank-title">Contracts</h1>
-    <section class="stat-row" aria-label="Contract status summary">
-      <div class="stat-tile">
-        <div class="stat-number">{{ counts.active }}</div>
-        <div class="stat-label">Active contracts</div>
-      </div>
-      <div class="stat-tile stat-warn">
-        <div class="stat-number">{{ counts.expiring }}</div>
-        <div class="stat-label">Expiring within 30 days</div>
-      </div>
-      <div class="stat-tile stat-bad">
-        <div class="stat-number">{{ counts.expired }}</div>
-        <div class="stat-label">Expired contracts</div>
-      </div>
-    </section>
-    <section class="bank-card pie-card" aria-label="Contract spend by department">
-      <h2 class="h6 pie-title">Contract spend by department</h2>
-      {% if slices %}
-      <div class="pie-body">
-        <svg viewBox="0 0 200 200" role="img" aria-label="Pie chart of contract value by department" class="pie-svg">
-          {% for s in slices %}
-            {% if s.full %}
-          <circle cx="100" cy="100" r="90" fill="{{ s.color }}"><title>{{ s.department }}: ${{ "{:,.2f}".format(s.total) }}</title></circle>
-            {% elif s.path %}
-          <path d="{{ s.path }}" fill="{{ s.color }}" stroke="#fff" stroke-width="1.5"><title>{{ s.department }}: ${{ "{:,.2f}".format(s.total) }}</title></path>
-            {% endif %}
-          {% endfor %}
-        </svg>
-        <table class="legend-table">
-          <thead><tr><th>Department</th><th class="num">Total value</th><th class="num">Share</th></tr></thead>
-          <tbody>
-            {% for s in slices %}
-            <tr>
-              <td><span class="swatch" style="background: {{ s.color }}"></span>{{ s.department }}</td>
-              <td class="num">${{ "{:,.2f}".format(s.total) }}</td>
-              <td class="num">{{ "{:.1f}".format(s.percent) }}%</td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      {% else %}
-      <p class="bank-empty">No spend data.</p>
-      {% endif %}
-    </section>
-    {% include "_dashboard.html" %}
     <p class="bank-subtitle">Showing: {{ scope }}. Sorted by {{ sort.replace("_", " ") }}, {{ "ascending" if order == "asc" else "descending" }}. Click any column heading to sort by it; click it again to reverse.</p>
     <div class="bank-card">
       {% if contracts %}

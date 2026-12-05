@@ -14,7 +14,6 @@
       <nav class="bar-nav" aria-label="Account">
         {% if user %}
         <span class="bar-user">{{ user.display_name }} &middot; {{ user.role }}</span>
-        <a href="/contracts">Contracts</a>
         {% if user.role == "Admin" %}<a href="/admin/users">Approve users</a>{% endif %}
         <form method="post" action="/logout" class="bar-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -28,6 +27,12 @@
     </div>
   </header>
   <main class="container py-4">
+    {% if user and active %}
+    <nav class="tabs" aria-label="Sections">
+      <a href="/dashboard" class="tab{% if active == 'dashboard' %} tab-active{% endif %}"{% if active == 'dashboard' %} aria-current="page"{% endif %}>Dashboard</a>
+      <a href="/contracts" class="tab{% if active == 'contracts' %} tab-active{% endif %}"{% if active == 'contracts' %} aria-current="page"{% endif %}>Contracts</a>
+    </nav>
+    {% endif %}
     {% block content %}{% endblock %}
   </main>
 </body>

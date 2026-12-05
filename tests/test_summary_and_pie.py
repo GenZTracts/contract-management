@@ -107,7 +107,7 @@ def test_page_shows_the_three_counts_and_the_pie(monkeypatch):
         "contract_status_counts",
         lambda **kw: {"active": 11, "expiring": 3, "expired": 6},
     )
-    text = client.get("/contracts").text
+    text = client.get("/dashboard").text
     for number, label in (
         ("11", "Active contracts"),
         ("3", "Expiring within 30 days"),
@@ -115,7 +115,6 @@ def test_page_shows_the_three_counts_and_the_pie(monkeypatch):
     ):
         assert f'stat-number">{number}<' in text
         assert label in text
-    assert text.index("Active contracts") < text.index('<table class="bank-table"')
     assert "<svg" in text and "<path" in text
     assert "Synthetic Radiology" in text and "$4,020,800.00" in text
     assert "<script" not in text.lower()
@@ -123,6 +122,6 @@ def test_page_shows_the_three_counts_and_the_pie(monkeypatch):
 
 def test_page_pie_empty_message(monkeypatch):
     monkeypatch.setattr(main, "spend_by_department", lambda **kw: [])
-    text = client.get("/contracts").text
+    text = client.get("/dashboard").text
     assert "No spend data." in text
     assert "Pie chart of contract value" not in text

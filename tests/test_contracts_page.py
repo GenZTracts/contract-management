@@ -192,8 +192,10 @@ def test_status_column_matches_the_end_date_rules(tmp_path):
 
 
 def test_status_badges_appear_and_agree_with_the_tiles():
-    text = client.get("/contracts").text
-    table = _contracts_table(text)
+    text = client.get("/dashboard").text  # the counts are on the dashboard tab
+    table = _contracts_table(
+        client.get("/contracts").text
+    )  # the badges on the table tab
     for status, tile in (
         ("Active", "active"),
         ("Expiring", "expiring"),
