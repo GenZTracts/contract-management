@@ -59,24 +59,13 @@ body {
 .bank-table .value { color: var(--navy); font-weight: 600; }
 .bank-empty { color: var(--muted); padding: 2rem 1rem; text-align: center; }
 .bank-footer { color: var(--muted); font-size: 0.85rem; padding: 0.75rem 1rem; border-top: 1px solid var(--line); }
-.sort-form { align-items: center; display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 1rem; }
-.sort-form label { color: var(--muted); font-size: 0.8rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
-.sort-form select {
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  color: var(--slate);
-  padding: 0.4rem 0.7rem;
-}
-.sort-form button {
-  background: var(--navy);
-  border: 0;
-  border-radius: 6px;
-  color: #fff;
-  font-weight: 600;
-  padding: 0.45rem 1.1rem;
-}
-.sort-form button:hover { background: var(--teal); }
+.bank-table .sort-link { color: inherit; text-decoration: none; }
+.bank-table .sort-link:hover { color: var(--navy); text-decoration: underline; }
+.bank-table .sort-link.active { color: var(--navy); }
+.bank-table .arrow { color: var(--teal); font-size: 0.7rem; }
+.bank-table .arrow.idle { color: #b4bfcc; font-size: 0.8rem; }
+.bank-table .sort-link:hover .arrow.idle { color: var(--teal); }
+.bank-table th { cursor: pointer; }
 
 /* Summary tiles */
 .stat-row { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); margin-bottom: 1.25rem; }
