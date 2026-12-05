@@ -1,5 +1,8 @@
 # Secrets and local config
 .env
+# Copies such as .env.backup can hold the same secrets. The template stays tracked.
+.env.*
+!.env.example
 
 # Python
 .venv/
