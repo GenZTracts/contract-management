@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contracts - Contract Management</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='css/bootstrap.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/banking.css') }}">
+</head>
+<body>
+  <header class="bank-bar">
+    <div class="container"><a href="/">Hospital Contract Management</a></div>
+  </header>
+  <main class="container py-4">
+    <h1 class="h3 bank-title">Contracts</h1>
+    <p class="bank-subtitle">Sorted by end date, soonest first.</p>
+    <div class="bank-card">
+      {% if contracts %}
+      <table class="bank-table">
+        <thead>
+          <tr>
+            <th>Department</th>
+            <th>Contract type</th>
+            <th>Vendor</th>
+            <th class="num">End date</th>
+            <th class="num">Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in contracts %}
+          <tr>
+            <td>{{ c.department }}</td>
+            <td>{{ c.contract_type }}</td>
+            <td>{{ c.vendor }}</td>
+            <td class="num">{{ c.end_date.isoformat() }}</td>
+            <td class="num value">${{ "{:,.2f}".format(c.value) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <div class="bank-footer">{{ contracts|length }} contracts</div>
+      {% else %}
+      <p class="bank-empty">No contracts found.</p>
+      {% endif %}
+    </div>
+  </main>
+</body>
+</html>
