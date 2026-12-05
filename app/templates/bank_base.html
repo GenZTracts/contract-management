@@ -22,6 +22,7 @@
           <button type="submit" class="bar-link">Sign out</button>
         </form>
         {% endif %}
+        {% if not user %}<a href="/about">About</a>{% endif %}
         {% if not user or user.is_dev %}
         <a href="/login">Log in</a>
         <a href="/signup">Sign up</a>
@@ -34,6 +35,7 @@
     <nav class="tabs" aria-label="Sections">
       <a href="/dashboard" class="tab{% if active == 'dashboard' %} tab-active{% endif %}"{% if active == 'dashboard' %} aria-current="page"{% endif %}>Dashboard</a>
       <a href="/contracts" class="tab{% if active == 'contracts' %} tab-active{% endif %}"{% if active == 'contracts' %} aria-current="page"{% endif %}>Contracts</a>
+      <a href="/about" class="tab{% if active == 'about' %} tab-active{% endif %}"{% if active == 'about' %} aria-current="page"{% endif %}>About</a>
     </nav>
     {% endif %}
     {% block content %}{% endblock %}

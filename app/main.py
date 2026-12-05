@@ -14,6 +14,8 @@ from db.queries import (
     DEFAULT_ORDER,
     DEFAULT_SORT,
     SORT_COLUMNS,
+    ALL_DEPARTMENT_ROLES,
+    EXPIRING_WINDOW_DAYS,
     STATUS_FILTERS,
     contract_status_counts,
     expirations_by_month,
@@ -61,6 +63,21 @@ def _scope(departments: list[str] | None) -> str:
     if departments is None:
         return "All departments"
     return ", ".join(departments) or "No department assigned"
+
+
+@app.get("/about")
+def about(request: Request):
+    """What the app is for. Open to everyone, including people not logged in."""
+    return render(
+        request,
+        "about.html",
+        {
+            "active": "about",
+            "window_days": EXPIRING_WINDOW_DAYS,
+            "all_roles": sorted(ALL_DEPARTMENT_ROLES),
+        },
+        user=current_user(request),
+    )
 
 
 @app.get("/dashboard")

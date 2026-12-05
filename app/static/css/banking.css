@@ -202,3 +202,13 @@ a.page-btn:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; 
 .page-on { background: var(--green); border-color: var(--green); color: #fff; }
 .page-off { color: #aab4be; }
 .page-gap { color: var(--muted); padding: 0 0.15rem; }
+
+/* About page */
+.about-card { margin-bottom: 1.25rem; padding: 1.25rem 1.4rem; }
+.about-card p { margin-bottom: 0.6rem; }
+.about-list, .about-steps { margin: 0.4rem 0 0; padding-left: 1.3rem; }
+.about-list li, .about-steps li { margin-bottom: 0.35rem; }
+.about-facts { grid-template-columns: minmax(110px, 34%) 1fr; }
+.about-facts dt { letter-spacing: 0; text-transform: none; font-size: 0.9rem; color: var(--slate); }
+.about-facts dt a, .about-card a { color: var(--green-dark); font-weight: 600; }
+.about-note { color: var(--muted); font-size: 0.88rem; margin: 1rem 0 0; }

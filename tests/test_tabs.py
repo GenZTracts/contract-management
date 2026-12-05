@@ -57,9 +57,9 @@ def test_contracts_tab_has_the_table_and_no_charts(client):
         (f"/contracts/{C01}", "/contracts"),
     ],
 )
-def test_two_tabs_and_the_right_one_is_active(client, path, active):
+def test_three_tabs_and_the_right_one_is_active(client, path, active):
     found = tabs(client.get(path).text)
-    assert [href for href, _ in found] == ["/dashboard", "/contracts"]
+    assert [href for href, _ in found] == ["/dashboard", "/contracts", "/about"]
     assert [href for href, is_active in found if is_active] == [active]
     nav = re.search(r'<nav class="tabs".*?</nav>', client.get(path).text, re.S).group(0)
     assert nav.count('aria-current="page"') == 1  # the pager has its own current page
@@ -69,7 +69,11 @@ def test_tab_labels(client):
     nav = re.search(
         r'<nav class="tabs".*?</nav>', client.get("/dashboard").text, re.S
     ).group(0)
-    assert re.findall(r">(Dashboard|Contracts)</a>", nav) == ["Dashboard", "Contracts"]
+    assert re.findall(r">(Dashboard|Contracts|About)</a>", nav) == [
+        "Dashboard",
+        "Contracts",
+        "About",
+    ]
 
 
 def test_dashboard_needs_login_and_signed_out_pages_have_no_tabs(fake_db):

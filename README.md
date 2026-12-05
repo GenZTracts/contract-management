@@ -3,6 +3,32 @@
 Rural hospital contract management. Built by students with mentor review.
 Read [CLAUDE.md](CLAUDE.md) for the stack and project rules. Use synthetic data only.
 
+## What the app does
+
+Gifford Contracts helps a rural hospital keep track of its vendor contracts (equipment
+leases, staffing agencies, software licenses, supplies and so on). It answers questions
+like: what is expiring soon, where does the money go, and did we miss a cancel-by date
+on a contract that renews by itself?
+
+| Page | Address | What it shows |
+|---|---|---|
+| Dashboard | `/dashboard` | Counts of Active, Expiring (next 30 days) and Expired contracts, a spend-by-department pie chart, bar charts for spend by contract type and top vendors, contracts ending each month, a contract-size histogram, a value-vs-time-to-expiry scatterplot, and a table of auto-renew cancel-by alerts. The count tiles link to the matching contract list. |
+| Contracts | `/contracts` | The contract table: click a column heading to sort, filter by Active / Expiring / Expired, and choose 5, 10, 25, 50 or 100 contracts per page. |
+| Contract detail | `/contracts/<id>` | One contract: overview, term and timeline, financials, renewal and notice, document. |
+| Log in, Sign up | `/login`, `/signup` | New accounts start switched off. |
+| Approve users | `/admin/users` | An Admin approves new accounts and chooses their role. |
+
+**Roles.** Employee, Department Head, Legal, Finance and Admin. Legal, Finance and Admin
+see every department. Employee and Department Head see only their own department, and a
+user with no department sees nothing. The rule is written once in
+`visible_departments()` in `db/queries.py` and applies to every page and chart.
+
+**Dates.** Expired means the end date is before today. Expiring means today through
+today + 30 days. Active means more than 30 days away. One function,
+`contract_status()` in `db/queries.py`, defines this for the whole app.
+
+The charts are drawn on the server with HTML, CSS and SVG, so the app uses no JavaScript.
+
 ## Setup
 
 1. Python 3.12 virtual environment:
@@ -13,20 +39,28 @@ Read [CLAUDE.md](CLAUDE.md) for the stack and project rules. Use synthetic data 
    ```
 2. Install the Microsoft ODBC Driver 18 for SQL Server (and unixODBC on macOS/Linux).
 3. Create an empty database on SQL Server Express (for example `contracts_dev`).
-4. Copy `.env.example` to `.env` and set `DB_CONNECTION_STRING`.
+4. Copy `.env.example` to `.env` and set `DB_CONNECTION_STRING` and `SECRET_KEY` (a long
+   random value; the login pages need it). `DEV_SKIP_LOGIN=1` opens the pages without a
+   login for local development only; it is ignored unless `APP_ENV=development`.
 5. Apply migrations, and in development add the synthetic seed row:
    ```
    python -m db.migrate --seed-dev
    ```
    `--seed-dev` runs `db/seed_dev.sql` and only works when `APP_ENV=development`.
    Plain `python -m db.migrate` (production) never touches it.
+6. Create the first Admin (there is nobody yet to approve accounts). The password is
+   typed at a prompt:
+   ```
+   python -m scripts.create_admin --email admin@example.test --name "Synthetic Admin"
+   ```
 
 ## Run
 
 ```
 uvicorn app.main:app --reload
 ```
-Open http://127.0.0.1:8000. The home page reads one department row to prove the
+Open http://127.0.0.1:8000/dashboard (or `/contracts`). Log in first unless
+`DEV_SKIP_LOGIN=1` is set. The home page (`/`) reads one department row to prove the
 database connection works.
 
 ## Test and lint
@@ -38,9 +72,26 @@ ruff check .
 
 ## Layout
 
-- `app/` FastAPI app, Jinja2 templates, self-hosted Bootstrap CSS (no JavaScript)
-- `db/` connection, all SQL (`queries.py`), migration runner, `migrations/`, `seed_dev.sql`
-- `tests/` pytest tests
+- `app/` FastAPI app (`main.py` pages, `auth.py` sign up and log in, `security.py`
+  password hashing and form tokens, `charts.py` chart geometry, `paging.py` pages),
+  Jinja2 templates, self-hosted Bootstrap CSS (no JavaScript)
+- `db/` connection, all SQL (`queries.py`, `auth_queries.py`), migration runner,
+  `migrations/`, `seed_dev.sql`
+- `scripts/` one-off tools, such as `create_admin.py`
+- `sample_contracts/` the synthetic contracts and `answer_key.csv`
+- `docs/` [DEPLOYMENT.md](docs/DEPLOYMENT.md): the checklist for the hospital Windows server
+- `tests/` pytest tests (the department visibility rules have the most)
+
+## Status and known gaps
+
+- The Dashboard and Contracts pages read `sample_contracts/answer_key.csv`, not the
+  database. Moving them to SQL Server (with the visibility rules in `db/queries.py`) is
+  the main piece of work left.
+- Login: the shared development database has accounts from another login implementation
+  (`$argon2` hashes) and migrations (`002` to `004`) that are not in this repository.
+  `migrations/003_add_login.sql` needs reconciling with them before it runs there.
+- Not built yet: reading contract PDFs (pdfplumber, OCR) and DocuSign status polling,
+  both listed in the stack in CLAUDE.md. No password reset yet.
 
 ## Rules in short
 
