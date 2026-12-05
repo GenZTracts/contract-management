@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}Contracts - Contract Management{% endblock %}
+{% block head %}
+  <link rel="stylesheet" href="{{ url_for('static', path='css/contracts.css') }}">
+{% endblock %}
+{% block content %}
+<header class="page-hero">
+  <h1>Hospital Contracts</h1>
+  <p>Every agreement in one place, from counterparty to value.</p>
+</header>
+
+{% if not db_ok %}
+  <div class="alert alert-danger" role="alert">
+    Cannot load contracts. Check DB_CONNECTION_STRING and that SQL Server is running.
+  </div>
+{% elif not contracts %}
+  <div class="alert alert-warning" role="alert">
+    No contracts yet. In development, run
+    <code>python -m scripts.load_sample_contracts</code>.
+  </div>
+{% else %}
+  {% if dash %}{% include "_dashboard.html" %}{% endif %}
+
+  <section class="panel" aria-labelledby="chart-title">
+    <h2 id="chart-title">Contract value by department</h2>
+    <p class="chart-note">Each bar is split by contract status. Click a department to see
+      each of its contracts and whether it is expired.</p>
+    <ul class="legend" aria-label="Legend">
+      <li><span class="swatch seg-ok"></span>Active</li>
+      <li><span class="swatch seg-soon"></span>Coming due</li>
+      <li><span class="swatch seg-expired"></span>Expired</li>
+    </ul>
+    <ul class="bars">
+      {% for row in chart %}
+      <li>
+        <span class="bar-label">
+          <a class="dept-link" href="/departments/{{ row.department_id }}"
+             title="See {{ row.department }} contracts"><strong>{{ row.department }}</strong> &rsaquo;</a>
+          <small>{{ row.count }} contract{{ "" if row.count == 1 else "s" }}</small>
+        </span>
+        <span class="bar-track">
+          {% for seg in row.segments %}
+          <span class="bar-seg seg-{{ seg.level }}" style="width: {{ seg.width }}%"
+                title="{{ seg.label }}: {{ seg.count }} contract{{ '' if seg.count == 1 else 's' }}, ${{ '{:,.0f}'.format(seg.value) }}"></span>
+          {% endfor %}
+        </span>
+        <span class="bar-value">${{ "{:,.0f}".format(row.total) }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <section class="panel" aria-labelledby="list-title">
+    <h2 id="list-title">All contracts</h2>
+    <div class="table-wrap">
+      <table class="contracts-table">
+        <thead>
+          <tr>
+            {% for key, label in columns %}
+            <th scope="col"{% if key == "value" %} class="num"{% endif %}
+                {% if key == sort %}aria-sort="{{ 'ascending' if dir == 'asc' else 'descending' }}"{% endif %}>
+              <span class="th-label">{{ label }}</span>
+              <span class="sort-arrows">
+                <a href="/contracts?sort={{ key }}&amp;dir=asc"
+                   class="{% if key == sort and dir == 'asc' %}on{% endif %}"
+                   title="Ascending" aria-label="Sort {{ label }} ascending">▲</a>
+                <a href="/contracts?sort={{ key }}&amp;dir=desc"
+                   class="{% if key == sort and dir == 'desc' %}on{% endif %}"
+                   title="Descending" aria-label="Sort {{ label }} descending">▼</a>
+              </span>
+            </th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in contracts %}
+          <tr>
+            <td class="strong">{{ c.counterparty }}</td>
+            <td><span class="pill">{{ c.contract_type|title }}</span></td>
+            <td>{{ c.end_date.strftime("%b %d, %Y") }}</td>
+            <td><span class="status status-{{ c.status.level }}">{{ c.status.label }}</span></td>
+            <td class="action">
+              <strong>{{ c.status.headline }}</strong>
+              <span>{{ c.status.detail }}</span>
+            </td>
+            <td class="num">${{ "{:,.0f}".format(c.value) }}</td>
+            <td><a class="dept-link" href="/departments/{{ c.department_id }}">{{ c.department }}</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endif %}
+{% endblock %}

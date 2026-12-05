@@ -1,21 +1,83 @@
 {% extends "base.html" %}
-{% block title %}Home - Contract Management{% endblock %}
-{% block content %}
-<h1 class="h3 mb-3">Welcome</h1>
+{% block title %}Gifford Healthcare Contract Management{% endblock %}
+{% block head %}
+  <link rel="stylesheet" href="{{ url_for('static', path='css/home.css') }}">
+{% endblock %}
 
-{% if not db_ok %}
-  <div class="alert alert-danger" role="alert">
-    Cannot reach the database. Check DB_CONNECTION_STRING and that SQL Server is running.
+{% block nav %}
+<header class="site-header">
+  <div class="container site-header-inner">
+    <nav class="site-nav" aria-label="Main">
+      <a href="/" aria-current="page">Home</a>
+      <a href="/contracts">Contracts</a>
+    </nav>
+    <a class="brand" href="https://www.giffordhealthcare.org/" target="_blank"
+       rel="noopener noreferrer" title="Visit the Gifford Healthcare website">Gifford Healthcare Contract Management</a>
   </div>
-{% elif department %}
-  <div class="alert alert-success" role="alert">
-    Database connected. First department: <strong>{{ department.name }}</strong>
-    (id {{ department.department_id }}).
+</header>
+{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <div class="hero-text">
+    <p class="eyebrow">Contracts, in one place</p>
+    <h1>Every agreement, easy to find and easy to follow.</h1>
+    <p class="lead">
+      See who each contract is with, what it covers, what it is worth, and how many
+      days are left before it ends.
+    </p>
+    <p class="hero-links">
+      <a class="btn-main" href="/contracts">View all contracts &raquo;</a>
+      <a class="link-soft" href="/contracts?sort=status&amp;dir=asc">What needs attention &raquo;</a>
+    </p>
   </div>
-{% else %}
-  <div class="alert alert-warning" role="alert">
-    Database connected, but the departments table is empty.
-    In development, run <code>python -m db.migrate --seed-dev</code>.
+  <span class="blob blob-a" aria-hidden="true"></span>
+  <span class="blob blob-b" aria-hidden="true"></span>
+</section>
+
+<h2 class="section-title">What you can do here</h2>
+<div class="cards">
+  <article class="card-tile">
+    <span class="tile-icon" aria-hidden="true">&#9776;</span>
+    <h3>Browse every contract</h3>
+    <p>One table with the counterparty, contract type, end date, value and department.</p>
+    <a href="/contracts">Learn more &raquo;</a>
+  </article>
+  <article class="card-tile">
+    <span class="tile-icon" aria-hidden="true">&#9201;</span>
+    <h3>See what is coming due</h3>
+    <p>Each contract is marked Expired, Coming due or Active, with the days left or days expired.</p>
+    <a href="/contracts?sort=status&amp;dir=asc">Learn more &raquo;</a>
+  </article>
+  <article class="card-tile">
+    <span class="tile-icon" aria-hidden="true">&#8645;</span>
+    <h3>Sort it your way</h3>
+    <p>Use the arrows beside any column heading to sort from low to high or high to low.</p>
+    <a href="/contracts">Learn more &raquo;</a>
+  </article>
+</div>
+
+<footer class="site-footer">
+  <div>
+    <strong>Gifford Healthcare Contract Management</strong>
+    <span>For internal use. Demonstration data is synthetic.</span>
+    <a class="footer-link" href="https://www.giffordhealthcare.org/" target="_blank"
+       rel="noopener noreferrer">Visit giffordhealthcare.org &raquo;</a>
   </div>
-{% endif %}
+  {% if not db_ok %}
+    <p class="sys sys-bad" role="alert">
+      Cannot reach the database. Check DB_CONNECTION_STRING and that SQL Server is running.
+    </p>
+  {% elif department %}
+    <p class="sys sys-ok">
+      Database connected. First department: <strong>{{ department.name }}</strong>
+      (id {{ department.department_id }}).
+    </p>
+  {% else %}
+    <p class="sys sys-warn">
+      Database connected, but the departments table is empty.
+      In development, run <code>python -m db.migrate --seed-dev</code>.
+    </p>
+  {% endif %}
+</footer>
 {% endblock %}

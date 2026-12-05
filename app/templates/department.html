@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}{{ department.name if department else "Department" }} - Contract Management{% endblock %}
+{% block head %}
+  <link rel="stylesheet" href="{{ url_for('static', path='css/contracts.css') }}">
+{% endblock %}
+{% block content %}
+<p class="back"><a href="/contracts">&laquo; All contracts</a></p>
+
+{% if not db_ok %}
+  <div class="alert alert-danger" role="alert">
+    Cannot load this department. Check DB_CONNECTION_STRING and that SQL Server is running.
+  </div>
+{% elif not department %}
+  <div class="alert alert-warning" role="alert">
+    We could not find that department. <a href="/contracts">Go back to all contracts</a>.
+  </div>
+{% else %}
+  <header class="page-hero">
+    <h1>{{ department.name }}</h1>
+    <p>
+      {{ summary.count }} contract{{ "" if summary.count == 1 else "s" }}
+      &middot; ${{ "{:,.0f}".format(summary.total) }} total value
+    </p>
+    <p class="chips">
+      {% for label, level, n in summary.counts %}
+      <span class="chip chip-{{ level }}"><strong>{{ n }}</strong> {{ label }}</span>
+      {% endfor %}
+    </p>
+  </header>
+
+  {% if not rows %}
+    <div class="alert alert-warning" role="alert">This department has no contracts yet.</div>
+  {% else %}
+  <section class="panel" aria-labelledby="dept-title">
+    <h2 id="dept-title">Is each contract expired?</h2>
+    <p class="chart-note">Bar length is the contract value. Color shows its status.
+      Contracts that need attention are listed first.</p>
+    <ul class="legend" aria-label="Legend">
+      <li><span class="swatch seg-ok"></span>Active</li>
+      <li><span class="swatch seg-soon"></span>Coming due (next 30 days)</li>
+      <li><span class="swatch seg-expired"></span>Expired</li>
+    </ul>
+    <ul class="dept-bars">
+      {% for c in rows %}
+      <li>
+        <div class="dept-who">
+          <strong>{{ c.counterparty }}</strong>
+          <small>{{ c.contract_type|title }} &middot;
+            {{ c.start_date.strftime("%b %d, %Y") }} to {{ c.end_date.strftime("%b %d, %Y") }}</small>
+        </div>
+        <div class="dept-bar">
+          <span class="bar-track">
+            <span class="bar-seg seg-{{ c.status.level }}" style="width: {{ c.width }}%"></span>
+          </span>
+          <span class="bar-value">${{ "{:,.0f}".format(c.value) }}</span>
+        </div>
+        <div class="dept-status">
+          <span class="status status-{{ c.status.level }}">{{ c.status.label }}</span>
+          <span class="dept-detail">{{ c.status.headline }}</span>
+          <span class="dept-detail">{{ c.status.detail }}</span>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+{% endif %}
+{% endblock %}

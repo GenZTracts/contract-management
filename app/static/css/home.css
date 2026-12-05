@@ -1,0 +1,177 @@
+/* Home page. Plain CSS, no JavaScript. */
+:root {
+  /* Gifford Healthcare palette, taken from giffordhealthcare.org's stylesheet */
+  --navy: #005f2f;       /* links, headings, buttons, footer */
+  --navy-deep: #005f2f;  /* footer background */
+  --teal: #00703e;       /* current page / active */
+  --teal-soft: #e8f2dd;  /* nav bar and soft fills */
+  --accent: #98c043;     /* hover and accent */
+  --leaf: #6eba40;       /* secondary accent */
+  --ink: #3c4442;        /* body text */
+  --muted: #666666;
+  --line: #d6e2bc;
+  --page: #f1f9e5;       /* page background */
+}
+
+body {
+  background: var(--page);
+  color: var(--ink);
+  font-family: "franklin-gothic-urw", "Franklin Gothic Medium", "Segoe UI", Arial, sans-serif;
+}
+
+/* Header: navigation on the left, the name in the top-right corner */
+.site-header {
+  background: var(--teal-soft);
+  border-bottom: 4px solid var(--navy);
+  box-shadow: 0 2px 8px rgba(0, 95, 47, .12);
+}
+.site-header-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem 1.5rem;
+  padding-top: .9rem;
+  padding-bottom: .9rem;
+}
+.site-nav { display: flex; gap: 1.5rem; }
+.site-nav a {
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 600;
+  padding: .25rem 0;
+  border-bottom: 3px solid transparent;
+}
+.site-nav a:hover { color: var(--muted); }
+.site-nav a[aria-current] { color: var(--teal); border-bottom-color: var(--teal); }
+
+.brand {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: .6rem;
+  color: var(--navy);
+  font-size: 1.2rem;
+  font-weight: 700;
+  text-decoration: none;
+  text-align: right;
+}
+.brand:hover { color: var(--teal); }
+.brand::before {
+  content: "+";
+  display: inline-grid;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 50%;
+  background: var(--navy);
+  color: #fff;
+  font-size: 1.3rem;
+  line-height: 1;
+  flex: none;
+}
+
+/* Hero */
+.hero {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, var(--navy) 0%, var(--teal) 100%);
+  color: #fff;
+  border-radius: 1.25rem;
+  padding: 3.5rem 2.5rem;
+  margin-bottom: 2.5rem;
+}
+.hero-text { position: relative; z-index: 1; max-width: 40rem; }
+.eyebrow {
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  font-size: .8rem;
+  font-weight: 700;
+  opacity: .85;
+  margin: 0 0 .75rem;
+}
+.hero h1 {
+  font-size: clamp(1.8rem, 4vw, 2.7rem);
+  font-weight: 700;
+  line-height: 1.15;
+  margin: 0 0 1rem;
+}
+.lead { font-size: 1.1rem; opacity: .92; margin: 0 0 1.75rem; }
+.hero-links { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; margin: 0; }
+.btn-main {
+  background: #fff;
+  color: var(--navy);
+  font-weight: 700;
+  text-decoration: none;
+  border-radius: 999px;
+  padding: .7rem 1.5rem;
+}
+.btn-main:hover { background: var(--teal-soft); }
+.link-soft { color: #fff; font-weight: 600; text-decoration: none; }
+.link-soft:hover { text-decoration: underline; }
+
+.blob { position: absolute; border-radius: 50%; background: rgba(152, 192, 67, .22); }
+.blob-a { width: 22rem; height: 22rem; right: -6rem; top: -7rem; }
+.blob-b { width: 14rem; height: 14rem; right: 8rem; bottom: -8rem; }
+
+/* Cards */
+.section-title { font-size: 1.3rem; font-weight: 700; color: var(--navy); margin: 0 0 1rem; }
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1.25rem;
+  margin-bottom: 2.5rem;
+}
+.card-tile {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  padding: 1.5rem;
+  box-shadow: 0 2px 8px rgba(0, 95, 47, .08);
+  display: flex;
+  flex-direction: column;
+}
+.card-tile:hover { border-color: var(--teal); box-shadow: 0 6px 16px rgba(0, 95, 47, .16); }
+.tile-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: .8rem;
+  background: var(--teal-soft);
+  color: var(--teal);
+  font-size: 1.3rem;
+  margin-bottom: 1rem;
+}
+.card-tile h3 { font-size: 1.1rem; font-weight: 700; color: var(--navy); margin: 0 0 .5rem; }
+.card-tile p { color: var(--muted); margin: 0 0 1rem; flex: 1; }
+.card-tile a { color: var(--navy); font-weight: 700; text-decoration: none; }
+.card-tile a:hover { text-decoration: underline; }
+
+/* Footer */
+.site-footer {
+  background: var(--navy-deep);
+  color: var(--teal-soft);
+  border-radius: 1rem;
+  padding: 1.5rem 2rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+}
+.site-footer strong { display: block; color: #fff; font-size: 1.05rem; }
+.site-footer span { font-size: .85rem; opacity: .8; }
+.sys { margin: 0; font-size: .85rem; border-radius: 999px; padding: .35rem .9rem; }
+.sys code { color: inherit; }
+.sys-ok { background: rgba(152, 192, 67, .25); color: #f1f9e5; }
+.footer-link { display: inline-block; margin-top: .35rem; color: var(--accent); font-weight: 600; text-decoration: none; }
+.footer-link:hover { text-decoration: underline; }
+.sys-warn { background: rgba(255, 241, 214, .15); color: #ffe2a8; }
+.sys-bad { background: rgba(253, 232, 230, .15); color: #ffc1bb; }
+
+@media (max-width: 640px) {
+  .hero { padding: 2.25rem 1.5rem; }
+  .brand { margin-left: 0; text-align: left; font-size: 1.05rem; }
+  .site-footer { padding: 1.25rem 1.5rem; }
+}
