@@ -21,7 +21,8 @@
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <button type="submit" class="bar-link">Sign out</button>
         </form>
-        {% elif not user %}
+        {% endif %}
+        {% if not user or user.is_dev %}
         <a href="/login">Log in</a>
         <a href="/signup">Sign up</a>
         {% endif %}

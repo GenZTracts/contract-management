@@ -68,12 +68,17 @@ DEV_USER = {
 
 
 def current_user(request: Request) -> dict | None:
-    if dev_login_skipped():
-        return dict(DEV_USER)
+    """The signed-in user. A real login always wins over the dev shortcut."""
     token = request.cookies.get(SESSION_COOKIE)
-    if not token:
-        return None
-    return aq.get_user_by_session(security.hash_token(token))
+    user = aq.get_user_by_session(security.hash_token(token)) if token else None
+    if user is None and dev_login_skipped():
+        return dict(DEV_USER)
+    return user
+
+
+def is_signed_in(user: dict | None) -> bool:
+    """True for a real user. The dev shortcut user does not count as signed in."""
+    return user is not None and not user.get("is_dev")
 
 
 def _client_key(request: Request, email: str) -> str:
@@ -86,7 +91,7 @@ def _client_key(request: Request, email: str) -> str:
 
 @router.get("/signup")
 def signup_form(request: Request):
-    if current_user(request):
+    if is_signed_in(current_user(request)):
         return RedirectResponse("/contracts", status_code=303)
     return render(
         request, "signup.html", {"departments": aq.list_departments(), "form": {}}
@@ -141,7 +146,7 @@ async def signup(request: Request):
 
 @router.get("/login")
 def login_form(request: Request):
-    if current_user(request):
+    if is_signed_in(current_user(request)):
         return RedirectResponse("/contracts", status_code=303)
     return render(request, "login.html", {"email": ""})
 
