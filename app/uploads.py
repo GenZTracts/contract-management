@@ -343,6 +343,14 @@ def _upload_departments(user: dict) -> list[dict]:
     return [d for d in queries.list_departments(user) if queries.can_upload(user, d["department_id"])]
 
 
+def _already_a_contract(user: dict, contract_id: int | None) -> str:
+    """The message for a file that is already a contract. The number is shown only if the
+    user may see that contract, so a contract in another department stays hidden."""
+    visible = contract_id is not None and queries.get_contract(user, contract_id) is not None
+    where = f" as contract #{contract_id}" if visible else ""
+    return f"This file is already in the system{where}."
+
+
 @router.get("/uploads/new")
 def upload_form(request: Request, user: dict = Depends(current_user)):
     try:
@@ -408,6 +416,12 @@ async def upload_create(
             where = f" (upload #{duplicate})" if visible else ""
             return _new_form_error(
                 request, departments, f"This file has already been uploaded{where}.", selected, 409
+            )
+
+        existing = queries.find_duplicate_contract(sha256)
+        if existing is not None:
+            return _new_form_error(
+                request, departments, _already_a_contract(user, existing), selected, 409
             )
 
         now = datetime.now()
@@ -517,6 +531,11 @@ async def upload_approve(request: Request, upload_id: int, user: dict = Depends(
                 message="Fix the fields marked below, then approve again.", status=400,
             )
         contract_id = queries.approve_upload(user, upload_id, department_id, fields)
+    except queries.DuplicateContract as dup:
+        return _review_page(
+            request, user, upload, values=dict(form), status=409,
+            message=_already_a_contract(user, dup.contract_id) + " Reject this upload instead.",
+        )
     except DB_ERRORS:
         log.exception("Could not approve upload %s", upload_id)
         return _unavailable(request)

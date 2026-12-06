@@ -6,6 +6,8 @@ Every query is parameterized; never build SQL from user input.
 
 from decimal import Decimal
 
+import pyodbc
+
 from db.connection import get_connection
 
 
@@ -165,6 +167,14 @@ CATEGORY_CONDITIONS = {
     ),
     "active": "c.end_date > DATEADD(DAY, 90, CAST(GETDATE() AS DATE))",
 }
+
+# The state shown to users, worked out from the end date with the same rules as the
+# categories above. (The stored contracts.status column only says the record was
+# approved into the system; it is not shown.)
+STATE_SQL = (
+    f"CASE WHEN {CATEGORY_CONDITIONS['expired']} THEN 'Expired'"
+    f" WHEN {CATEGORY_CONDITIONS['coming_due']} THEN 'Coming due' ELSE 'Active' END"
+)
 
 CATEGORY_NAMES = {
     "active": "Active",
@@ -407,16 +417,21 @@ def insert_contract(
     notice_period_days,
     value,
     pdf_path,
+    file_sha256,
 ) -> int:
-    """Insert one contract and return its new contract_id."""
+    """Insert one contract and return its new contract_id.
+
+    file_sha256 is the hash of the PDF; the database allows each hash once, so the same
+    file can never become two contracts.
+    """
     sql = """
         INSERT INTO contracts (
             title, department_id, created_by, status,
             counterparty, contract_type, services, start_date, end_date,
-            auto_renew, notice_period_days, value, pdf_path
+            auto_renew, notice_period_days, value, pdf_path, file_sha256
         )
         OUTPUT INSERTED.contract_id
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """
     row = cursor.execute(
         sql,
@@ -433,6 +448,7 @@ def insert_contract(
         notice_period_days,
         value,
         pdf_path,
+        file_sha256,
     ).fetchone()
     return row.contract_id
 
@@ -449,7 +465,7 @@ def insert_contract(
 
 LIST_CONTRACTS_SQL = f"""
     SELECT c.contract_id, c.counterparty, c.contract_type,
-           d.name AS department, c.end_date, c.value, c.status,
+           d.name AS department, c.end_date, c.value, {STATE_SQL} AS state,
            CASE WHEN c.auto_renew = 1 AND c.notice_period_days IS NOT NULL
                 THEN {CANCEL_BY} END AS cancel_by
     FROM contracts AS c
@@ -516,7 +532,7 @@ def list_contracts(
             "department": r.department,
             "end_date": r.end_date,
             "value": r.value,
-            "status": r.status,
+            "state": r.state,
             "cancel_by": r.cancel_by,
         }
         for r in rows
@@ -532,7 +548,7 @@ def get_contract(user: dict, contract_id: int) -> dict | None:
     condition, params = visibility_condition(user)
     sql = f"""
         SELECT c.contract_id, c.title, c.department_id, d.name AS department,
-               c.created_by, c.status, c.created_at,
+               c.created_by, c.status, {STATE_SQL} AS state, c.created_at,
                c.counterparty, c.contract_type, c.services,
                c.start_date, c.end_date, c.auto_renew, c.notice_period_days,
                c.value, c.pdf_path
@@ -551,6 +567,7 @@ def get_contract(user: dict, contract_id: int) -> dict | None:
         "department": r.department,
         "created_by": r.created_by,
         "status": r.status,
+        "state": r.state,
         "created_at": r.created_at,
         "counterparty": r.counterparty,
         "contract_type": r.contract_type,
@@ -668,6 +685,26 @@ def find_duplicate_upload(file_sha256: str) -> int | None:
     with get_connection() as conn:
         row = conn.cursor().execute(sql, file_sha256).fetchone()
     return row.upload_id if row else None
+
+
+class DuplicateContract(Exception):
+    """The file is already a contract. `contract_id` is that contract."""
+
+    def __init__(self, contract_id: int | None):
+        super().__init__(f"File already is contract {contract_id}")
+        self.contract_id = contract_id
+
+
+UNIQUE_FILE_HASH_CONSTRAINT = "uq_contracts_file_sha256"
+
+
+def find_duplicate_contract(file_sha256: str) -> int | None:
+    """The id of the contract made from the same file, or None."""
+    with get_connection() as conn:
+        row = conn.cursor().execute(
+            "SELECT contract_id FROM contracts WHERE file_sha256 = ?", file_sha256
+        ).fetchone()
+    return row.contract_id if row else None
 
 
 def create_upload(
@@ -857,7 +894,7 @@ def approve_upload(user: dict, upload_id: int, department_id: int, fields: dict)
     """
     condition, params = visibility_condition(user, "u.department_id")
     lock_sql = f"""
-        SELECT u.upload_id, u.stored_path, u.department_id, u.uploaded_by
+        SELECT u.upload_id, u.stored_path, u.file_sha256, u.department_id, u.uploaded_by
         FROM contract_uploads AS u WITH (UPDLOCK, ROWLOCK)
         WHERE u.upload_id = ? AND u.status = 'Needs review' AND {condition}
     """
@@ -882,6 +919,7 @@ def approve_upload(user: dict, upload_id: int, department_id: int, fields: dict)
                 created_by=row.uploaded_by,
                 status="Approved",
                 pdf_path=row.stored_path,
+                file_sha256=row.file_sha256,
                 **{f: fields[f] for f in UPLOAD_FIELDS},
             )
             sets = ", ".join(f"{f} = ?" for f in UPLOAD_FIELDS)
@@ -896,6 +934,11 @@ def approve_upload(user: dict, upload_id: int, department_id: int, fields: dict)
                 *[fields[f] for f in UPLOAD_FIELDS], upload_id,
             )
             conn.commit()
+        except pyodbc.IntegrityError as exc:
+            conn.rollback()
+            if UNIQUE_FILE_HASH_CONSTRAINT in str(exc):
+                raise DuplicateContract(find_duplicate_contract(row.file_sha256)) from exc
+            raise
         except BaseException:
             conn.rollback()
             raise

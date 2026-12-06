@@ -5,6 +5,7 @@ rule as the SQL (queries.can_see_department), so these tests need no database. T
 itself is checked in test_upload_rules.py.
 """
 
+import hashlib
 import re
 from datetime import date, datetime
 from decimal import Decimal
@@ -102,15 +103,29 @@ class Store:
             row.update(fields, department_id=department_id, department=DEPT_NAMES[department_id])
             return True
 
+        def find_duplicate_contract(file_sha256):
+            for cid, c in s.contracts.items():
+                if c.get("file_sha256") == file_sha256:
+                    return cid
+            return None
+
+        def get_contract(user, contract_id):
+            c = s.contracts.get(contract_id)
+            return dict(c) if c and queries.can_see_department(user, c["department_id"]) else None
+
         def approve_upload(user, upload_id, department_id, fields):
             row = s.rows.get(upload_id)
             if (not s.visible(user, row) or row["status"] != "Needs review"
                     or not queries.can_review(user, row)
                     or not queries.can_review(user, dict(row, department_id=department_id))):
                 return None
+            existing = find_duplicate_contract(row["file_sha256"])
+            if existing is not None:  # what the unique constraint does in the database
+                raise queries.DuplicateContract(existing)
             contract_id = 100 + len(s.contracts)
             s.contracts[contract_id] = dict(fields, department_id=department_id,
-                                            pdf_path=row["stored_path"], status="Approved")
+                                            pdf_path=row["stored_path"], status="Approved",
+                                            file_sha256=row["file_sha256"])
             row.update(fields, status="Approved", contract_id=contract_id,
                        reviewed_by=user["user_id"], reviewed_by_name=user["display_name"],
                        reviewed_at=datetime(2026, 12, 6, 9, 0))
@@ -712,3 +727,48 @@ def test_own_upload_page_says_someone_else_must_approve(monkeypatch, store):
 
     assert "You uploaded this, so someone else must approve it." in html
     assert "Approve and add contract" not in html
+
+
+# --- A file can only become one contract -------------------------------------------------------
+
+
+def _sample_sha():
+    return hashlib.sha256(SAMPLE.read_bytes()).hexdigest()
+
+
+def test_uploading_a_file_that_is_already_a_contract_is_refused_and_names_the_contract(monkeypatch, store):
+    store.contracts[7] = {"department_id": CARDIOLOGY, "file_sha256": _sample_sha()}
+
+    response = _upload(_client(monkeypatch, "employee"))
+
+    assert response.status_code == 409
+    assert "This file is already in the system as contract #7." in response.text
+    assert store.rows == {}  # nothing was saved
+
+
+def test_the_contract_number_is_hidden_when_the_user_may_not_see_that_contract(monkeypatch, store):
+    store.contracts[7] = {"department_id": RADIOLOGY, "file_sha256": _sample_sha()}
+
+    response = _upload(_client(monkeypatch, "employee"))  # a Cardiology employee
+
+    assert response.status_code == 409
+    assert "This file is already in the system." in response.text
+    assert "#7" not in response.text
+
+
+def test_approval_that_hits_the_database_constraint_shows_a_message_and_changes_nothing(monkeypatch, store):
+    _upload(_client(monkeypatch, "employee"))
+    store.contracts[7] = {"department_id": CARDIOLOGY, "file_sha256": _sample_sha()}  # appeared meanwhile
+    head = _client(monkeypatch, "head")
+
+    response = head.post("/uploads/1/approve", data=_review_form(head, 1), follow_redirects=False)
+
+    assert response.status_code == 409
+    assert "This file is already in the system as contract #7. Reject this upload instead." in response.text
+    assert store.rows[1]["status"] == "Needs review" and len(store.contracts) == 1
+
+
+def test_a_different_file_is_not_blocked(monkeypatch, store):
+    store.contracts[7] = {"department_id": CARDIOLOGY, "file_sha256": "0" * 64}
+
+    assert _upload(_client(monkeypatch, "employee")).status_code == 303

@@ -297,3 +297,89 @@ def test_count_my_uploads_awaiting_review_is_the_users_own(recorded):
     sql, params = recorded[0]
     assert "u.status = 'Needs review'" in sql and "u.uploaded_by = ?" in sql
     assert params == (USERS["employee"]["user_id"], CARDIOLOGY)
+
+
+# --- The file-hash constraint, seen from db/queries.py ------------------------------------------
+
+
+class _IntegrityConn(_RecordingConnection):
+    """Fails the INSERT INTO contracts like the database does when the constraint is hit."""
+
+    def __init__(self, calls, message):
+        super().__init__(calls)
+        self.message = message
+
+    def cursor(self):
+        outer = self
+
+        class Cursor(_RecordingCursor):
+            def execute(self, sql, *params):
+                self.calls.append((sql, params))
+                if "INSERT INTO contracts" in sql:
+                    import pyodbc
+
+                    raise pyodbc.IntegrityError("23000", outer.message)
+                return self
+
+            def fetchone(self):
+                row = type("Row", (), {"upload_id": 5, "stored_path": "uploads/x.pdf",
+                                       "file_sha256": "a" * 64, "department_id": CARDIOLOGY,
+                                       "uploaded_by": USERS["employee"]["user_id"], "contract_id": 9})
+                return row()
+
+        return Cursor(self.calls)
+
+
+FIELDS = {f: None for f in queries.UPLOAD_FIELDS}
+
+
+def test_approve_turns_the_unique_constraint_error_into_duplicate_contract(monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        queries, "get_connection",
+        lambda: _IntegrityConn(calls, "Violation of UNIQUE KEY constraint 'uq_contracts_file_sha256'"),
+    )
+
+    with pytest.raises(queries.DuplicateContract) as caught:
+        queries.approve_upload(_u("admin"), 5, CARDIOLOGY, FIELDS)
+
+    assert caught.value.contract_id == 9
+
+
+def test_approve_does_not_swallow_other_integrity_errors(monkeypatch):
+    import pyodbc
+
+    monkeypatch.setattr(
+        queries, "get_connection", lambda: _IntegrityConn([], "Violation of FOREIGN KEY constraint")
+    )
+
+    with pytest.raises(pyodbc.IntegrityError):
+        queries.approve_upload(_u("admin"), 5, CARDIOLOGY, FIELDS)
+
+
+def test_approve_copies_the_uploads_hash_onto_the_contract(monkeypatch):
+    calls = []
+
+    class Conn(_RecordingConnection):
+        def cursor(self):
+            class Cursor(_RecordingCursor):
+                def fetchone(self):
+                    row = type("Row", (), {"upload_id": 5, "stored_path": "uploads/x.pdf",
+                                           "file_sha256": "b" * 64, "department_id": CARDIOLOGY,
+                                           "uploaded_by": USERS["employee"]["user_id"],
+                                           "contract_id": 11})
+                    return row()
+            return Cursor(self.calls)
+
+    monkeypatch.setattr(queries, "get_connection", lambda: Conn(calls))
+
+    assert queries.approve_upload(_u("admin"), 5, CARDIOLOGY, FIELDS) == 11
+
+    insert_sql, insert_params = next(c for c in calls if "INSERT INTO contracts" in c[0])
+    assert "file_sha256" in insert_sql and "b" * 64 in insert_params
+
+
+def test_the_migration_and_the_constraint_name_used_by_the_code_agree():
+    migration = (MIGRATION.parent / "006_add_contract_file_hash.sql").read_text()
+
+    assert queries.UNIQUE_FILE_HASH_CONSTRAINT in migration

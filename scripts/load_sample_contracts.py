@@ -8,6 +8,7 @@ All SQL lives in db/queries.py; this script only calls those functions.
 """
 
 import csv
+import hashlib
 import os
 import sys
 from datetime import date
@@ -54,6 +55,7 @@ def load(rows: list[dict], cursor) -> tuple[int, int]:
             notice_period_days=int(notice) if notice.strip() else None,
             value=Decimal(row["value"]),
             pdf_path=row["filename"],
+            file_sha256=hashlib.sha256((ANSWER_KEY.parent / row["filename"]).read_bytes()).hexdigest(),
         )
         inserted += 1
     return inserted, skipped
