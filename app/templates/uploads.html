@@ -13,7 +13,12 @@
     {% endfor %}
   </nav>
   {% if mine_link %}
-  <a class="mine-toggle" href="{{ mine_link.href | replace('&', '&amp;') | safe }}">{% if mine_link.on %}Showing only my uploads &middot; show everyone's{% else %}Show only my uploads{% endif %}</a>
+  <a class="mine-toggle{% if mine_link.on %} on{% endif %}" role="switch" aria-checked="{{ 'true' if mine_link.on else 'false' }}"
+     href="{{ mine_link.href | replace('&', '&amp;') | safe }}"
+     title="{% if mine_link.on %}Showing only my uploads. Click to show everyone's.{% else %}Click to show only the uploads I made.{% endif %}">
+    <span class="mine-track" aria-hidden="true"><span class="mine-knob"></span></span>
+    <span>Only my uploads</span>
+  </a>
   {% endif %}
 </div>
 

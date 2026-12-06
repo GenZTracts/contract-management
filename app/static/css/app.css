@@ -33,6 +33,7 @@
   --border-soft: #e8ede4;
   --page-bg: #f5f7f2;
   --surface: #ffffff;
+  --switch-off: #8a9590;
 
   /* Status colours: a pale tint with dark text, kept apart from the brand green */
   --ok-bg: #dff0e3;       --ok-text: #14532d;     --ok-line: #2e8b57;
@@ -335,4 +336,38 @@ strong, b { font-weight: 600; }
 .field-error { margin-top: 0.25rem; font-size: 0.85rem; color: var(--bad-text); font-weight: 600; }
 .pdf-frame-card { overflow: hidden; }
 .pdf-frame { display: block; width: 100%; height: 80vh; border: 0; }
-.mine-toggle { font-size: 0.9rem; font-weight: 500; }
+.mine-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.3rem 0.9rem 0.3rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+.mine-toggle:hover { border-color: var(--brand); color: var(--brand); }
+.mine-track {
+  position: relative;
+  width: 2.2rem;
+  height: 1.2rem;
+  border-radius: var(--radius-pill);
+  background: var(--switch-off);
+  transition: background 0.15s;
+}
+.mine-knob {
+  position: absolute;
+  top: 0.15rem;
+  left: 0.15rem;
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 50%;
+  background: #fff;
+  transition: left 0.15s;
+}
+.mine-toggle.on { border-color: var(--brand); background: var(--tint); color: var(--brand-dark); }
+.mine-toggle.on .mine-track { background: var(--brand); }
+.mine-toggle.on .mine-knob { left: 1.15rem; }

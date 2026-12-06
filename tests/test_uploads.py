@@ -617,7 +617,7 @@ def test_uploads_page_has_one_filter_row_and_no_view_tabs(monkeypatch, store):
         assert f">{label}</a>" in html
     assert "My uploads</a>" not in html and "Review queue" not in html
     assert ">Processing</a>" not in html and ">Failed</a>" not in html
-    assert "Show only my uploads" in html
+    assert "Only my uploads" in html
 
 
 def test_waiting_for_approval_means_the_review_queue_only_for_reviewers(monkeypatch, store):
@@ -652,12 +652,12 @@ def test_mine_only_link_toggles_and_keeps_the_status(monkeypatch, store):
     off = client.get("/uploads?status=approved").text
     on = client.get("/uploads?view=mine&status=approved").text
 
-    assert 'href="/uploads?view=mine&amp;status=approved">Show only my uploads' in off
-    assert 'href="/uploads?status=approved">Showing only my uploads' in on
+    assert 'aria-checked="false"' in off and 'href="/uploads?view=mine&amp;status=approved"' in off
+    assert 'aria-checked="true"' in on and 'href="/uploads?status=approved"' in on
 
 
 def test_review_queue_has_no_mine_toggle(monkeypatch, store):
-    assert "my uploads" not in _client(monkeypatch, "admin").get("/uploads?view=review").text
+    assert "Only my uploads" not in _client(monkeypatch, "admin").get("/uploads?view=review").text
 
 
 @pytest.mark.parametrize("key", ["employee", "finance", "nodept"])
