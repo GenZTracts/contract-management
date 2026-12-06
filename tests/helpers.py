@@ -154,7 +154,7 @@ class FakeCursor:
             self._rows = [
                 Row(contract_id=c["contract_id"], counterparty=c["counterparty"],
                     contract_type="supplies", department=c["department"],
-                    end_date=date(2027, 1, 1), value=Decimal("1"), status="Approved", cancel_by=None)
+                    end_date=date(2027, 1, 1), value=Decimal("1"), state="Active", cancel_by=None)
                 for c in visible
             ]
         else:
@@ -171,7 +171,7 @@ class FakeCursor:
 def _detail_row(c):
     return Row(contract_id=c["contract_id"], title=f"Title {c['contract_id']}",
                department_id=c["department_id"], department=c["department"], created_by=1,
-               status="Approved", created_at=date(2026, 1, 1), counterparty=c["counterparty"],
+               status="Approved", state="Active", created_at=date(2026, 1, 1), counterparty=c["counterparty"],
                contract_type="supplies", services="Synthetic services",
                start_date=date(2026, 1, 1), end_date=date(2027, 1, 1), auto_renew=0,
                notice_period_days=30, value=Decimal("1"), pdf_path=c["pdf_path"])

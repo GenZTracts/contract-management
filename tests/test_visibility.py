@@ -363,3 +363,18 @@ def test_list_filters_are_bound_as_parameters_after_the_visibility_params(monkey
 def test_list_rejects_values_outside_the_fixed_lists(kwargs):
     with pytest.raises(ValueError):
         queries.list_contracts(ADMIN, **kwargs)
+
+
+def test_the_state_is_derived_from_the_end_date_with_the_category_rules(monkeypatch):
+    log = []
+    monkeypatch.setattr(queries, "get_connection", lambda: _Conn(log))
+
+    queries.list_contracts(ADMIN)
+
+    sql = " ".join(log[0][0].split())
+    assert queries.STATE_SQL in sql
+    assert "THEN 'Expired'" in queries.STATE_SQL and "THEN 'Coming due'" in queries.STATE_SQL
+    # the same date conditions the dashboard counts use, so list and dashboard agree
+    assert queries.CATEGORY_CONDITIONS["expired"] in queries.STATE_SQL
+    assert queries.CATEGORY_CONDITIONS["coming_due"] in queries.STATE_SQL
+    assert "c.status" not in sql  # the stored status is not selected for the list

@@ -492,7 +492,10 @@ def test_dashboard_shows_the_review_queue_count(monkeypatch):
 def test_navigation_links_to_uploads(monkeypatch, store):
     html = _client(monkeypatch, "employee").get("/uploads").text
 
-    assert '<a href="/uploads/new">Upload a contract</a>' in html
+    nav = html[html.index('<nav class="app-nav"') : html.index("</nav>")]
+    assert '<a href="/uploads">Uploads</a>' in nav
+    assert "Upload a contract" not in nav  # the Uploads page has the upload button instead
+    assert 'class="btn btn-primary" href="/uploads/new">Upload a contract</a>' in html
 
 
 # --- Form parsing ---------------------------------------------------------------------------------

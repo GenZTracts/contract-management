@@ -313,7 +313,9 @@ strong, b { font-weight: 600; }
 }
 .status-needs-review { background: var(--warn-bg); color: var(--warn-text); }
 .status-processing { background: var(--info-bg); color: var(--info-text); }
-.status-approved { background: var(--ok-bg); color: var(--ok-text); }
+.status-approved, .status-active { background: var(--ok-bg); color: var(--ok-text); }
+.status-coming-due { background: var(--warn-bg); color: var(--warn-text); }
+.status-expired { background: var(--bad-bg); color: var(--bad-text); }
 .status-rejected, .status-failed { background: var(--bad-bg); color: var(--bad-text); }
 .conf {
   display: inline-block;

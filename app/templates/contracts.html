@@ -35,7 +35,7 @@
         <td>{{ c.end_date | display_date }}</td>
         {% if show_cancel_by %}<td>{{ c.cancel_by | display_date }}</td>{% endif %}
         <td class="text-end">{{ c.value | money }}</td>
-        <td>{{ c.status }}</td>
+        <td><span class="status-badge status-{{ c.state | lower | replace(' ', '-') }}">{{ c.state }}</span></td>
       </tr>
       {% endfor %}
     </tbody>

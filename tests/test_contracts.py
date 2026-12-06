@@ -15,7 +15,7 @@ FAKE_ROWS = [
         "department": "Synthetic Cardiology",
         "end_date": date(2026, 12, 31),
         "value": Decimal("1234567.5"),
-        "status": "Approved",
+        "state": "Active",
         "cancel_by": None,
     },
     {
@@ -25,7 +25,7 @@ FAKE_ROWS = [
         "department": "Synthetic Pharmacy",
         "end_date": date(2027, 6, 30),
         "value": Decimal("500"),
-        "status": "Approved",
+        "state": "Expired",
         "cancel_by": None,
     },
 ]
@@ -46,7 +46,7 @@ def test_contracts_page_shows_rows(monkeypatch):
         "supplies",
         "Synthetic Cardiology",
         "Dec 31, 2026",
-        "Approved",
+        "Active",
     ):
         assert text in response.text
     assert "$1,234,567.50" in response.text
@@ -207,3 +207,22 @@ def test_a_filter_value_with_markup_is_escaped_in_the_chip(monkeypatch):
 
     assert "<script>alert(1)</script>" not in response.text
     assert "&lt;script&gt;" in response.text
+
+
+# --- Derived state instead of the stored status -------------------------------------------------
+
+
+def test_list_shows_a_state_badge_not_the_stored_approved_status(monkeypatch):
+    html = _get(monkeypatch, lambda user, category=None, **kw: FAKE_ROWS).text
+
+    assert '<span class="status-badge status-active">Active</span>' in html
+    assert '<span class="status-badge status-expired">Expired</span>' in html
+    assert "Approved" not in html
+
+
+def test_coming_due_state_gets_its_own_badge_class(monkeypatch):
+    rows = [dict(FAKE_ROWS[0], state="Coming due")]
+
+    html = _get(monkeypatch, lambda user, category=None, **kw: rows).text
+
+    assert '<span class="status-badge status-coming-due">Coming due</span>' in html

@@ -14,6 +14,7 @@ CONTRACT = {
     "department": "Synthetic Cardiology",
     "created_by": 1,
     "status": "Approved",
+    "state": "Coming due",
     "created_at": datetime(2026, 1, 1, 12, 0),
     "counterparty": "Alpha Test Co.",
     "contract_type": "equipment lease",
@@ -184,3 +185,12 @@ def test_pdf_path_is_never_taken_from_url(monkeypatch, client, base_dir):
     response = client.get("/contracts/5/pdf?pdf_path=c01.pdf&filename=c01.pdf")
 
     assert response.status_code == 404
+
+
+def test_detail_shows_the_derived_state_as_a_badge(monkeypatch, client):
+    _fake_contract(monkeypatch, CONTRACT)
+
+    html = client.get("/contracts/5").text
+
+    assert '<span class="status-badge status-coming-due">Coming due</span>' in html
+    assert "Approved" not in html
