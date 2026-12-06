@@ -34,6 +34,31 @@ from db.queries import (
 app = FastAPI(title="Gifford Contracts")
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 app.include_router(auth.router)
+
+# Pages another computer may open in read-only demo mode (GET and HEAD only).
+DEMO_PAGES = frozenset({"/", "/about", "/dashboard", "/contracts"})
+
+
+@app.middleware("http")
+async def lan_demo_guard(request: Request, call_next):
+    """In demo mode, other computers may only look. Everything else is refused."""
+    if auth.demo_mode() and not auth.is_local(request):
+        path = request.url.path
+        allowed = request.method in ("GET", "HEAD") and (
+            path in DEMO_PAGES
+            or path.startswith("/contracts/")
+            or path.startswith("/static/")
+        )
+        if not allowed:
+            return HTMLResponse(
+                "<!doctype html><title>Read-only demo</title>"
+                "<p>This is a read-only demo. Logging in, signing up and approving "
+                'users are switched off. <a href="/about">Back to the app</a></p>',
+                status_code=403,
+            )
+    return await call_next(request)
+
+
 log = logging.getLogger(__name__)
 
 

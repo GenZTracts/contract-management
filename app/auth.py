@@ -68,11 +68,57 @@ DEV_USER = {
 }
 
 
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
+
+
+def client_host(request: Request) -> str:
+    """The address the request came from. Tests replace this to act as another device."""
+    return request.client.host if request.client else ""
+
+
+def is_local(request: Request) -> bool:
+    """True only for the computer the app runs on."""
+    return client_host(request) in LOOPBACK_HOSTS
+
+
+def demo_mode() -> bool:
+    """Read-only demo for other devices on the same network.
+
+    Needs BOTH APP_ENV=development and DEMO_READONLY=1. Visitors from other
+    computers can only look at the made-up data; see lan_demo_guard in main.py.
+    """
+    return (
+        os.environ.get("APP_ENV") == "development"
+        and os.environ.get("DEMO_READONLY") == "1"
+    )
+
+
+DEMO_USER = {
+    "user_id": 0,
+    "email": "demo@example.test",
+    "display_name": "Demo",
+    "is_dev": True,
+    "is_demo": True,
+    "role": "Legal",  # sees every department, but has no admin rights
+    "is_active": True,
+    "department_id": None,
+    "department_name": None,
+}
+
+
 def current_user(request: Request) -> dict | None:
-    """The signed-in user. A real login always wins over the dev shortcut."""
+    """The signed-in user.
+
+    - Other computers in demo mode are a read-only viewer (no cookies, no database).
+    - On this computer a real login wins over the dev shortcut.
+    - The dev shortcut never applies to another computer.
+    """
+    local = is_local(request)
+    if demo_mode() and not local:
+        return dict(DEMO_USER)
     token = request.cookies.get(SESSION_COOKIE)
     user = aq.get_user_by_session(security.hash_token(token)) if token else None
-    if user is None and dev_login_skipped():
+    if user is None and local and dev_login_skipped():
         return dict(DEV_USER)
     return user
 

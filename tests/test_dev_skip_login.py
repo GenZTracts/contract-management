@@ -1,8 +1,14 @@
+import pytest
 from fastapi.testclient import TestClient
 
-from app import main
+from app import auth, main
 
 client = TestClient(main.app, follow_redirects=False)
+
+
+@pytest.fixture(autouse=True)
+def _on_this_computer(monkeypatch):
+    monkeypatch.setattr(auth, "client_host", lambda request: "127.0.0.1")
 
 
 def test_contracts_opens_without_login_in_development_mode(monkeypatch):
