@@ -184,6 +184,37 @@ CATEGORY_NAMES = {
 }
 
 
+# --- Development reset ----------------------------------------------------------------
+# Used only by scripts/reset_contracts.py, which refuses to run outside development.
+# The table names are fixed constants, never user input.
+
+RESET_TABLES = ("contracts", "contract_uploads")  # uploads reference contracts: delete them first
+
+
+def export_contract_data(cursor) -> dict[str, list[dict]]:
+    """Every row of contracts and contract_uploads, as dicts, for a backup file."""
+    data = {}
+    for table in RESET_TABLES:
+        cursor.execute(f"SELECT * FROM {table}")
+        columns = [c[0] for c in cursor.description]
+        data[table] = [dict(zip(columns, row)) for row in cursor.fetchall()]
+    return data
+
+
+def delete_all_contracts_and_uploads(cursor) -> dict[str, int]:
+    """Delete every upload, then every contract, and restart both id counters at 1.
+
+    The caller commits, so the whole reset is one transaction. Returns rows deleted.
+    """
+    deleted = {}
+    for table in reversed(RESET_TABLES):
+        cursor.execute(f"DELETE FROM {table}")
+        deleted[table] = cursor.rowcount
+    for table in RESET_TABLES:
+        cursor.execute(f"DBCC CHECKIDENT ('{table}', RESEED, 0)")
+    return deleted
+
+
 # --- Dashboard ----------------------------------------------------------------------
 # Every date rule of the dashboard is here, written once. "Today" is the database date.
 # An "in force" contract has not ended yet (Active plus Coming due). The cancel-by date
