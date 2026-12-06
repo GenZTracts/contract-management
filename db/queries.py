@@ -227,6 +227,8 @@ TERM_DAYS = "(DATEDIFF(DAY, c.start_date, c.end_date) + 1)"
 # Yearly cost: the value spread over the term's years, never over less than one year.
 YEARLY_COST = f"CASE WHEN {TERM_DAYS} <= 365 THEN c.value ELSE c.value * 365.0 / {TERM_DAYS} END"
 CANCEL_BY = "DATEADD(DAY, -c.notice_period_days, c.end_date)"
+HAS_CANCEL_BY = "c.auto_renew = 1 AND c.notice_period_days IS NOT NULL"
+CANCEL_BY_OR_NULL = f"CASE WHEN {HAS_CANCEL_BY} THEN {CANCEL_BY} END"
 _NOTICE_APPLIES = f"c.auto_renew = 1 AND c.notice_period_days IS NOT NULL AND {IN_FORCE}"
 NOTICE_CONDITIONS = {
     # The cancel-by date has passed but the contract still runs: it will renew.
@@ -497,26 +499,96 @@ def insert_contract(
 LIST_CONTRACTS_SQL = f"""
     SELECT c.contract_id, c.counterparty, c.contract_type,
            d.name AS department, c.end_date, c.value, {STATE_SQL} AS state,
-           CASE WHEN c.auto_renew = 1 AND c.notice_period_days IS NOT NULL
-                THEN {CANCEL_BY} END AS cancel_by
+           {CANCEL_BY_OR_NULL} AS cancel_by
     FROM contracts AS c
     JOIN departments AS d ON d.department_id = c.department_id
 """
-LIST_CONTRACTS_ORDER = " ORDER BY c.end_date, c.contract_id"
+COUNT_CONTRACTS_SQL = """
+    SELECT COUNT(*) AS n
+    FROM contracts AS c
+    JOIN departments AS d ON d.department_id = c.department_id
+"""
 NOTICE_FILTERS = tuple(NOTICE_CONDITIONS)
 # In force = not ended yet; a list-only category (the dashboard money is about these).
 LIST_CATEGORY_CONDITIONS = {**CATEGORY_CONDITIONS, "in_force": IN_FORCE}
 
+# Sorting: the keys the list accepts, each mapped to fixed SQL (never user text). The flag
+# marks columns that can be empty; those always sort last, whichever way you sort.
+_STATE_RANK = (
+    f"CASE WHEN {CATEGORY_CONDITIONS['expired']} THEN 2"
+    f" WHEN {CATEGORY_CONDITIONS['coming_due']} THEN 1 ELSE 0 END"
+)
+SORT_COLUMNS = {
+    "counterparty": ("c.counterparty", False),
+    "contract_type": ("c.contract_type", False),
+    "department": ("d.name", False),
+    "end_date": ("c.end_date", False),
+    "cancel_by": (CANCEL_BY_OR_NULL, True),
+    "value": ("c.value", False),
+    "state": (_STATE_RANK, False),
+}
+SORT_DIRECTIONS = {"asc": "ASC", "desc": "DESC"}
+DEFAULT_SORT, DEFAULT_DIRECTION = "end_date", "asc"
+PAGE_SIZE = 25
+SEARCH_COLUMNS = ("c.counterparty", "c.services", "c.contract_type", "c.title")
+MAX_SEARCH_WORDS = 5
 
-def build_list_sql(condition: str, category: str | None = None, extra: str = "") -> str:
-    """The list SQL: the visibility condition, one fixed category condition, and `extra`
-    (fixed SQL pieces from list_contracts, each starting with AND)."""
+
+def _like_pattern(word: str) -> str:
+    """`word` as a contains-pattern for LIKE ... ESCAPE '\\', so % _ [ typed by a person
+    match themselves instead of acting as wildcards."""
+    for char in ("\\", "%", "_", "["):
+        word = word.replace(char, "\\" + char)
+    return f"%{word}%"
+
+
+def search_words(text: str | None) -> list[str]:
+    """The words of a search text (at most MAX_SEARCH_WORDS); every word must match."""
+    return (text or "").split()[:MAX_SEARCH_WORDS]
+
+
+def _contract_filters(
+    user, category, department_id, contract_type, counterparty, ending_within, notice, search
+) -> tuple[str, list]:
+    """The WHERE clause and its parameters, in the order the ? marks appear, shared by the
+    list and the count so they always agree. Every value is validated or bound."""
     if category is not None and category not in LIST_CATEGORY_CONDITIONS:
         raise ValueError(f"Unknown category: {category!r}")
+    condition, params = _scope(user, department_id)
+    params = list(params)
     where = f" WHERE {condition}"
     if category is not None:
         where += f" AND {LIST_CATEGORY_CONDITIONS[category]}"
-    return LIST_CONTRACTS_SQL + where + extra + LIST_CONTRACTS_ORDER
+    if contract_type is not None:
+        where += " AND c.contract_type = ?"
+        params.append(contract_type)
+    if counterparty is not None:
+        where += " AND c.counterparty = ?"
+        params.append(counterparty)
+    if ending_within is not None:
+        if ending_within not in ENDING_WINDOWS:
+            raise ValueError(f"Unknown window: {ending_within!r}")
+        where += f" AND {IN_FORCE} AND c.end_date <= DATEADD(DAY, ?, {TODAY})"
+        params.append(ending_within)
+    if notice is not None:
+        if notice not in NOTICE_CONDITIONS:
+            raise ValueError(f"Unknown cancel-by filter: {notice!r}")
+        where += f" AND {NOTICE_CONDITIONS[notice]}"
+    for word in search_words(search):
+        matches = " OR ".join(f"{col} LIKE ? ESCAPE '\\'" for col in SEARCH_COLUMNS)
+        where += f" AND ({matches})"
+        params.extend([_like_pattern(word)] * len(SEARCH_COLUMNS))
+    return where, params
+
+
+def _order_by(sort: str, direction: str) -> str:
+    if sort not in SORT_COLUMNS:
+        raise ValueError(f"Unknown sort column: {sort!r}")
+    if direction not in SORT_DIRECTIONS:
+        raise ValueError(f"Unknown sort direction: {direction!r}")
+    expression, nullable = SORT_COLUMNS[sort]
+    nulls_last = f"CASE WHEN {expression} IS NULL THEN 1 ELSE 0 END, " if nullable else ""
+    return f" ORDER BY {nulls_last}{expression} {SORT_DIRECTIONS[direction]}, c.contract_id"
 
 
 def list_contracts(
@@ -528,33 +600,31 @@ def list_contracts(
     counterparty: str | None = None,
     ending_within: int | None = None,
     notice: str | None = None,
+    search: str | None = None,
+    sort: str = DEFAULT_SORT,
+    direction: str = DEFAULT_DIRECTION,
+    page: int = 1,
+    page_size: int = PAGE_SIZE,
 ) -> list[dict]:
-    """Contracts `user` may see, soonest end date first.
+    """One page of the contracts `user` may see.
 
-    Optional filters, all combined with AND: one category, one department, an exact
-    contract type or counterparty, "ends within N days" (N in ENDING_WINDOWS) and a
-    cancel-by state ("missed" or "upcoming"). Values are bound as parameters.
+    Filters (all combined with AND): one category, one department, an exact contract type
+    or counterparty, "ends within N days" (N in ENDING_WINDOWS), a cancel-by state
+    ("missed" or "upcoming") and search text (every word must appear in the counterparty,
+    services, type or title). Sorted by one of SORT_COLUMNS; page numbers start at 1.
+    Values are bound as parameters; sort keys and directions come from fixed lists.
     """
-    condition, params = _scope(user, department_id)
-    extra, extra_params = "", []
-    if contract_type is not None:
-        extra += " AND c.contract_type = ?"
-        extra_params.append(contract_type)
-    if counterparty is not None:
-        extra += " AND c.counterparty = ?"
-        extra_params.append(counterparty)
-    if ending_within is not None:
-        if ending_within not in ENDING_WINDOWS:
-            raise ValueError(f"Unknown window: {ending_within!r}")
-        extra += f" AND {IN_FORCE} AND c.end_date <= DATEADD(DAY, ?, {TODAY})"
-        extra_params.append(ending_within)
-    if notice is not None:
-        if notice not in NOTICE_CONDITIONS:
-            raise ValueError(f"Unknown cancel-by filter: {notice!r}")
-        extra += f" AND {NOTICE_CONDITIONS[notice]}"
-    sql = build_list_sql(condition, category, extra)
+    if page < 1 or page_size < 1:
+        raise ValueError("page and page_size must be at least 1")
+    where, params = _contract_filters(
+        user, category, department_id, contract_type, counterparty, ending_within, notice, search
+    )
+    sql = (
+        LIST_CONTRACTS_SQL + where + _order_by(sort, direction)
+        + " OFFSET ? ROWS FETCH NEXT ? ROWS ONLY"
+    )
     with get_connection() as conn:
-        rows = conn.cursor().execute(sql, *params, *extra_params).fetchall()
+        rows = conn.cursor().execute(sql, *params, (page - 1) * page_size, page_size).fetchall()
     return [
         {
             "contract_id": r.contract_id,
@@ -570,7 +640,32 @@ def list_contracts(
     ]
 
 
-_HAS_CANCEL_BY = "c.auto_renew = 1 AND c.notice_period_days IS NOT NULL"
+def count_contracts(
+    user: dict,
+    category: str | None = None,
+    *,
+    department_id: int | None = None,
+    contract_type: str | None = None,
+    counterparty: str | None = None,
+    ending_within: int | None = None,
+    notice: str | None = None,
+    search: str | None = None,
+) -> int:
+    """How many contracts match the same filters as list_contracts (for the page count)."""
+    where, params = _contract_filters(
+        user, category, department_id, contract_type, counterparty, ending_within, notice, search
+    )
+    with get_connection() as conn:
+        return conn.cursor().execute(COUNT_CONTRACTS_SQL + where, *params).fetchone().n
+
+
+def list_contract_types(user: dict) -> list[str]:
+    """The contract types used by contracts `user` may see, for the filter drop-down."""
+    condition, params = visibility_condition(user)
+    sql = f"SELECT DISTINCT c.contract_type FROM contracts AS c WHERE {condition} ORDER BY c.contract_type"
+    with get_connection() as conn:
+        rows = conn.cursor().execute(sql, *params).fetchall()
+    return [r.contract_type for r in rows]
 
 
 def get_contract(user: dict, contract_id: int) -> dict | None:
@@ -590,8 +685,8 @@ def get_contract(user: dict, contract_id: int) -> dict | None:
                c.start_date, c.end_date, c.auto_renew, c.notice_period_days,
                c.value, c.pdf_path,
                DATEDIFF(DAY, {TODAY}, c.end_date) AS days_left,
-               CASE WHEN {_HAS_CANCEL_BY} THEN {CANCEL_BY} END AS cancel_by,
-               CASE WHEN {_HAS_CANCEL_BY} THEN DATEDIFF(DAY, {TODAY}, {CANCEL_BY}) END
+               CASE WHEN {HAS_CANCEL_BY} THEN {CANCEL_BY} END AS cancel_by,
+               CASE WHEN {HAS_CANCEL_BY} THEN DATEDIFF(DAY, {TODAY}, {CANCEL_BY}) END
                     AS cancel_days_left,
                {YEARLY_COST} AS yearly_cost,
                u.upload_id, up.display_name AS uploaded_by_name, u.uploaded_at,

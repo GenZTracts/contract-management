@@ -110,15 +110,19 @@ def _allowed(sql: str, params: tuple):
     """The department ids the executed SQL allows, or None for all.
 
     Mirrors the SQL: the visibility condition and an optional chosen department are
-    ANDed, so a scoped user who asks for another department gets nothing.
+    ANDed, so a scoped user who asks for another department gets nothing. Each
+    "department_id = ?" is matched to the parameter at its own position, because other
+    parameters (ids, search words, paging) may come before or after it.
     """
     if "1 = 0" in sql:
         return set()
-    n = sql.count("department_id = ?")
-    if n:
-        allowed = {params[-1]}
-        for extra in params[-n:-1]:
-            allowed &= {extra}
+    allowed = None
+    position = -1
+    for match in re.finditer(r"\?", sql):
+        position += 1
+        if sql[: match.start()].rstrip().endswith("department_id ="):
+            allowed = {params[position]} if allowed is None else allowed & {params[position]}
+    if allowed is not None:
         return allowed
     if "1 = 1" in sql:
         return None
@@ -140,6 +144,10 @@ class FakeCursor:
             ]
         elif "c.title" in sql:
             self._rows = [_detail_row(c) for c in visible if c["contract_id"] == params[0]]
+        elif "SELECT DISTINCT c.contract_type" in sql:
+            self._rows = [Row(contract_type="supplies")] if visible else []
+        elif "SELECT COUNT(*) AS n" in sql:
+            self._rows = [Row(n=len(visible))]
         elif "AS ending_30" in sql:  # the dashboard totals
             self._rows = [Row(
                 total=len(visible), active=len(visible), expired=0, coming_due=0,
@@ -193,7 +201,8 @@ class FakeConnection:
 def install_fake_contracts(monkeypatch) -> None:
     monkeypatch.setattr(queries, "get_connection", lambda: FakeConnection())
     # conftest fakes the dashboard queries; these tests run the real ones on the fake table.
-    for name in ("get_dashboard", "list_departments", "list_department_summaries"):
+    for name in ("get_dashboard", "list_departments", "list_department_summaries",
+                 "list_contract_types", "count_contracts"):
         monkeypatch.setattr(main, name, getattr(queries, name))
 
 

@@ -100,12 +100,12 @@ ADMIN = {"role": "Admin", "department_id": None}
 @pytest.mark.parametrize(
     "call,expected_params",
     [
-        (lambda: queries.list_contracts(EMPLOYEE), (7,)),
-        (lambda: queries.list_contracts(EMPLOYEE, "expired"), (7,)),
+        (lambda: queries.list_contracts(EMPLOYEE), (7, 0, 25)),
+        (lambda: queries.list_contracts(EMPLOYEE, "expired"), (7, 0, 25)),
         (lambda: queries.get_contract(EMPLOYEE, 5), (5, 7)),
         (lambda: queries.get_contract_pdf_path(EMPLOYEE, 5), (5, 7)),
         (lambda: queries.list_department_summaries(EMPLOYEE), (7,)),
-        (lambda: queries.list_contracts(EMPLOYEE, department_id=7), (7, 7)),
+        (lambda: queries.list_contracts(EMPLOYEE, department_id=7), (7, 7, 0, 25)),
     ],
 )
 def test_scoped_queries_bind_the_department_as_a_parameter(monkeypatch, call, expected_params):
@@ -172,7 +172,7 @@ def test_global_role_queries_have_no_department_parameter(monkeypatch):
     queries.list_contracts(ADMIN)
     queries.get_contract(ADMIN, 5)
 
-    assert log[0][1] == ()
+    assert log[0][1] == (0, 25)  # only the paging parameters
     assert log[1][1] == (5,)
 
 
@@ -355,7 +355,7 @@ def test_list_filters_are_bound_as_parameters_after_the_visibility_params(monkey
 
     sql, params = log[0]
     assert "department_id = ? AND c.department_id = ?" in sql
-    assert params == (7, 7, "x'; DROP TABLE contracts;--", "Acme", 30)
+    assert params == (7, 7, "x'; DROP TABLE contracts;--", "Acme", 30, 0, 25)
     assert "DROP TABLE" not in sql and "Acme" not in sql
 
 
@@ -378,3 +378,48 @@ def test_the_state_is_derived_from_the_end_date_with_the_category_rules(monkeypa
     assert queries.CATEGORY_CONDITIONS["expired"] in queries.STATE_SQL
     assert queries.CATEGORY_CONDITIONS["coming_due"] in queries.STATE_SQL
     assert "c.status" not in sql  # the stored status is not selected for the list
+
+
+def test_search_words_are_bound_escaped_and_each_must_match(monkeypatch):
+    log = []
+    monkeypatch.setattr(queries, "get_connection", lambda: _Conn(log))
+
+    queries.list_contracts(EMPLOYEE, search="50%_ x'; DROP TABLE contracts;--")
+    try:
+        queries.count_contracts(EMPLOYEE, search="50%")
+    except AttributeError:
+        pass  # the recording cursor returns no row; only the SQL and parameters matter here
+
+    sql, params = log[0]
+    assert sql.count("LIKE ? ESCAPE") == 4 * 5 and "DROP TABLE" not in sql
+    assert params[0] == 7 and params[1] == "%50\\%\\_%" and params[-2:] == (0, 25)
+    assert log[1][1] == (7,) + ("%50\\%%",) * 4  # the count uses the same filters
+
+
+def test_search_text_is_capped_to_five_words():
+    assert queries.search_words("a b c d e f g") == ["a", "b", "c", "d", "e"]
+    assert queries.search_words(None) == [] and queries.search_words("   ") == []
+
+
+@pytest.mark.parametrize("sort, direction", [("value; DROP", "asc"), ("end_date", "sideways"), ("", "asc")])
+def test_sort_is_limited_to_the_fixed_columns_and_directions(sort, direction):
+    with pytest.raises(ValueError):
+        queries.list_contracts(ADMIN, sort=sort, direction=direction)
+
+
+def test_every_sort_column_builds_an_order_by_with_a_stable_tiebreak(monkeypatch):
+    for key in queries.SORT_COLUMNS:
+        text = queries._order_by(key, "desc")
+        assert text.startswith(" ORDER BY") and text.endswith("DESC, c.contract_id")
+    assert "IS NULL THEN 1" in queries._order_by("cancel_by", "desc")  # empty values last either way
+
+
+def test_paging_uses_offset_and_fetch(monkeypatch):
+    log = []
+    monkeypatch.setattr(queries, "get_connection", lambda: _Conn(log))
+
+    queries.list_contracts(ADMIN, page=3, page_size=10)
+
+    assert "OFFSET ? ROWS FETCH NEXT ? ROWS ONLY" in log[0][0] and log[0][1] == (20, 10)
+    with pytest.raises(ValueError):
+        queries.list_contracts(ADMIN, page=0)

@@ -30,3 +30,5 @@ def _no_real_database(monkeypatch):
     monkeypatch.setattr(main, "get_dashboard", lambda user, department_id=None: empty_dashboard())
     monkeypatch.setattr(main, "list_departments", lambda user: [])
     monkeypatch.setattr(main, "list_department_summaries", lambda user: [])
+    monkeypatch.setattr(main, "list_contract_types", lambda user: [])
+    monkeypatch.setattr(main, "count_contracts", lambda user, category=None, **kw: 0)

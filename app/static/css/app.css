@@ -427,3 +427,9 @@ a.stat-link:hover .money-card { box-shadow: var(--shadow-raised); }
   .money-figure { font-size: 1.2rem; overflow-wrap: anywhere; }
   .display-6 { font-size: 2rem; }
 }
+
+/* Contracts list: filter bar and sortable headers */
+.filter-bar .card-body { padding: 0.75rem 1rem; }
+.sort-link { color: inherit; text-decoration: none; white-space: nowrap; }
+.sort-link:hover { color: var(--brand); text-decoration: underline; text-underline-offset: 4px; }
+.sort-link.active { color: var(--brand); }

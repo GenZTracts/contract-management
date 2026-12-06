@@ -1,29 +1,71 @@
 {% extends "base.html" %}
 {% block title %}{{ heading }} contracts{% endblock %}
 {% block content %}
-<h1 class="page-title">{{ heading }} contracts{% if db_ok %} ({{ contracts | length }}){% endif %}</h1>
+<h1 class="page-title">{{ heading }} contracts{% if db_ok %} ({{ total }}){% endif %}</h1>
+{% if not db_ok %}
+  <div class="error-panel" role="alert">Contracts could not be loaded because the database is unavailable.</div>
+{% else %}
+<form class="card app-card filter-bar mb-3" method="get" action="/contracts" id="contract-filters">
+  <div class="card-body">
+    <div class="row g-2 align-items-end">
+      <div class="col-12 col-lg">
+        <label class="form-label small mb-1" for="q">Search</label>
+        <input class="form-control form-control-sm" type="search" id="q" name="q" value="{{ form.q }}" maxlength="100"
+               placeholder="Counterparty, services or type">
+      </div>
+      {% if departments %}
+      <div class="col-6 col-lg-auto">
+        <label class="form-label small mb-1" for="department">Department</label>
+        <select class="form-select form-select-sm" id="department" name="department">
+          <option value="">All departments</option>
+          {% for d in departments %}
+          <option value="{{ d.department_id }}" {% if d.department_id == form.department %}selected{% endif %}>{{ d.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% endif %}
+      <div class="col-6 col-lg-auto">
+        <label class="form-label small mb-1" for="type">Contract type</label>
+        <select class="form-select form-select-sm" id="type" name="type">
+          <option value="">All types</option>
+          {% for t in types %}<option value="{{ t }}" {% if t == form.type %}selected{% endif %}>{{ t }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-lg-auto">
+        <label class="form-label small mb-1" for="category">Status</label>
+        <select class="form-select form-select-sm" id="category" name="category">
+          {% for value, label in state_choices %}<option value="{{ value }}" {% if value == form.category %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-lg-auto d-flex gap-2">
+        <button class="btn btn-sm btn-primary" type="submit">Apply</button>
+        {% if has_filters %}<a class="btn btn-sm btn-outline-secondary" href="{{ clear_href }}">Clear</a>{% endif %}
+      </div>
+    </div>
+    {# Filters without a control here ride along, and so does the sort. A new filter starts on page 1. #}
+    {% for name in ("counterparty", "ending", "notice") %}{% if form[name] %}<input type="hidden" name="{{ name }}" value="{{ form[name] }}">{% endif %}{% endfor %}
+    {% if form.sort != "end_date" or form.dir != "asc" %}<input type="hidden" name="sort" value="{{ form.sort }}"><input type="hidden" name="dir" value="{{ form.dir }}">{% endif %}
+  </div>
+</form>
+
 {% if chips %}
 <div class="filter-chips mb-3" aria-label="Active filters">
   {% for chip in chips %}<a class="chip" href="{{ chip.href | replace('&', '&amp;') | safe }}" title="Remove this filter">{{ chip.label }} <span aria-hidden="true">&times;</span></a>{% endfor %}
-  <a class="chip-clear" href="/contracts">Clear all</a>
 </div>
 {% endif %}
-{% if not db_ok %}
-  <div class="error-panel" role="alert">Contracts could not be loaded because the database is unavailable.</div>
-{% elif not contracts %}
+
+{% if not contracts %}
   <p class="text-muted">No contracts found.</p>
 {% else %}
   <div class="card app-card"><div class="table-responsive">
   <table class="table app-table mb-0">
     <thead>
       <tr>
-        <th>Counterparty</th>
-        <th>Contract type</th>
-        <th>Department</th>
-        <th>End date</th>
-        {% if show_cancel_by %}<th>Cancel by</th>{% endif %}
-        <th class="text-end">Value</th>
-        <th>Status</th>
+        {% for col in columns %}
+        <th class="{{ 'text-end' if col.right }}" {% if col.active %}aria-sort="{{ 'ascending' if col.direction == 'asc' else 'descending' }}"{% endif %}>
+          <a class="sort-link{{ ' active' if col.active }}" href="{{ col.href | replace('&', '&amp;') | safe }}">{{ col.label }}{% if col.active %} <span aria-hidden="true">{{ "▲" if col.direction == "asc" else "▼" }}</span>{% endif %}</a>
+        </th>
+        {% endfor %}
       </tr>
     </thead>
     <tbody>
@@ -33,7 +75,7 @@
         <td>{{ c.contract_type }}</td>
         <td>{{ c.department }}</td>
         <td>{{ c.end_date | display_date }}</td>
-        {% if show_cancel_by %}<td>{{ c.cancel_by | display_date }}</td>{% endif %}
+        <td>{% if c.cancel_by %}{{ c.cancel_by | display_date }}{% else %}<span class="text-muted">&mdash;</span>{% endif %}</td>
         <td class="text-end">{{ c.value | money }}</td>
         <td><span class="status-badge status-{{ c.state | lower | replace(' ', '-') }}">{{ c.state }}</span></td>
       </tr>
@@ -41,5 +83,16 @@
     </tbody>
   </table>
   </div></div>
+  <nav class="pager d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3" aria-label="Pages">
+    <span class="text-muted" id="range">Showing {{ first }}&ndash;{{ last }} of {{ total }}</span>
+    {% if pages > 1 %}
+    <span class="d-flex align-items-center gap-2">
+      {% if prev_href %}<a class="btn btn-sm btn-outline-secondary" rel="prev" href="{{ prev_href | replace('&', '&amp;') | safe }}">Previous</a>{% else %}<span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">Previous</span>{% endif %}
+      <span>Page {{ page }} of {{ pages }}</span>
+      {% if next_href %}<a class="btn btn-sm btn-outline-secondary" rel="next" href="{{ next_href | replace('&', '&amp;') | safe }}">Next</a>{% else %}<span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">Next</span>{% endif %}
+    </span>
+    {% endif %}
+  </nav>
+{% endif %}
 {% endif %}
 {% endblock %}

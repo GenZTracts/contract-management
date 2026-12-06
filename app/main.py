@@ -22,15 +22,22 @@ from app.web import (  # noqa: F401  (APP_DIR, display_date, pdf_base_dir are us
 )
 from db.queries import (
     CATEGORY_NAMES,
+    DEFAULT_DIRECTION,
+    DEFAULT_SORT,
     ENDING_WINDOWS,
     NOTICE_FILTERS,
+    PAGE_SIZE,
+    SORT_COLUMNS,
+    SORT_DIRECTIONS,
     can_review_any,
     can_see_department,
+    count_contracts,
     count_my_uploads_awaiting_review,
     count_uploads_awaiting_review,
     get_contract,
     get_contract_pdf_path,
     get_dashboard,
+    list_contract_types,
     list_contracts,
     list_department_summaries,
     list_departments,
@@ -249,23 +256,47 @@ def home(request: Request, department: str | None = None, user: dict = Depends(c
     )
 
 
-def _filter_chips(params: dict, department_names: dict) -> list[dict]:
-    """One removable chip per active filter on the contracts list. `params` holds only
-    the filters that are set; each chip links to the same list without its own filter."""
+MAX_SEARCH_LENGTH = 100
+# Column headers of the contracts list: (sort key, label, right-aligned)
+LIST_COLUMNS = (
+    ("counterparty", "Counterparty", False),
+    ("contract_type", "Contract type", False),
+    ("department", "Department", False),
+    ("end_date", "End date", False),
+    ("cancel_by", "Cancel by", False),
+    ("value", "Value", True),
+    ("state", "Status", False),
+)
+STATE_CHOICES = (
+    ("", "Any status"), ("active", "Active"), ("coming_due", "Coming due"),
+    ("expired", "Expired"), ("in_force", "In force (active + coming due)"),
+)
+
+
+def _contracts_url(params: dict) -> str:
+    """/contracts with the given parameters; empty values and defaults are left out."""
+    kept = {k: v for k, v in params.items() if v not in (None, "")}
+    if kept.get("sort") == DEFAULT_SORT and kept.get("dir", DEFAULT_DIRECTION) == DEFAULT_DIRECTION:
+        kept.pop("sort"), kept.pop("dir", None)
+    if str(kept.get("page")) == "1":
+        kept.pop("page")
+    return "/contracts" + ("?" + urlencode(kept) if kept else "")
+
+
+def _filter_chips(params: dict) -> list[dict]:
+    """A removable chip for each filter that has no control of its own on the page (the
+    drop-downs and the search box show theirs). Each chip links to the same list without
+    its filter, back on page 1."""
     labels = {
-        "category": lambda v: CATEGORY_NAMES[v],
-        "department": lambda v: department_names.get(int(v), "Department"),
-        "type": lambda v: f"Type: {v}",
         "counterparty": lambda v: f"Counterparty: {v}",
         "ending": lambda v: f"Ends within {v} days",
         "notice": lambda v: "Cancel-by date missed" if v == "missed" else "Cancel-by date within 90 days",
     }
-    chips = []
-    for key, label in labels.items():
-        if key in params:
-            rest = {k: v for k, v in params.items() if k != key}
-            chips.append({"label": label(params[key]), "href": "/contracts" + ("?" + urlencode(rest) if rest else "")})
-    return chips
+    return [
+        {"label": label(params[key]), "href": _contracts_url({k: v for k, v in params.items() if k not in (key, "page")})}
+        for key, label in labels.items()
+        if key in params
+    ]
 
 
 @app.get("/contracts")
@@ -277,36 +308,52 @@ def contracts(
     counterparty: str | None = None,
     ending: str | None = None,
     notice: str | None = None,
+    q: str | None = None,
+    sort: str = DEFAULT_SORT,
+    direction: str = Query(DEFAULT_DIRECTION, alias="dir"),
+    page: str = "1",
     user: dict = Depends(current_user),
 ):
+    category = category or None
     if category is not None and category not in CATEGORY_NAMES:
         raise HTTPException(status_code=404)
     if ending is not None and not (ending.isdigit() and int(ending) in ENDING_WINDOWS):
         raise HTTPException(status_code=404)
     if notice is not None and notice not in NOTICE_FILTERS:
         raise HTTPException(status_code=404)
+    if sort not in SORT_COLUMNS or direction not in SORT_DIRECTIONS:
+        raise HTTPException(status_code=404)
+    if not (page.isdigit() and int(page) >= 1):
+        raise HTTPException(status_code=404)
+    page_number = int(page)
     department_id = _department_param(user, department)
-    heading = CATEGORY_NAMES[category] if category else "All"
-    chosen = {
-        k: str(v)
-        for k, v in (
-            ("category", category), ("department", department_id), ("type", contract_type),
-            ("counterparty", counterparty), ("ending", ending), ("notice", notice),
-        )
-        if v not in (None, "")
+    search = " ".join((q or "").split())[:MAX_SEARCH_LENGTH] or None
+    filters = {
+        "category": category,
+        "department_id": department_id,
+        "contract_type": contract_type or None,
+        "counterparty": counterparty or None,
+        "ending_within": int(ending) if ending else None,
+        "notice": notice,
+        "search": search,
     }
+    heading = CATEGORY_NAMES[category] if category else "All"
     try:
-        names = {d["department_id"]: d["name"] for d in list_departments(user)} if department_id else {}
+        departments = list_departments(user)
+        names = {d["department_id"]: d["name"] for d in departments}
         if department_id and department_id not in names:
             raise HTTPException(status_code=404)  # no such department
+        types = list_contract_types(user)
         rows = list_contracts(
-            user, category,
-            department_id=department_id,
-            contract_type=contract_type or None,
-            counterparty=counterparty or None,
-            ending_within=int(ending) if ending else None,
-            notice=notice,
+            user, filters.pop("category"), **filters,
+            sort=sort, direction=direction, page=page_number,
         )
+        filters["category"] = category
+        # A first page that is not full is everything: no second query needed.
+        if page_number == 1 and len(rows) < PAGE_SIZE:
+            total = len(rows)
+        else:
+            total = count_contracts(user, category, **filters)
     except (pyodbc.Error, RuntimeError):
         log.exception("Could not load contracts")
         return templates.TemplateResponse(
@@ -315,6 +362,24 @@ def contracts(
             {"db_ok": False, "contracts": [], "heading": heading, "chips": []},
             status_code=503,
         )
+    pages = max(1, -(-total // PAGE_SIZE))
+    if page_number > pages:
+        raise HTTPException(status_code=404)
+
+    base = {
+        "category": category, "department": department_id, "type": contract_type or None,
+        "counterparty": counterparty or None, "ending": ending, "notice": notice, "q": search,
+        "sort": sort, "dir": direction,
+    }
+    columns = []
+    for key, label, right in LIST_COLUMNS:
+        active = key == sort
+        next_dir = "desc" if active and direction == "asc" else "asc"
+        columns.append({
+            "label": label, "right": right, "active": active, "direction": direction if active else None,
+            "href": _contracts_url({**base, "sort": key, "dir": next_dir, "page": None}),
+        })
+    first = (page_number - 1) * PAGE_SIZE + 1 if total else 0
     return templates.TemplateResponse(
         request,
         "contracts.html",
@@ -322,8 +387,25 @@ def contracts(
             "db_ok": True,
             "contracts": rows,
             "heading": heading,
-            "chips": _filter_chips(chosen, names),
-            "show_cancel_by": notice is not None,
+            "total": total,
+            "columns": columns,
+            "chips": _filter_chips({k: v for k, v in base.items() if v is not None}),
+            "has_filters": any(v is not None for k, v in base.items() if k not in ("sort", "dir")),
+            "form": {
+                "q": search or "", "category": category or "", "department": department_id,
+                "type": contract_type or "", "counterparty": counterparty or "", "ending": ending or "",
+                "notice": notice or "", "sort": sort, "dir": direction,
+            },
+            "state_choices": STATE_CHOICES,
+            "departments": departments if len(departments) > 1 else [],
+            "types": types if (contract_type or "") in types or not contract_type else [*types, contract_type],
+            "page": page_number,
+            "pages": pages,
+            "first": first,
+            "last": first + len(rows) - 1 if rows else 0,
+            "prev_href": _contracts_url({**base, "page": page_number - 1}) if page_number > 1 else None,
+            "next_href": _contracts_url({**base, "page": page_number + 1}) if page_number < pages else None,
+            "clear_href": "/contracts",
         },
     )
 

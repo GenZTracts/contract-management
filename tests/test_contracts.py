@@ -152,14 +152,16 @@ def test_filters_are_passed_to_the_query(monkeypatch):
 
     assert response.status_code == 200
     assert seen == {"category": "in_force", "department_id": 2, "contract_type": "supplies",
-                    "counterparty": "Alpha Co.", "ending_within": 30, "notice": "missed"}
+                    "counterparty": "Alpha Co.", "ending_within": 30, "notice": "missed",
+                    "search": None, "sort": "end_date", "direction": "asc", "page": 1}
 
 
 def test_no_filters_pass_none(monkeypatch):
     _, seen = _filtered(monkeypatch, "/contracts")
 
     assert seen == {"category": None, "department_id": None, "contract_type": None,
-                    "counterparty": None, "ending_within": None, "notice": None}
+                    "counterparty": None, "ending_within": None, "notice": None,
+                    "search": None, "sort": "end_date", "direction": "asc", "page": 1}
 
 
 @pytest.mark.parametrize("url", [
@@ -176,15 +178,26 @@ def test_bad_filter_values_give_404_without_querying(monkeypatch, url):
     assert logged_in_client(monkeypatch).get(url).status_code == 404
 
 
-def test_chips_show_each_filter_and_remove_only_that_one(monkeypatch):
-    response, _ = _filtered(monkeypatch, "/contracts?category=coming_due&department=2&ending=60")
+def test_chips_cover_filters_without_a_control_and_remove_only_that_one(monkeypatch):
+    response, _ = _filtered(monkeypatch, "/contracts?counterparty=Alpha&ending=60&notice=missed")
     html = response.text
 
-    assert "Coming due" in html and "Synthetic Radiology" in html and "Ends within 60 days" in html
-    assert 'href="/contracts?department=2&amp;ending=60"' in html       # without the category chip
-    assert 'href="/contracts?category=coming_due&amp;ending=60"' in html  # without the department chip
-    assert 'href="/contracts?category=coming_due&amp;department=2"' in html
-    assert 'class="chip-clear" href="/contracts"' in html
+    assert "Counterparty: Alpha" in html and "Ends within 60 days" in html and "Cancel-by date missed" in html
+    assert 'href="/contracts?ending=60&amp;notice=missed"' in html  # without the counterparty chip
+    assert 'href="/contracts?counterparty=Alpha&amp;notice=missed"' in html
+
+
+def test_drop_downs_show_the_chosen_filters(monkeypatch):
+    from tests.helpers import logged_in_client as login_as
+
+    monkeypatch.setattr(main, "list_contracts", lambda user, category=None, **kw: FAKE_ROWS[:1])
+    monkeypatch.setattr(main, "list_departments", lambda user: [
+        {"department_id": 2, "name": "Synthetic Radiology"}, {"department_id": 3, "name": "Synthetic Pharmacy"}])
+    html = login_as(monkeypatch, "admin").get("/contracts?category=coming_due&department=2&q=lease").text
+
+    assert '<option value="2" selected>Synthetic Radiology' in html
+    assert '<option value="coming_due" selected>' in html
+    assert 'name="q" value="lease"' in html
 
 
 def test_no_chips_without_filters(monkeypatch):
@@ -193,13 +206,10 @@ def test_no_chips_without_filters(monkeypatch):
     assert "filter-chips" not in response.text
 
 
-def test_cancel_by_column_only_with_the_notice_filter(monkeypatch):
-    with_notice, _ = _filtered(monkeypatch, "/contracts?notice=upcoming")
-    without, _ = _filtered(monkeypatch, "/contracts")
+def test_cancel_by_column_is_always_shown_with_a_dash_when_empty(monkeypatch):
+    html = _filtered(monkeypatch, "/contracts")[0].text
 
-    assert "<th>Cancel by</th>" in with_notice.text
-    assert "Cancel by" not in without.text
-    assert "Cancel-by date within 90 days" in with_notice.text
+    assert "Cancel by" in html and "&mdash;" in html
 
 
 def test_a_filter_value_with_markup_is_escaped_in_the_chip(monkeypatch):
