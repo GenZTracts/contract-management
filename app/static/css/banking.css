@@ -212,3 +212,76 @@ a.page-btn:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; 
 .about-facts dt { letter-spacing: 0; text-transform: none; font-size: 0.9rem; color: var(--slate); }
 .about-facts dt a, .about-card a { color: var(--green-dark); font-weight: 600; }
 .about-note { color: var(--muted); font-size: 0.88rem; margin: 1rem 0 0; }
+
+/* ===========================================================================
+   Soft "pin board" look: rounded corners, soft shadows, roomier spacing.
+   Shape only: this block sets no colors, so every color comes from the rules
+   above. System fonts only (no external resources). Layout is unchanged.
+   =========================================================================== */
+:root {
+  --radius: 18px;
+  --radius-small: 12px;
+  --shadow: 0 2px 6px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(0, 0, 0, 0.06);
+  --shadow-lift: 0 4px 10px rgba(0, 0, 0, 0.1), 0 14px 32px rgba(0, 0, 0, 0.1);
+}
+body {
+  font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  line-height: 1.55;
+}
+h1, h2, .bank-title, .pie-title { letter-spacing: -0.01em; }
+.bank-title { font-weight: 700; }
+.bank-subtitle { font-size: 0.95rem; }
+
+/* top bar */
+.bank-bar { border-radius: 0 0 var(--radius) var(--radius); box-shadow: var(--shadow); margin-bottom: 0.5rem; padding: 1rem 0; }
+.bank-bar a.brand { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.01em; }
+.bar-nav a, .bar-link { border-radius: 999px; padding: 0.3rem 0.8rem; }
+
+/* tabs: rounder tops */
+.tab { border-radius: 14px 14px 0 0; padding: 0.6rem 1.6rem; transition: transform 0.15s; }
+.tab:hover { transform: translateY(-1px); }
+.tab-active:hover { transform: none; }
+
+/* every card: big corners, soft shadow, gentle lift on hover */
+.bank-card, .stat-tile, .chart-card, .detail-card, .about-card, .pie-card { border-radius: var(--radius); box-shadow: var(--shadow); }
+.chart-card, .detail-card, .about-card, .pie-card { transition: box-shadow 0.2s, transform 0.2s; }
+.chart-card:hover, .detail-card:hover, .about-card:hover, .pie-card:hover { box-shadow: var(--shadow-lift); transform: translateY(-2px); }
+.stat-tile { border-left-width: 6px; padding: 1.1rem 1.4rem; }
+a.stat-tile:hover { box-shadow: var(--shadow-lift); transform: translateY(-3px); }
+.stat-number { font-size: 2.2rem; }
+.pie-title { font-size: 1.02rem; font-weight: 700; }
+
+/* tables: roomier rows, rounded inside the card */
+.bank-card { overflow: hidden; }
+.bank-table th { padding: 1rem 1.1rem; }
+.bank-table td { padding: 0.95rem 1.1rem; }
+
+/* pills, chips and buttons */
+.chip { box-shadow: var(--shadow); padding: 0.4rem 1.05rem; transition: transform 0.15s; }
+.chip:hover { transform: translateY(-1px); }
+.chip-on:hover { transform: none; }
+.page-btn { border-radius: 999px; box-shadow: var(--shadow); }
+.pager { padding: 1rem 1.1rem; }
+.auth-button { border-radius: 999px; box-shadow: var(--shadow); padding: 0.6rem 1.6rem; transition: transform 0.15s; }
+.auth-button:hover { transform: translateY(-1px); }
+.auth-form input, .auth-form select, .approve-form select { border-radius: var(--radius-small); padding: 0.6rem 0.85rem; }
+.status-badge { padding: 0.2rem 0.8rem; }
+
+/* charts: rounder bars */
+.hbar-track { border-radius: 999px; height: 18px; }
+.hbar-fill { border-radius: 999px; }
+.col-fill { border-radius: 10px 10px 4px 4px; }
+.cols { gap: 0.6rem; }
+.progress { border-radius: 999px; height: 16px; }
+.progress-fill { border-radius: 999px; }
+
+/* alerts and empty states */
+.alert, .detail-warn { border-radius: var(--radius-small); }
+.bank-empty { padding: 2.2rem 1rem; }
+.auth-card { max-width: 460px; padding: 2rem; }
+
+/* respect people who prefer less motion */
+@media (prefers-reduced-motion: reduce) {
+  .tab, .chip, .auth-button, .chart-card, .detail-card, .about-card, .pie-card, a.stat-tile { transition: none; }
+  .tab:hover, .chip:hover, .auth-button:hover, .chart-card:hover, .detail-card:hover, .about-card:hover, .pie-card:hover, a.stat-tile:hover { transform: none; }
+}
