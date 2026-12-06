@@ -1,5 +1,4 @@
 {% extends "bank_base.html" %}
-{% from "_timer.html" import live_timer %}
 {% block title %}Contracts - Gifford Contracts{% endblock %}
 {% block content %}
 {% macro link(s, o, st, pp, pg) -%}
@@ -31,7 +30,6 @@
               ("contract_type", "Contract type", ""),
               ("vendor", "Vendor", ""),
               ("end_date", "End date", "num"),
-              ("time_left", "Time left", "num"),
               ("status", "Status", ""),
               ("value", "Value", "num")] %}
             {% set is_current = (key == sort) %}
@@ -49,7 +47,6 @@
             <td>{{ c.contract_type }}</td>
             <td><a class="vendor-link" href="/contracts/{{ c.id }}">{{ c.vendor }}</a></td>
             <td class="num">{{ c.end_date.isoformat() }}</td>
-            <td class="num"><span class="timer timer-{{ c.status|lower }}" title="{{ c.countdown.breakdown }}">{{ live_timer(c.countdown) }}</span></td>
             <td><a class="badge-link" href="/contracts?status={{ c.status|lower }}" title="Show all {{ c.status|lower }} contracts"><span class="status-badge status-{{ c.status|lower }}">{{ c.status }}</span></a></td>
             <td class="num value">${{ "{:,.2f}".format(c.value) }}</td>
           </tr>

@@ -40,12 +40,11 @@ def test_page_shows_only_the_chosen_columns():
         "Contract type",
         "Vendor",
         "End date",
-        "Time left",
         "Status",
         "Value",
     ):
         assert re.search(rf">\s*{header}\s*<span", table)
-    assert len(re.findall(r"<th[ >]", table)) == 7
+    assert len(re.findall(r"<th[ >]", table)) == 6
     for hidden in ("auto_renew", "notice_period", "filename", "approval", ".pdf"):
         assert hidden not in response.text.lower()
 
@@ -150,17 +149,9 @@ def test_default_page_is_end_date_ascending():
 
 def test_every_column_heading_is_a_sort_link_and_there_is_no_sort_by_form():
     text = client.get("/contracts?per_page=100").text
-    for key in (
-        "department",
-        "contract_type",
-        "vendor",
-        "end_date",
-        "time_left",
-        "status",
-        "value",
-    ):
+    for key in ("department", "contract_type", "vendor", "end_date", "status", "value"):
         assert f"/contracts?sort={key}&amp;order=" in text
-    assert text.count("⇅") == 6  # the six columns not currently sorted
+    assert text.count("⇅") == 5  # the five columns not currently sorted
     assert text.count("▲") == 1
     assert "Sort by" not in text
     assert '<form method="get"' not in text
