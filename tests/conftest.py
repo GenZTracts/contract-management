@@ -24,3 +24,4 @@ def _no_real_database(monkeypatch):
 
     monkeypatch.setattr(queries, "get_connection", refuse)
     monkeypatch.setattr(main, "count_uploads_awaiting_review", lambda user: 0)
+    monkeypatch.setattr(main, "count_my_uploads_awaiting_review", lambda user: 0)

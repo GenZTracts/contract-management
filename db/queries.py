@@ -130,6 +130,29 @@ def can_edit_upload(user: dict | None, upload: dict | None) -> bool:
     return upload.get("uploaded_by") == user.get("user_id") or can_review(user, upload)
 
 
+def can_review_any(user: dict | None) -> bool:
+    """Whether `user`'s role can approve uploads at all (there may be none waiting)."""
+    if not user:
+        return False
+    role = user.get("role")
+    return role in APPROVER_ROLES_ANY_DEPARTMENT or (
+        role in APPROVER_ROLES_OWN_DEPARTMENT and user.get("department_id") is not None
+    )
+
+
+def reviewable_condition(user: dict | None, column: str = "u.department_id") -> tuple[str, tuple]:
+    """A parameterized SQL condition for the uploads `user` may approve: the same rule as
+    can_review, in SQL. Used for the review queue and its count; keep the two in step
+    (tests/test_upload_rules.py compares them). `u.uploaded_by` is the uploader column."""
+    if column != "u.department_id":
+        raise ValueError(f"Unknown department column: {column!r}")
+    if not can_review_any(user):
+        return "1 = 0", ()
+    if user["role"] in APPROVER_ROLES_ANY_DEPARTMENT:
+        return "u.uploaded_by <> ?", (user["user_id"],)
+    return f"{column} = ? AND u.uploaded_by <> ?", (user["department_id"], user["user_id"])
+
+
 # --- Departments ---------------------------------------------------------------
 
 LIST_DEPARTMENTS_SELECT = """
@@ -564,13 +587,30 @@ def retry_upload(user: dict, upload_id: int) -> bool:
     return count == 1
 
 
-def list_uploads(user: dict, status: str | None = None) -> list[dict]:
-    """Uploads `user` may see, newest first, optionally in one status."""
+UPLOAD_VIEWS = ("mine", "review")
+
+
+def list_uploads(user: dict, status: str | None = None, view: str | None = None) -> list[dict]:
+    """Uploads `user` may see, newest first.
+
+    status limits to one status. view "mine" limits to the user's own uploads; view
+    "review" limits to uploads waiting for review that the user may approve.
+    """
     if status is not None and status not in UPLOAD_STATUSES:
         raise ValueError(f"Unknown upload status: {status!r}")
+    if view is not None and view not in UPLOAD_VIEWS:
+        raise ValueError(f"Unknown upload view: {view!r}")
     condition, params = visibility_condition(user, "u.department_id")
     sql = _UPLOAD_SELECT + f" WHERE {condition}"
     args = list(params)
+    if view == "review":
+        status = "Needs review"
+        review_sql, review_params = reviewable_condition(user)
+        sql += f" AND {review_sql}"
+        args.extend(review_params)
+    elif view == "mine":
+        sql += " AND u.uploaded_by = ?"
+        args.append(user["user_id"])
     if status is not None:
         sql += " AND u.status = ?"
         args.append(status)
@@ -581,13 +621,26 @@ def list_uploads(user: dict, status: str | None = None) -> list[dict]:
 
 
 def count_uploads_awaiting_review(user: dict) -> int:
+    """Uploads waiting for review that `user` may approve (never their own)."""
+    condition, params = visibility_condition(user, "u.department_id")
+    review_sql, review_params = reviewable_condition(user)
+    sql = f"""
+        SELECT COUNT(*) AS n FROM contract_uploads AS u
+        WHERE u.status = 'Needs review' AND {condition} AND {review_sql}
+    """
+    with get_connection() as conn:
+        return conn.cursor().execute(sql, *params, *review_params).fetchone().n
+
+
+def count_my_uploads_awaiting_review(user: dict) -> int:
+    """The user's own uploads that are waiting for someone else to approve."""
     condition, params = visibility_condition(user, "u.department_id")
     sql = f"""
         SELECT COUNT(*) AS n FROM contract_uploads AS u
-        WHERE u.status = 'Needs review' AND {condition}
+        WHERE u.status = 'Needs review' AND u.uploaded_by = ? AND {condition}
     """
     with get_connection() as conn:
-        return conn.cursor().execute(sql, *params).fetchone().n
+        return conn.cursor().execute(sql, user["user_id"], *params).fetchone().n
 
 
 def get_upload(user: dict, upload_id: int) -> dict | None:

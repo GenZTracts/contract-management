@@ -43,14 +43,27 @@
     </div>
   </div>
 
-  <a class="stat-link mb-4 d-block" href="/uploads?status=needs-review" id="awaiting-review">
+  {% if awaiting_review %}
+  <a class="stat-link mb-3 d-block" href="/uploads?view=review" id="awaiting-review">
     <div class="card app-card review-banner">
       <div class="card-body d-flex align-items-center justify-content-between">
-        <span class="review-count"><strong>{{ awaiting_review }}</strong> uploaded contract{{ "" if awaiting_review == 1 else "s" }} awaiting review</span>
+        <span class="review-count"><strong>{{ awaiting_review }}</strong> uploaded contract{{ "" if awaiting_review == 1 else "s" }} waiting for your review</span>
         <span class="btn btn-sm btn-outline-primary">Open review queue</span>
       </div>
     </div>
   </a>
+  {% endif %}
+  {% if my_awaiting %}
+  <a class="stat-link mb-3 d-block" href="/uploads?view=mine&amp;status=needs-review" id="my-awaiting">
+    <div class="card app-card review-banner">
+      <div class="card-body d-flex align-items-center justify-content-between">
+        <span class="review-count"><strong>{{ my_awaiting }}</strong> of your uploads {{ "is" if my_awaiting == 1 else "are" }} waiting for approval</span>
+        <span class="btn btn-sm btn-outline-primary">View my uploads</span>
+      </div>
+    </div>
+  </a>
+  {% endif %}
+  <div class="mb-4"></div>
 
   <h2 class="section-title">Departments</h2>
   <div class="card app-card" id="departments">

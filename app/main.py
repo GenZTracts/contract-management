@@ -21,6 +21,8 @@ from app.web import (  # noqa: F401  (APP_DIR, display_date, pdf_base_dir are us
 )
 from db.queries import (
     CATEGORY_NAMES,
+    can_review_any,
+    count_my_uploads_awaiting_review,
     count_uploads_awaiting_review,
     get_contract,
     get_contract_counts,
@@ -167,13 +169,14 @@ def home(request: Request, user: dict = Depends(current_user)):
         counts = get_contract_counts(user)
         departments = list_departments_with_counts(user)
         awaiting_review = count_uploads_awaiting_review(user)
+        my_awaiting = count_my_uploads_awaiting_review(user)
     except (pyodbc.Error, RuntimeError):
         log.exception("Dashboard could not load")
         return templates.TemplateResponse(
             request,
             "home.html",
             {"db_ok": False, "user_name": None, "counts": None, "departments": [],
-             "awaiting_review": 0},
+             "awaiting_review": 0, "my_awaiting": 0, "reviewer": False},
             status_code=503,
         )
     return templates.TemplateResponse(
@@ -185,6 +188,8 @@ def home(request: Request, user: dict = Depends(current_user)):
             "counts": counts,
             "departments": departments,
             "awaiting_review": awaiting_review,
+            "my_awaiting": my_awaiting,
+            "reviewer": can_review_any(user),
         },
     )
 

@@ -59,9 +59,13 @@ class Store:
             row = s.rows.get(upload_id)
             return dict(row) if s.visible(user, row) else None
 
-        def list_uploads(user, status=None):
-            return [dict(r) for r in s.rows.values()
-                    if s.visible(user, r) and (status is None or r["status"] == status)]
+        def list_uploads(user, status=None, view=None):
+            rows = [dict(r) for r in s.rows.values() if s.visible(user, r)]
+            if view == "mine":
+                rows = [r for r in rows if r["uploaded_by"] == user["user_id"]]
+            if view == "review":
+                rows = [r for r in rows if r["status"] == "Needs review" and queries.can_review(user, r)]
+            return [r for r in rows if status is None or r["status"] == status]
 
         def get_upload_text(user, upload_id):
             row = s.rows.get(upload_id)
@@ -481,8 +485,9 @@ def test_dashboard_shows_the_review_queue_count(monkeypatch):
 
     html = client.get("/").text
 
-    assert "<strong>3</strong> uploaded contracts awaiting review" in html
-    assert 'href="/uploads?status=needs-review"' in html
+    assert "<strong>3</strong> uploaded contracts waiting for your review" in html
+    assert 'href="/uploads?view=review"' in html
+    assert "waiting for approval" not in html
 
 
 def test_navigation_links_to_uploads(monkeypatch, store):
@@ -563,3 +568,104 @@ def test_strict_parse_requires_fields_save_does_not():
 )
 def test_browser_file_names_are_reduced_to_a_display_name(name, expected):
     assert uploads._clean_filename(name) == expected
+
+
+# --- Dashboard banners and the review queue -------------------------------------------------------
+
+
+def _dashboard(monkeypatch, key, *, review=0, mine=0):
+    client = logged_in_client(monkeypatch, key)
+    monkeypatch.setattr(main, "get_contract_counts", lambda u: {"active": 0, "expired": 0, "coming_due": 0})
+    monkeypatch.setattr(main, "list_departments_with_counts", lambda u: [])
+    monkeypatch.setattr(main, "count_uploads_awaiting_review", lambda u: review)
+    monkeypatch.setattr(main, "count_my_uploads_awaiting_review", lambda u: mine)
+    return client.get("/").text
+
+
+def test_admin_with_only_their_own_pending_upload_sees_only_the_my_uploads_banner(monkeypatch):
+    html = _dashboard(monkeypatch, "admin", review=0, mine=1)
+
+    assert 'id="awaiting-review"' not in html
+    assert "<strong>1</strong> of your uploads is waiting for approval" in html
+    assert 'href="/uploads?view=mine&amp;status=needs-review"' in html
+
+
+def test_both_banners_show_when_both_counts_are_set(monkeypatch):
+    html = _dashboard(monkeypatch, "legal", review=2, mine=3)
+
+    assert "<strong>2</strong> uploaded contracts waiting for your review" in html
+    assert "<strong>3</strong> of your uploads are waiting for approval" in html
+
+
+def test_no_banner_when_nothing_is_waiting(monkeypatch):
+    html = _dashboard(monkeypatch, "head")
+
+    assert 'id="awaiting-review"' not in html and 'id="my-awaiting"' not in html
+
+
+def test_employee_sees_the_my_uploads_banner_but_never_a_review_banner(monkeypatch):
+    html = _dashboard(monkeypatch, "employee", review=0, mine=1)
+
+    assert 'id="awaiting-review"' not in html and 'id="my-awaiting"' in html
+
+
+def test_uploads_page_offers_the_review_queue_only_to_reviewers(monkeypatch, store):
+    assert "Review queue" in _client(monkeypatch, "head").get("/uploads").text
+    assert "Review queue" in _client(monkeypatch, "admin").get("/uploads").text
+    assert "Review queue" not in _client(monkeypatch, "employee").get("/uploads").text
+    assert "Review queue" not in _client(monkeypatch, "finance").get("/uploads").text
+
+
+@pytest.mark.parametrize("key", ["employee", "finance", "nodept"])
+def test_review_queue_is_404_for_roles_that_cannot_approve(monkeypatch, store, key):
+    assert _client(monkeypatch, key).get("/uploads?view=review").status_code == 404
+
+
+def test_unknown_view_is_404(monkeypatch, store):
+    assert _client(monkeypatch, "admin").get("/uploads?view=everyone").status_code == 404
+
+
+def _add_upload(store, upload_id, uploaded_by, department_id, status="Needs review"):
+    store.rows[upload_id] = dict(
+        upload_id=upload_id, original_filename=f"file{upload_id}.pdf", status=status,
+        uploaded_by=uploaded_by, department_id=department_id,
+        department=DEPT_NAMES[department_id], uploaded_by_name="Someone",
+        uploaded_at=datetime(2026, 12, 5, 10, 0), counterparty=None,
+    )
+
+
+def test_review_queue_lists_only_what_the_user_may_approve(monkeypatch, store):
+    _add_upload(store, 1, USERS["admin"]["user_id"], CARDIOLOGY)       # admin's own
+    _add_upload(store, 2, USERS["employee"]["user_id"], CARDIOLOGY)    # someone else's
+    _add_upload(store, 3, USERS["employee_rad"]["user_id"], RADIOLOGY) # another department
+    _add_upload(store, 4, USERS["employee"]["user_id"], CARDIOLOGY, status="Approved")
+
+    admin = _client(monkeypatch, "admin").get("/uploads?view=review").text
+    head = _client(monkeypatch, "head").get("/uploads?view=review").text
+
+    assert "/uploads/1" not in admin and "/uploads/2" in admin and "/uploads/3" in admin
+    assert "/uploads/4" not in admin
+    # The head may approve the admin's Cardiology upload, but not another department's.
+    assert "/uploads/1" in head and "/uploads/2" in head and "/uploads/3" not in head
+
+
+def test_my_uploads_view_lists_only_the_users_own(monkeypatch, store):
+    _add_upload(store, 1, USERS["admin"]["user_id"], CARDIOLOGY)
+    _add_upload(store, 2, USERS["employee"]["user_id"], CARDIOLOGY)
+
+    html = _client(monkeypatch, "admin").get("/uploads?view=mine").text
+
+    assert "/uploads/1" in html and "/uploads/2" not in html
+
+
+def test_own_upload_page_says_someone_else_must_approve(monkeypatch, store):
+    _add_upload(store, 1, USERS["admin"]["user_id"], CARDIOLOGY)
+    store.rows[1].update(extraction_details="{}", extracted_text="", page_count=1, stored_path="x",
+                         extraction_method="text", extraction_error=None, reviewed_by=None,
+                         reviewed_by_name=None, reviewed_at=None, rejection_reason=None,
+                         contract_id=None, **{f: None for f in queries.UPLOAD_FIELDS})
+
+    html = _client(monkeypatch, "admin").get("/uploads/1").text
+
+    assert "You uploaded this, so someone else must approve it." in html
+    assert "Approve and add contract" not in html

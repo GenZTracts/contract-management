@@ -201,3 +201,99 @@ def test_migration_005_creates_the_uploads_table_with_its_rules():
     assert "REFERENCES contracts (contract_id)" in sql
     for column in queries.UPLOAD_FIELDS:
         assert f" {column} " in sql
+
+
+# --- The review queue: the SQL condition must match can_review --------------------
+
+
+def _sqlite_with_uploads():
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE contract_uploads (upload_id INTEGER, department_id INTEGER, uploaded_by INTEGER)")
+    rows = [
+        (i, dept, uploader)
+        for i, (dept, uploader) in enumerate(
+            (d, u["user_id"]) for d in (CARDIOLOGY, RADIOLOGY) for u in USERS.values()
+        )
+    ]
+    db.executemany("INSERT INTO contract_uploads VALUES (?, ?, ?)", rows)
+    return db, rows
+
+
+@pytest.mark.parametrize("key", list(USERS))
+def test_reviewable_condition_agrees_with_can_review_for_every_role(key):
+    db, rows = _sqlite_with_uploads()
+    user = _u(key)
+    sql, params = queries.reviewable_condition(user)
+
+    in_sql = {r[0] for r in db.execute(f"SELECT upload_id FROM contract_uploads AS u WHERE {sql}", params)}
+    in_python = {
+        r[0] for r in rows if queries.can_review(user, {"department_id": r[1], "uploaded_by": r[2]})
+    }
+
+    assert in_sql == in_python
+
+
+@pytest.mark.parametrize("key", ["admin", "legal", "head"])
+def test_a_reviewer_never_sees_their_own_upload_in_the_queue(key):
+    db, rows = _sqlite_with_uploads()
+    user = _u(key)
+    sql, params = queries.reviewable_condition(user)
+
+    ids = {r[0] for r in db.execute(f"SELECT upload_id FROM contract_uploads AS u WHERE {sql}", params)}
+
+    assert ids and not any(r[2] == user["user_id"] for r in rows if r[0] in ids)
+
+
+@pytest.mark.parametrize("key", ["employee", "employee_rad", "finance", "nodept"])
+def test_roles_that_cannot_approve_have_no_review_queue(key):
+    assert not queries.can_review_any(_u(key))
+    assert queries.reviewable_condition(_u(key)) == ("1 = 0", ())
+
+
+@pytest.mark.parametrize("key", ["admin", "legal", "head"])
+def test_roles_that_can_approve_have_a_review_queue(key):
+    assert queries.can_review_any(_u(key))
+
+
+def test_review_view_is_limited_to_needs_review_and_the_reviewable_condition(recorded):
+    queries.list_uploads(_u("head"), None, "review")
+
+    sql, params = recorded[0]
+    assert "u.uploaded_by <> ?" in sql and "u.status = ?" in sql
+    assert params == (CARDIOLOGY, CARDIOLOGY, USERS["head"]["user_id"], "Needs review")
+
+
+def test_mine_view_filters_on_the_uploader_as_a_parameter(recorded):
+    queries.list_uploads(_u("employee"), "Needs review", "mine")
+
+    sql, params = recorded[0]
+    assert "u.uploaded_by = ?" in sql
+    assert USERS["employee"]["user_id"] in params and "u.uploaded_by = 5" not in sql
+
+
+def test_list_uploads_rejects_unknown_view():
+    with pytest.raises(ValueError):
+        queries.list_uploads(_u("admin"), None, "everyone")
+
+
+def test_count_awaiting_review_excludes_own_uploads_in_sql(recorded):
+    try:
+        queries.count_uploads_awaiting_review(_u("admin"))
+    except AttributeError:
+        pass  # the recording cursor returns no row; only the SQL matters here
+
+    sql, params = recorded[0]
+    assert "u.uploaded_by <> ?" in sql and params == (USERS["admin"]["user_id"],)
+
+
+def test_count_my_uploads_awaiting_review_is_the_users_own(recorded):
+    try:
+        queries.count_my_uploads_awaiting_review(_u("employee"))
+    except AttributeError:
+        pass
+
+    sql, params = recorded[0]
+    assert "u.status = 'Needs review'" in sql and "u.uploaded_by = ?" in sql
+    assert params == (USERS["employee"]["user_id"], CARDIOLOGY)

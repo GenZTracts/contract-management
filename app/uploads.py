@@ -261,24 +261,35 @@ def _review_page(request, user, upload, *, values=None, errors=None, message=Non
             "labels": FIELD_LABELS,
             "can_edit": queries.can_edit_upload(user, upload),
             "can_review": queries.can_review(user, upload),
+            "is_own": upload["uploaded_by"] == user["user_id"],
         },
         status_code=status,
     )
 
 
 @router.get("/uploads")
-def uploads_list(request: Request, status: str | None = None, user: dict = Depends(current_user)):
+def uploads_list(
+    request: Request,
+    status: str | None = None,
+    view: str | None = None,
+    user: dict = Depends(current_user),
+):
     if status is not None and status not in STATUS_SLUGS:
         raise HTTPException(status_code=404)
+    if view is not None and view not in queries.UPLOAD_VIEWS:
+        raise HTTPException(status_code=404)
+    reviewer = queries.can_review_any(user)
+    if view == "review" and not reviewer:
+        raise HTTPException(status_code=404)  # this role has no review queue
     try:
-        rows = queries.list_uploads(user, STATUS_SLUGS.get(status))
+        rows = queries.list_uploads(user, STATUS_SLUGS.get(status), view)
     except DB_ERRORS:
         log.exception("Could not load uploads")
         return _unavailable(request)
     return templates.TemplateResponse(
         request,
         "uploads.html",
-        {"uploads": rows, "status": status, "slugs": STATUS_SLUGS},
+        {"uploads": rows, "status": status, "view": view, "slugs": STATUS_SLUGS, "reviewer": reviewer},
     )
 
 

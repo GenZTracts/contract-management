@@ -183,6 +183,7 @@
       </div>
       {% if not can_review %}
       <p class="form-text mt-2 mb-0">
+        {% if is_own %}You uploaded this, so someone else must approve it.{% endif %}
         Approval is done by Admin, Legal or the department's Department Head, and never by the person who uploaded it.
       </p>
       {% endif %}

@@ -2,19 +2,30 @@
 {% block title %}Uploads{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-  <h1 class="page-title mb-0">Uploaded contracts ({{ uploads | length }})</h1>
+  <h1 class="page-title mb-0">{% if view == "review" %}Review queue{% elif view == "mine" %}My uploads{% else %}Uploaded contracts{% endif %} ({{ uploads | length }})</h1>
   <a class="btn btn-primary" href="/uploads/new">Upload a contract</a>
 </div>
 
-<nav class="status-filter mb-3" aria-label="Filter by status">
-  <a href="/uploads" {% if not status %}class="active" aria-current="page"{% endif %}>All</a>
-  {% for slug, label in slugs.items() %}
-  <a href="/uploads?status={{ slug }}" {% if status == slug %}class="active" aria-current="page"{% endif %}>{{ label }}</a>
-  {% endfor %}
+<nav class="status-filter mb-3" aria-label="Which uploads">
+  <a href="/uploads" {% if not view %}class="active" aria-current="page"{% endif %}>All uploads</a>
+  <a href="/uploads?view=mine" {% if view == "mine" %}class="active" aria-current="page"{% endif %}>My uploads</a>
+  {% if reviewer %}
+  <a href="/uploads?view=review" {% if view == "review" %}class="active" aria-current="page"{% endif %}>Review queue</a>
+  {% endif %}
 </nav>
 
+{% if view != "review" %}
+<nav class="status-filter mb-3" aria-label="Filter by status">
+  {% set base = "/uploads?view=" ~ view ~ "&amp;" if view else "/uploads?" %}
+  <a href="{{ "/uploads?view=" ~ view if view else "/uploads" }}" {% if not status %}class="active" aria-current="page"{% endif %}>Any status</a>
+  {% for slug, label in slugs.items() %}
+  <a href="{{ base }}status={{ slug }}" {% if status == slug %}class="active" aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+{% endif %}
+
 {% if not uploads %}
-  <p class="text-muted">No uploads found.</p>
+  <p class="text-muted">{% if view == "review" %}Nothing is waiting for your review.{% else %}No uploads found.{% endif %}</p>
 {% else %}
   <div class="card app-card"><div class="table-responsive">
   <table class="table app-table mb-0">
