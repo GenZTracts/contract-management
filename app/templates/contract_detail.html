@@ -4,28 +4,70 @@
 {% if not db_ok %}
   <div class="error-panel" role="alert">This contract could not be loaded because the database is unavailable.</div>
 {% else %}
-  <h1 class="page-title">{{ contract.title }}</h1>
+  {% set c = contract %}
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+    <h1 class="page-title mb-0">{{ c.title }}</h1>
+    <span class="status-badge status-{{ c.state | lower | replace(' ', '-') }}">{{ c.state }}</span>
+  </div>
+  <p class="text-muted">Contract #{{ c.contract_id }} &middot; {{ c.department }}</p>
   <p class="d-flex flex-wrap gap-2 align-items-center">
-    <a class="btn btn-primary" href="/contracts/{{ contract.contract_id }}/pdf">Open PDF</a>
+    <a class="btn btn-primary" href="/contracts/{{ c.contract_id }}/pdf">Open PDF</a>
     <a class="btn btn-link" href="/contracts">Back to contracts</a>
   </p>
+
+  <div class="mb-3" id="timing">
+    <p class="mb-2" id="timing-end">
+      {% if c.days_left > 0 %}Ends {{ c.end_date | display_date }} &middot; <strong>{{ c.days_left }} day{{ "" if c.days_left == 1 else "s" }} left</strong>
+      {% elif c.days_left == 0 %}<strong>Ends today</strong> ({{ c.end_date | display_date }})
+      {% else %}Ended {{ c.end_date | display_date }} &middot; <strong>{{ -c.days_left }} day{{ "" if c.days_left == -1 else "s" }} ago</strong>{% endif %}
+    </p>
+    {% if not c.auto_renew %}
+    <p class="text-muted mb-0" id="timing-renewal">Does not renew automatically.</p>
+    {% elif c.days_left < 0 %}
+    <p class="text-muted mb-0" id="timing-renewal">Renews automatically, and has passed its end date.</p>
+    {% elif c.cancel_by is none %}
+    <p class="text-muted mb-0" id="timing-renewal">Renews automatically on {{ c.end_date | display_date }}. No notice period is recorded.</p>
+    {% elif c.cancel_days_left < 0 %}
+    <div class="error-panel" id="timing-renewal" role="alert">
+      <strong>Cancel-by date missed.</strong> Notice was due {{ c.cancel_by | display_date }}
+      ({{ -c.cancel_days_left }} day{{ "" if c.cancel_days_left == -1 else "s" }} ago), so this contract renews on {{ c.end_date | display_date }}.
+    </div>
+    {% elif c.cancel_days_left <= 30 %}
+    <div class="warn-panel" id="timing-renewal">
+      <strong>Cancel by {{ c.cancel_by | display_date }}</strong>
+      ({{ c.cancel_days_left }} day{{ "" if c.cancel_days_left == 1 else "s" }}) to stop it renewing on {{ c.end_date | display_date }}.
+    </div>
+    {% else %}
+    <p class="mb-0" id="timing-renewal">Cancel by <strong>{{ c.cancel_by | display_date }}</strong>
+      ({{ c.cancel_days_left }} days) to stop it renewing on {{ c.end_date | display_date }}.</p>
+    {% endif %}
+  </div>
+
   <div class="card app-card"><div class="card-body">
   <dl class="row detail-list mb-0">
-    <dt class="col-sm-3">Contract ID</dt><dd class="col-sm-9">{{ contract.contract_id }}</dd>
-    <dt class="col-sm-3">Counterparty</dt><dd class="col-sm-9">{{ contract.counterparty }}</dd>
-    <dt class="col-sm-3">Contract type</dt><dd class="col-sm-9">{{ contract.contract_type }}</dd>
-    <dt class="col-sm-3">Department</dt><dd class="col-sm-9">{{ contract.department }}</dd>
-    <dt class="col-sm-3">Status</dt><dd class="col-sm-9"><span class="status-badge status-{{ contract.state | lower | replace(' ', '-') }}">{{ contract.state }}</span></dd>
-    <dt class="col-sm-3">Services</dt><dd class="col-sm-9">{{ contract.services }}</dd>
-    <dt class="col-sm-3">Start date</dt><dd class="col-sm-9">{{ contract.start_date | display_date }}</dd>
-    <dt class="col-sm-3">End date</dt><dd class="col-sm-9">{{ contract.end_date | display_date }}</dd>
-    <dt class="col-sm-3">Auto renews</dt><dd class="col-sm-9">{{ "Yes" if contract.auto_renew else "No" }}</dd>
+    <dt class="col-sm-3">Counterparty</dt><dd class="col-sm-9">{{ c.counterparty }}</dd>
+    <dt class="col-sm-3">Contract type</dt><dd class="col-sm-9">{{ c.contract_type }}</dd>
+    <dt class="col-sm-3">Department</dt><dd class="col-sm-9">{{ c.department }}</dd>
+    <dt class="col-sm-3">Services</dt><dd class="col-sm-9">{{ c.services }}</dd>
+    <dt class="col-sm-3">Start date</dt><dd class="col-sm-9">{{ c.start_date | display_date }}</dd>
+    <dt class="col-sm-3">End date</dt><dd class="col-sm-9">{{ c.end_date | display_date }}</dd>
+    <dt class="col-sm-3">Auto renews</dt><dd class="col-sm-9">{{ "Yes" if c.auto_renew else "No" }}</dd>
     <dt class="col-sm-3">Notice period</dt>
-    <dd class="col-sm-9">{% if contract.notice_period_days is none %}None{% else %}{{ contract.notice_period_days }} days{% endif %}</dd>
-    <dt class="col-sm-3">Value</dt><dd class="col-sm-9">{{ contract.value | money }}</dd>
-    <dt class="col-sm-3">PDF path</dt><dd class="col-sm-9">{{ contract.pdf_path }}</dd>
-    <dt class="col-sm-3">Created by (user id)</dt><dd class="col-sm-9">{{ contract.created_by }}</dd>
-    <dt class="col-sm-3">Created at</dt><dd class="col-sm-9">{{ contract.created_at }}</dd>
+    <dd class="col-sm-9">{% if c.notice_period_days is none %}None{% else %}{{ c.notice_period_days }} days{% endif %}</dd>
+    <dt class="col-sm-3">Value</dt><dd class="col-sm-9" id="detail-value">{{ c.value | money }}</dd>
+    <dt class="col-sm-3">Yearly cost</dt>
+    <dd class="col-sm-9" id="detail-yearly">{{ c.yearly_cost | money }}
+      <span class="text-muted small">value spread over the contract's years (at least one year)</span></dd>
+    <dt class="col-sm-3">Source</dt>
+    <dd class="col-sm-9" id="detail-source">
+      {% if c.upload_id %}
+      Uploaded by {{ c.uploaded_by_name }} on {{ c.uploaded_at.date() | display_date }},
+      approved by {{ c.reviewed_by_name }} on {{ c.reviewed_at.date() | display_date }}.
+      <a href="/uploads/{{ c.upload_id }}">View upload #{{ c.upload_id }}</a>
+      {% else %}
+      Loaded directly, with no upload record.
+      {% endif %}
+    </dd>
   </dl>
   </div></div>
 {% endif %}

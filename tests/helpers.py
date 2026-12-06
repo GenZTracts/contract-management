@@ -138,6 +138,8 @@ class FakeCursor:
                     active=sum(c["department_id"] == d["department_id"] for c in CONTRACTS))
                 for d in depts
             ]
+        elif "c.title" in sql:
+            self._rows = [_detail_row(c) for c in visible if c["contract_id"] == params[0]]
         elif "AS ending_30" in sql:  # the dashboard totals
             self._rows = [Row(
                 total=len(visible), active=len(visible), expired=0, coming_due=0,
@@ -148,8 +150,6 @@ class FakeCursor:
             self._rows = []  # the dashboard lists and breakdowns
         elif "SELECT c.pdf_path" in sql:
             self._rows = [Row(pdf_path=c["pdf_path"]) for c in visible if c["contract_id"] == params[0]]
-        elif "c.title" in sql:
-            self._rows = [_detail_row(c) for c in visible if c["contract_id"] == params[0]]
         elif "ORDER BY c.end_date" in sql:
             self._rows = [
                 Row(contract_id=c["contract_id"], counterparty=c["counterparty"],
@@ -170,11 +170,13 @@ class FakeCursor:
 
 def _detail_row(c):
     return Row(contract_id=c["contract_id"], title=f"Title {c['contract_id']}",
-               department_id=c["department_id"], department=c["department"], created_by=1,
-               status="Approved", state="Active", created_at=date(2026, 1, 1), counterparty=c["counterparty"],
-               contract_type="supplies", services="Synthetic services",
+               department_id=c["department_id"], department=c["department"], state="Active",
+               counterparty=c["counterparty"], contract_type="supplies", services="Synthetic services",
                start_date=date(2026, 1, 1), end_date=date(2027, 1, 1), auto_renew=0,
-               notice_period_days=30, value=Decimal("1"), pdf_path=c["pdf_path"])
+               notice_period_days=30, value=Decimal("1"), pdf_path=c["pdf_path"],
+               days_left=30, cancel_by=None, cancel_days_left=None, yearly_cost=Decimal("1"),
+               upload_id=None, uploaded_by_name=None, uploaded_at=None, reviewed_by_name=None,
+               reviewed_at=None)
 
 
 class FakeConnection:

@@ -570,21 +570,37 @@ def list_contracts(
     ]
 
 
-def get_contract(user: dict, contract_id: int) -> dict | None:
-    """Every contract field plus the department name, or None.
+_HAS_CANCEL_BY = "c.auto_renew = 1 AND c.notice_period_days IS NOT NULL"
 
-    None means "no such contract" and "not one this user may see" alike, so the
-    caller cannot tell them apart.
+
+def get_contract(user: dict, contract_id: int) -> dict | None:
+    """The fields shown on the detail page, or None.
+
+    Besides the contract's own fields: the state, days left, cancel-by date and yearly cost
+    (all worked out in SQL with the dashboard's rules) and where it came from, the
+    approved upload with who uploaded and approved it (empty for a contract loaded
+    directly). None means "no such contract" and "not one this user may see" alike, so
+    the caller cannot tell them apart.
     """
     condition, params = visibility_condition(user)
     sql = f"""
         SELECT c.contract_id, c.title, c.department_id, d.name AS department,
-               c.created_by, c.status, {STATE_SQL} AS state, c.created_at,
+               {STATE_SQL} AS state,
                c.counterparty, c.contract_type, c.services,
                c.start_date, c.end_date, c.auto_renew, c.notice_period_days,
-               c.value, c.pdf_path
+               c.value, c.pdf_path,
+               DATEDIFF(DAY, {TODAY}, c.end_date) AS days_left,
+               CASE WHEN {_HAS_CANCEL_BY} THEN {CANCEL_BY} END AS cancel_by,
+               CASE WHEN {_HAS_CANCEL_BY} THEN DATEDIFF(DAY, {TODAY}, {CANCEL_BY}) END
+                    AS cancel_days_left,
+               {YEARLY_COST} AS yearly_cost,
+               u.upload_id, up.display_name AS uploaded_by_name, u.uploaded_at,
+               rv.display_name AS reviewed_by_name, u.reviewed_at
         FROM contracts AS c
         JOIN departments AS d ON d.department_id = c.department_id
+        LEFT JOIN contract_uploads AS u ON u.contract_id = c.contract_id
+        LEFT JOIN users AS up ON up.user_id = u.uploaded_by
+        LEFT JOIN users AS rv ON rv.user_id = u.reviewed_by
         WHERE c.contract_id = ? AND {condition}
     """
     with get_connection() as conn:
@@ -596,10 +612,7 @@ def get_contract(user: dict, contract_id: int) -> dict | None:
         "title": r.title,
         "department_id": r.department_id,
         "department": r.department,
-        "created_by": r.created_by,
-        "status": r.status,
         "state": r.state,
-        "created_at": r.created_at,
         "counterparty": r.counterparty,
         "contract_type": r.contract_type,
         "services": r.services,
@@ -609,6 +622,15 @@ def get_contract(user: dict, contract_id: int) -> dict | None:
         "notice_period_days": r.notice_period_days,
         "value": r.value,
         "pdf_path": r.pdf_path,
+        "days_left": r.days_left,
+        "cancel_by": r.cancel_by,
+        "cancel_days_left": r.cancel_days_left,
+        "yearly_cost": _money(r.yearly_cost),
+        "upload_id": r.upload_id,
+        "uploaded_by_name": r.uploaded_by_name,
+        "uploaded_at": r.uploaded_at,
+        "reviewed_by_name": r.reviewed_by_name,
+        "reviewed_at": r.reviewed_at,
     }
 
 
