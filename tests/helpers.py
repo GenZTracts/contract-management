@@ -142,6 +142,8 @@ class FakeCursor:
                     active=sum(c["department_id"] == d["department_id"] for c in CONTRACTS))
                 for d in depts
             ]
+        elif "c.start_date, c.end_date" in sql and "TOP (" in sql:  # the CSV export
+            self._rows = [_detail_row(c) for c in visible]
         elif "c.title" in sql:
             self._rows = [_detail_row(c) for c in visible if c["contract_id"] == params[0]]
         elif "SELECT DISTINCT c.contract_type" in sql:
@@ -202,7 +204,7 @@ def install_fake_contracts(monkeypatch) -> None:
     monkeypatch.setattr(queries, "get_connection", lambda: FakeConnection())
     # conftest fakes the dashboard queries; these tests run the real ones on the fake table.
     for name in ("get_dashboard", "list_departments", "list_department_summaries",
-                 "list_contract_types", "count_contracts"):
+                 "list_contract_types", "count_contracts", "export_contracts"):
         monkeypatch.setattr(main, name, getattr(queries, name))
 
 

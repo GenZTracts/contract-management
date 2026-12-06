@@ -1,10 +1,14 @@
+import csv
+import io
 import logging
 import secrets
+from datetime import date
+from decimal import Decimal
 from urllib.parse import urlencode
 
 import pyodbc
 from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request
-from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
@@ -32,6 +36,7 @@ from db.queries import (
     can_review_any,
     can_see_department,
     count_contracts,
+    export_contracts,
     count_my_uploads_awaiting_review,
     count_uploads_awaiting_review,
     get_contract,
@@ -299,6 +304,89 @@ def _filter_chips(params: dict) -> list[dict]:
     ]
 
 
+def _filter_params(user, category, department, contract_type, counterparty, ending, notice, q):
+    """Check the filter values of the list (404 for anything outside the fixed lists) and
+    return (category, query filters, department id, search text). Shared by the list and
+    the CSV export so both always read the URL the same way."""
+    category = category or None
+    if category is not None and category not in CATEGORY_NAMES:
+        raise HTTPException(status_code=404)
+    if ending is not None and not (ending.isdigit() and int(ending) in ENDING_WINDOWS):
+        raise HTTPException(status_code=404)
+    if notice is not None and notice not in NOTICE_FILTERS:
+        raise HTTPException(status_code=404)
+    department_id = _department_param(user, department)
+    search = " ".join((q or "").split())[:MAX_SEARCH_LENGTH] or None
+    filters = {
+        "department_id": department_id,
+        "contract_type": contract_type or None,
+        "counterparty": counterparty or None,
+        "ending_within": int(ending) if ending else None,
+        "notice": notice,
+        "search": search,
+    }
+    return category, filters, department_id, search
+
+
+CSV_COLUMNS = (
+    ("contract_id", "Contract ID"), ("counterparty", "Counterparty"), ("contract_type", "Contract type"),
+    ("department", "Department"), ("title", "Title"), ("services", "Services"),
+    ("start_date", "Start date"), ("end_date", "End date"), ("state", "Status"),
+    ("days_left", "Days left"), ("auto_renew", "Auto renews"), ("notice_period_days", "Notice period (days)"),
+    ("cancel_by", "Cancel by"), ("value", "Value"), ("yearly_cost", "Yearly cost"),
+)
+
+
+def _csv_cell(value) -> str:
+    """One CSV cell. Dates are ISO (sort correctly in Excel); numbers are plain. Text that
+    starts with = + - @ (or a tab/CR) would run as a formula in Excel, so it gets a
+    leading apostrophe."""
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "Yes" if value else "No"
+    if isinstance(value, (int, float, Decimal, date)):
+        return value.isoformat() if isinstance(value, date) else str(value)
+    text = str(value)
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
+@app.get("/contracts/export.csv")
+def export_csv(
+    category: str | None = None,
+    department: str | None = None,
+    contract_type: str | None = Query(None, alias="type"),
+    counterparty: str | None = None,
+    ending: str | None = None,
+    notice: str | None = None,
+    q: str | None = None,
+    sort: str = DEFAULT_SORT,
+    direction: str = Query(DEFAULT_DIRECTION, alias="dir"),
+    user: dict = Depends(current_user),
+):
+    category, filters, _, _ = _filter_params(
+        user, category, department, contract_type, counterparty, ending, notice, q
+    )
+    if sort not in SORT_COLUMNS or direction not in SORT_DIRECTIONS:
+        raise HTTPException(status_code=404)
+    try:
+        rows = export_contracts(user, category, **filters, sort=sort, direction=direction)
+    except (pyodbc.Error, RuntimeError):
+        log.exception("Could not export contracts")
+        raise HTTPException(status_code=503, detail="The contracts could not be exported.")
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\r\n")
+    writer.writerow([label for _, label in CSV_COLUMNS])
+    for row in rows:
+        writer.writerow([_csv_cell(row[key]) for key, _ in CSV_COLUMNS])
+    filename = f"contracts-{date.today().isoformat()}.csv"
+    return Response(
+        "\ufeff" + out.getvalue(),  # the byte-order mark makes Excel read it as UTF-8
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 @app.get("/contracts")
 def contracts(
     request: Request,
@@ -314,28 +402,14 @@ def contracts(
     page: str = "1",
     user: dict = Depends(current_user),
 ):
-    category = category or None
-    if category is not None and category not in CATEGORY_NAMES:
-        raise HTTPException(status_code=404)
-    if ending is not None and not (ending.isdigit() and int(ending) in ENDING_WINDOWS):
-        raise HTTPException(status_code=404)
-    if notice is not None and notice not in NOTICE_FILTERS:
-        raise HTTPException(status_code=404)
+    category, filters, department_id, search = _filter_params(
+        user, category, department, contract_type, counterparty, ending, notice, q
+    )
     if sort not in SORT_COLUMNS or direction not in SORT_DIRECTIONS:
         raise HTTPException(status_code=404)
     if not (page.isdigit() and int(page) >= 1):
         raise HTTPException(status_code=404)
     page_number = int(page)
-    department_id = _department_param(user, department)
-    search = " ".join((q or "").split())[:MAX_SEARCH_LENGTH] or None
-    filters = {
-        "department_id": department_id,
-        "contract_type": contract_type or None,
-        "counterparty": counterparty or None,
-        "ending_within": int(ending) if ending else None,
-        "notice": notice,
-        "search": search,
-    }
     heading = CATEGORY_NAMES[category] if category else "All"
     try:
         departments = list_departments(user)
@@ -403,6 +477,7 @@ def contracts(
             "prev_href": _contracts_url({**base, "page": page_number - 1}) if page_number > 1 else None,
             "next_href": _contracts_url({**base, "page": page_number + 1}) if page_number < pages else None,
             "clear_href": "/contracts",
+            "export_href": _contracts_url({**base, "page": None}).replace("/contracts", "/contracts/export.csv", 1),
         },
     )
 

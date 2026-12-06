@@ -31,4 +31,5 @@ def _no_real_database(monkeypatch):
     monkeypatch.setattr(main, "list_departments", lambda user: [])
     monkeypatch.setattr(main, "list_department_summaries", lambda user: [])
     monkeypatch.setattr(main, "list_contract_types", lambda user: [])
+    monkeypatch.setattr(main, "export_contracts", lambda user, category=None, **kw: [])
     monkeypatch.setattr(main, "count_contracts", lambda user, category=None, **kw: 0)

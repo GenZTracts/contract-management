@@ -84,7 +84,10 @@
   </table>
   </div></div>
   <nav class="pager d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3" aria-label="Pages">
-    <span class="text-muted" id="range">Showing {{ first }}&ndash;{{ last }} of {{ total }}</span>
+    <span class="d-flex align-items-center gap-3">
+      <span class="text-muted" id="range">Showing {{ first }}&ndash;{{ last }} of {{ total }}</span>
+      <a class="btn btn-sm btn-outline-secondary" id="export-csv" href="{{ export_href | replace('&', '&amp;') | safe }}">Export CSV ({{ total }})</a>
+    </span>
     {% if pages > 1 %}
     <span class="d-flex align-items-center gap-2">
       {% if prev_href %}<a class="btn btn-sm btn-outline-secondary" rel="prev" href="{{ prev_href | replace('&', '&amp;') | safe }}">Previous</a>{% else %}<span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">Previous</span>{% endif %}

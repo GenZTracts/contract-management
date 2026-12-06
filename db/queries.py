@@ -659,6 +659,53 @@ def count_contracts(
         return conn.cursor().execute(COUNT_CONTRACTS_SQL + where, *params).fetchone().n
 
 
+EXPORT_LIMIT = 10_000
+EXPORT_CONTRACTS_SQL = f"""
+    SELECT c.contract_id, c.counterparty, c.contract_type, d.name AS department, c.title,
+           c.services, c.start_date, c.end_date, {STATE_SQL} AS state,
+           DATEDIFF(DAY, {TODAY}, c.end_date) AS days_left, c.auto_renew,
+           c.notice_period_days, {CANCEL_BY_OR_NULL} AS cancel_by, c.value,
+           {YEARLY_COST} AS yearly_cost
+    FROM contracts AS c
+    JOIN departments AS d ON d.department_id = c.department_id
+"""
+
+
+def export_contracts(
+    user: dict,
+    category: str | None = None,
+    *,
+    department_id: int | None = None,
+    contract_type: str | None = None,
+    counterparty: str | None = None,
+    ending_within: int | None = None,
+    notice: str | None = None,
+    search: str | None = None,
+    sort: str = DEFAULT_SORT,
+    direction: str = DEFAULT_DIRECTION,
+) -> list[dict]:
+    """Every contract matching the list's filters (no paging, at most EXPORT_LIMIT), with
+    the extra columns a spreadsheet wants. Same visibility rule as the list."""
+    where, params = _contract_filters(
+        user, category, department_id, contract_type, counterparty, ending_within, notice, search
+    )
+    sql = EXPORT_CONTRACTS_SQL.replace("SELECT c.contract_id", f"SELECT TOP ({EXPORT_LIMIT}) c.contract_id", 1)
+    sql += where + _order_by(sort, direction)
+    with get_connection() as conn:
+        rows = conn.cursor().execute(sql, *params).fetchall()
+    return [
+        {
+            "contract_id": r.contract_id, "counterparty": r.counterparty,
+            "contract_type": r.contract_type, "department": r.department, "title": r.title,
+            "services": r.services, "start_date": r.start_date, "end_date": r.end_date,
+            "state": r.state, "days_left": r.days_left, "auto_renew": bool(r.auto_renew),
+            "notice_period_days": r.notice_period_days, "cancel_by": r.cancel_by,
+            "value": r.value, "yearly_cost": _money(r.yearly_cost),
+        }
+        for r in rows
+    ]
+
+
 def list_contract_types(user: dict) -> list[str]:
     """The contract types used by contracts `user` may see, for the filter drop-down."""
     condition, params = visibility_condition(user)
