@@ -1,5 +1,5 @@
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,6 +10,7 @@ from db.queries import (
     countdown,
     get_contract,
     list_contracts_for_table,
+    seconds_until_end,
 )
 
 TODAY = date(2026, 6, 15)
@@ -131,12 +132,13 @@ def test_table_has_a_time_left_column_with_a_timer_per_contract(client):
     )
     assert re.search(r"(Ended \d+ days? ago|\d+ days? left|Ends today)", html)
     sorted_page = client.get("/contracts?sort=time_left&order=asc&per_page=100").text
-    days = [
-        int(n) * (-1 if kind.strip() == "Ended" else 1)
-        for kind, n in re.findall(
-            r'<span class="timer[^>]*>(Ended |)(\d+) day', sorted_page
-        )
-    ]
+    days = []
+    for m in re.finditer(
+        r'class="cd-static">(\d+) days? left<|timer-\w+"[^>]*>(?:Ended (\d+) days? ago|(Ends today))<',
+        sorted_page,
+    ):
+        left, ended, today = m.groups()
+        days.append(int(left) if left else -int(ended) if ended else 0)
     assert days == sorted(days) and len(days) == 20
 
 
@@ -188,3 +190,81 @@ def test_timer_respects_department_limits(fake_db):
 def test_timers_are_plain_html_without_javascript(client):
     for path in ("/contracts", "/contracts/c01_equipment_lease_pinegrove"):
         assert "<script" not in client.get(path).text.lower()
+
+
+# --- the live clock -----------------------------------------------------------
+
+
+def test_seconds_until_end_counts_to_the_midnight_after_the_last_day():
+    end = date(2026, 6, 15)
+    assert (
+        seconds_until_end(end, datetime(2026, 6, 15, 18, 0, 0)) == 6 * 3600
+    )  # 18:00 -> midnight
+    assert (
+        seconds_until_end(end, datetime(2026, 6, 15, 0, 0, 0)) == 86400
+    )  # all of the last day
+    assert seconds_until_end(end, datetime(2026, 6, 14, 12, 0, 0)) == 86400 + 12 * 3600
+    assert seconds_until_end(end, datetime(2026, 6, 15, 23, 59, 59)) == 1
+    assert (
+        seconds_until_end(end, datetime(2026, 6, 16, 0, 0, 0)) == 0
+    )  # the moment it ends
+    assert seconds_until_end(end, datetime(2026, 7, 1, 9, 0, 0)) == 0  # never negative
+
+
+def test_countdown_has_seconds_only_while_the_contract_is_running():
+    now = datetime(2026, 6, 15, 12, 0, 0)
+    future = countdown(date(2026, 6, 25), TODAY, now)
+    assert (
+        future["seconds"] == 10 * 86400 + 12 * 3600
+    )  # 10 more whole days + the rest of today
+    assert countdown(TODAY, TODAY, now)["seconds"] == 12 * 3600  # ends tonight
+    assert countdown(date(2026, 6, 14), TODAY, now)["seconds"] is None  # ended
+
+
+def test_seconds_and_days_left_agree():
+    now = datetime(2026, 6, 15, 7, 30, 0)
+    for n in (0, 1, 26, 400, 1760):
+        c = countdown(TODAY + timedelta(days=n), TODAY, now)
+        assert c["days"] <= c["seconds"] / 86400 < c["days"] + 1
+
+
+def test_page_draws_a_clock_for_every_running_contract_and_not_for_ended_ones(client):
+    html = client.get("/contracts?per_page=100").text
+    clocks = re.findall(
+        r'<span class="cd" style="--total: (\d+); --dur: (\d+)s">', html
+    )
+    running = len(re.findall(r'timer timer-(?:active|expiring)"', html))
+    assert len(clocks) == running > 0
+    for total, dur in clocks:
+        assert total == dur and int(total) > 0
+    ended = len(re.findall(r'timer timer-expired"', html))
+    assert ended == 20 - running  # ended contracts show plain text, no clock
+    assert html.count('class="cd-live" aria-hidden="true"') == running
+    assert (
+        html.count('class="cd-static"') == running
+    )  # the plain text stays for screen readers
+
+
+def test_detail_page_clock(client):
+    html = client.get(
+        "/contracts/c10_maintenance_thistledown"
+    ).text  # a running contract
+    m = re.search(
+        r'<span class="cd" style="--total: (\d+); --dur: (\d+)s"><span class="cd-static">(\d+) days left</span>',
+        html,
+    )
+    assert m and m.group(1) == m.group(2)
+    days = int(m.group(3))
+    assert days <= int(m.group(1)) / 86400 < days + 1
+    ended = client.get("/contracts/c01_equipment_lease_pinegrove").text
+    assert 'class="cd"' not in ended and "days ago" in ended
+
+
+def test_the_clock_is_css_only():
+    css = open("app/static/css/banking.css", encoding="utf-8").read()
+    assert "@property --left" in css and 'syntax: "<integer>"' in css
+    assert "steps(var(--total), end)" in css
+    assert (
+        "@supports (width: round(down, 7px, 2px))" in css
+    )  # old browsers keep the text
+    assert css.count("counter-reset") >= 1 and "counter(d)" in css

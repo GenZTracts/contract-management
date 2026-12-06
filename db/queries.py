@@ -6,7 +6,7 @@ Every query is parameterized; never build SQL from user input.
 
 import calendar
 import csv
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -132,19 +132,34 @@ def calendar_gap(start: date, end: date) -> tuple[int, int, int]:
     return years, months, days
 
 
-def countdown(end_date: date, today: date) -> dict:
+def seconds_until_end(end_date: date, now: datetime) -> int:
+    """Whole seconds from `now` until the end of the contract's last day.
+
+    A contract runs through its whole end date, so the clock hits zero at the
+    midnight that follows it. Never negative.
+    """
+    midnight_after = datetime.combine(end_date + timedelta(days=1), time.min)
+    return max(int((midnight_after - now).total_seconds()), 0)
+
+
+def countdown(end_date: date, today: date, now: datetime | None = None) -> dict:
     """The timer for one contract. Counted in days, as of `today`.
 
     text:      short form for the table ("57 days left", "Ended 5 days ago")
     breakdown: years, months and days, for the contract page
+    seconds:   seconds left, for the live clock (None once the contract has ended)
     """
+    if now is None:
+        now = datetime.combine(today, datetime.now().time())
     days = (end_date - today).days
+    seconds = seconds_until_end(end_date, now) if days >= 0 else None
     if days == 0:
         return {
             "days": 0,
             "kind": "today",
             "text": "Ends today",
             "breakdown": "Ends today",
+            "seconds": seconds,
         }
     past = days < 0
     near, far = (end_date, today) if past else (today, end_date)
@@ -156,6 +171,7 @@ def countdown(end_date: date, today: date) -> dict:
         "kind": "past" if past else "future",
         "text": f"Ended {span} ago" if past else f"{span} left",
         "breakdown": ", ".join(parts) + (" ago" if past else " left"),
+        "seconds": seconds,
     }
 
 

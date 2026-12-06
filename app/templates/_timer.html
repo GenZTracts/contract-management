@@ -1,0 +1,11 @@
+{# A live countdown clock drawn with CSS only (no JavaScript).
+   The server works out the seconds left when the page loads; the browser counts
+   them down. The plain text stays in the page for screen readers and for
+   browsers that cannot draw the clock. #}
+{% macro live_timer(cd) -%}
+{% if cd.seconds is not none and cd.seconds > 0 %}
+<span class="cd" style="--total: {{ cd.seconds }}; --dur: {{ cd.seconds }}s"><span class="cd-static">{{ cd.text }}</span><span class="cd-live" aria-hidden="true"></span></span>
+{%- else -%}
+{{ cd.text }}
+{%- endif %}
+{%- endmacro %}

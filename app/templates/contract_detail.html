@@ -1,4 +1,5 @@
 {% extends "bank_base.html" %}
+{% from "_timer.html" import live_timer %}
 {% block title %}{{ c.vendor }} - Gifford Contracts{% endblock %}
 {% block content %}
 <p class="crumb"><a href="/contracts">&larr; All contracts</a></p>
@@ -12,10 +13,14 @@
 
 <section class="bank-card timer-card" aria-label="Timer">
   <div class="timer-label">Time left on this contract</div>
-  {% if c.countdown.kind == "today" %}
+  {% if c.countdown.seconds %}
+  <div class="timer-big timer-{{ c.status|lower }}">{{ live_timer(c.countdown) }}</div>
+  {% elif c.countdown.kind == "today" %}
   <div class="timer-big timer-{{ c.status|lower }}">Ends today</div>
   {% else %}
-  <div class="timer-big timer-{{ c.status|lower }}">{{ c.countdown.days|abs }} <span class="timer-unit">{{ "day" if c.countdown.days|abs == 1 else "days" }} {{ "ago" if c.countdown.kind == "past" else "left" }}</span></div>
+  <div class="timer-big timer-{{ c.status|lower }}">{{ c.countdown.days|abs }} <span class="timer-unit">{{ "day" if c.countdown.days|abs == 1 else "days" }} ago</span></div>
+  {% endif %}
+  {% if c.countdown.kind != "today" %}
   <div class="timer-breakdown">{{ c.countdown.breakdown }}</div>
   {% endif %}
   <div class="timer-sub">{% if c.countdown.kind == "past" %}Ended{% else %}Ends{% endif %} on {{ c.end_date.isoformat() }}{% if c.days_until_start > 0 %} &middot; starts in {{ c.days_until_start }} days{% endif %}</div>

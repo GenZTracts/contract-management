@@ -297,3 +297,38 @@ a.stat-tile:hover { box-shadow: var(--shadow-lift); transform: translateY(-3px);
 .timer-unit { font-size: 1.3rem; font-weight: 700; }
 .timer-breakdown { font-size: 1.05rem; font-weight: 600; }
 .timer-sub { color: var(--muted); font-size: 0.88rem; margin-top: 0.3rem; }
+
+/* ---------------------------------------------------------------------------
+   Live countdown clock, drawn with CSS only (no JavaScript).
+   The server sets --total (seconds left) and --dur on .cd. The browser animates
+   a whole number from --total down to 0, one step per second, and the clock
+   text is built from that number with CSS counters. Browsers that cannot do
+   this keep showing the plain text ("57 days left").
+   --------------------------------------------------------------------------- */
+@property --left {
+  syntax: "<integer>";
+  inherits: false;
+  initial-value: 0;
+}
+@keyframes cd-down {
+  from { --left: var(--total); }
+  to { --left: 0; }
+}
+.cd-live { display: none; }
+@supports (width: round(down, 7px, 2px)) {
+  .cd-static { border: 0; clip: rect(0 0 0 0); height: 1px; margin: -1px; overflow: hidden; padding: 0; position: absolute; white-space: nowrap; width: 1px; }
+  .cd-live {
+    animation: cd-down var(--dur) steps(var(--total), end) forwards;
+    counter-reset:
+      d round(down, calc(var(--left) / 86400), 1)
+      h mod(round(down, calc(var(--left) / 3600), 1), 24)
+      m mod(round(down, calc(var(--left) / 60), 1), 60)
+      s mod(var(--left), 60);
+    display: inline-block;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .cd-live::after {
+    content: counter(d) "d " counter(h, decimal-leading-zero) ":" counter(m, decimal-leading-zero) ":" counter(s, decimal-leading-zero);
+  }
+}
