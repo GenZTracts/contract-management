@@ -198,3 +198,77 @@ def test_the_export_query_scopes_by_department_and_has_no_paging(monkeypatch):
     assert f"SELECT TOP ({queries.EXPORT_LIMIT}) c.contract_id" in sql
     assert "department_id = ?" in sql and params[0] == 7 and "OFFSET" not in sql
     assert "DROP" not in sql and "ORDER BY" in sql
+
+
+# --- The audit log -------------------------------------------------------------------------------
+
+
+def test_every_export_is_logged_with_user_row_count_and_filters(monkeypatch):
+    logged = []
+    monkeypatch.setattr(main, "log_export", lambda user, n, filters: logged.append((user["user_id"], n, filters)))
+
+    response, _ = _export(monkeypatch, "/contracts/export.csv?q=lease&sort=value&dir=desc", rows=[ROW, ROW])
+
+    assert response.status_code == 200
+    assert logged == [(helpers.USERS["admin"]["user_id"], 2, "q=lease&sort=value&dir=desc")]
+
+
+def test_an_export_with_no_filters_logs_an_empty_filter_text(monkeypatch):
+    logged = []
+    monkeypatch.setattr(main, "log_export", lambda user, n, filters: logged.append(filters))
+
+    _export(monkeypatch)
+
+    assert logged == [""]
+
+
+def test_if_the_log_cannot_be_written_nothing_is_downloaded(monkeypatch):
+    import pyodbc
+
+    def broken(user, n, filters):
+        raise pyodbc.Error("down")
+
+    monkeypatch.setattr(main, "log_export", broken)
+
+    response, _ = _export(monkeypatch)
+
+    assert response.status_code == 503 and "Alpha" not in response.text
+
+
+def test_a_refused_export_is_not_logged(monkeypatch):
+    logged = []
+    monkeypatch.setattr(main, "log_export", lambda *a: logged.append(a))
+
+    _export(monkeypatch, "/contracts/export.csv?ending=45")
+
+    assert logged == []
+
+
+def test_log_export_inserts_a_bound_row_and_commits(monkeypatch):
+    calls = []
+
+    class Cur:
+        def execute(self, sql, *params):
+            calls.append((" ".join(sql.split()), params))
+
+    class Conn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def cursor(self):
+            return Cur()
+
+        def commit(self):
+            calls.append("commit")
+
+    monkeypatch.setattr(queries, "get_connection", lambda: Conn())
+
+    queries.log_export({"user_id": 4}, 3, "q=x'; DROP TABLE users;--" + "y" * 600)
+
+    sql, params = calls[0]
+    assert sql == "INSERT INTO export_log (user_id, row_count, filters) VALUES (?, ?, ?)"
+    assert params[:2] == (4, 3) and len(params[2]) == 500 and "DROP" not in sql
+    assert calls[1] == "commit"

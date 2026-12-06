@@ -706,6 +706,20 @@ def export_contracts(
     ]
 
 
+def log_export(user: dict, row_count: int, filters: str) -> None:
+    """Record a CSV export (who, how many rows, which filters) in export_log.
+
+    Called before the file is sent: if this fails the export fails, so no data leaves
+    without a record. The filters text is cut to the column size.
+    """
+    with get_connection() as conn:
+        conn.cursor().execute(
+            "INSERT INTO export_log (user_id, row_count, filters) VALUES (?, ?, ?)",
+            user["user_id"], row_count, filters[:500],
+        )
+        conn.commit()
+
+
 def list_contract_types(user: dict) -> list[str]:
     """The contract types used by contracts `user` may see, for the filter drop-down."""
     condition, params = visibility_condition(user)

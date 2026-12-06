@@ -43,6 +43,7 @@ from db.queries import (
     get_contract_pdf_path,
     get_dashboard,
     list_contract_types,
+    log_export,
     list_contracts,
     list_department_summaries,
     list_departments,
@@ -353,6 +354,7 @@ def _csv_cell(value) -> str:
 
 @app.get("/contracts/export.csv")
 def export_csv(
+    request: Request,
     category: str | None = None,
     department: str | None = None,
     contract_type: str | None = Query(None, alias="type"),
@@ -371,6 +373,7 @@ def export_csv(
         raise HTTPException(status_code=404)
     try:
         rows = export_contracts(user, category, **filters, sort=sort, direction=direction)
+        log_export(user, len(rows), request.url.query)  # no record, no download
     except (pyodbc.Error, RuntimeError):
         log.exception("Could not export contracts")
         raise HTTPException(status_code=503, detail="The contracts could not be exported.")

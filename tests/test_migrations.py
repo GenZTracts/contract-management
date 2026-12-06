@@ -35,3 +35,12 @@ def test_migrations_are_numbered_without_gaps():
     numbers = sorted(int(p.name[:3]) for p in MIGRATIONS.glob("*.sql"))
 
     assert numbers == list(range(1, len(numbers) + 1))
+
+
+def test_migration_007_creates_an_append_only_export_log_of_who_exported():
+    sql = (MIGRATIONS / "007_create_export_log.sql").read_text()
+
+    assert "CREATE TABLE export_log" in sql
+    for column in ("user_id", "exported_at", "row_count", "filters"):
+        assert column in sql
+    assert "REFERENCES users (user_id)" in sql and "ON DELETE" not in sql
