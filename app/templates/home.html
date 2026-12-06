@@ -12,10 +12,7 @@
   {% set c = dashboard.counts %}
   {% set m = dashboard.money %}
   <div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-4">
-    <div>
-      <h1 class="page-title mb-1">{{ title }}</h1>
-      <div class="text-muted">Welcome{% if user_name %}, {{ user_name }}{% endif %}</div>
-    </div>
+    <h1 class="page-title mb-0">{{ title }}</h1>
     {% if departments | length > 1 %}
     <form class="dept-picker" method="get" action="/">
       <label class="form-label mb-0" for="department">Department</label>
@@ -51,171 +48,82 @@
   </a>
   {% endif %}
 
-  <h2 class="section-title mt-4">Contracts</h2>
-  <div class="row g-3 mb-4">
+  <div class="row g-3 mb-4" id="kpis">
     <div class="col-6 col-lg-3">
-      <a class="stat-link" href="/contracts{{ ('?department=' ~ department_id) if department_id else '' }}">
-        <div class="card app-card stat-card h-100" id="card-total">
-          <div class="card-body"><div class="stat-label">Total</div><div class="display-6">{{ c.total }}</div></div>
+      <div class="card app-card stat-card stat-active h-100" id="card-in-force">
+        <div class="card-body">
+          <div class="stat-label">Contracts in force</div>
+          <div class="display-6"><a class="plain" href="/contracts?category=in_force{{ dq | safe }}">{{ c.active + c.coming_due }}</a></div>
+          <div class="kpi-sub">
+            <a href="/contracts?category=active{{ dq | safe }}" id="card-active">{{ c.active }} active</a> &middot;
+            <a href="/contracts?category=coming_due{{ dq | safe }}" id="card-coming-due">{{ c.coming_due }} coming due</a>
+          </div>
         </div>
-      </a>
+      </div>
     </div>
     <div class="col-6 col-lg-3">
-      <a class="stat-link" href="/contracts?category=active{{ dq | safe }}">
-        <div class="card app-card stat-card stat-active h-100" id="card-active">
-          <div class="card-body"><div class="stat-label">Active</div><div class="display-6">{{ c.active }}</div></div>
+      <div class="card app-card money-card h-100" title="Total value of the contracts that have not ended">
+        <div class="card-body">
+          <div class="stat-label">Value in force</div>
+          <div class="money-figure" id="money-in-force">{{ m.in_force_value | money }}</div>
         </div>
-      </a>
+      </div>
     </div>
     <div class="col-6 col-lg-3">
-      <a class="stat-link" href="/contracts?category=coming_due{{ dq | safe }}">
-        <div class="card app-card stat-card stat-due h-100" id="card-coming-due">
-          <div class="card-body"><div class="stat-label">Coming Due</div><div class="display-6">{{ c.coming_due }}</div></div>
+      <div class="card app-card money-card h-100" title="Value in force spread over each contract's years (at least one year)">
+        <div class="card-body">
+          <div class="stat-label">Yearly cost</div>
+          <div class="money-figure" id="money-yearly">{{ m.yearly_cost | money }}</div>
         </div>
-      </a>
+      </div>
     </div>
     <div class="col-6 col-lg-3">
       <a class="stat-link" href="/contracts?category=expired{{ dq | safe }}">
         <div class="card app-card stat-card stat-expired h-100" id="card-expired">
-          <div class="card-body"><div class="stat-label">Expired</div><div class="display-6">{{ c.expired }}</div></div>
+          <div class="card-body">
+            <div class="stat-label">Expired</div>
+            <div class="display-6">{{ c.expired }}</div>
+          </div>
         </div>
       </a>
     </div>
   </div>
 
-  <h2 class="section-title">Money</h2>
-  <div class="row g-3 mb-4" id="money">
-    <div class="col-12 col-md-4">
-      <a class="stat-link" href="/contracts?category=in_force{{ dq | safe }}">
-        <div class="card app-card money-card h-100"><div class="card-body">
-          <div class="stat-label">Value in force</div>
-          <div class="money-figure" id="money-in-force">{{ m.in_force_value | money }}</div>
-          <div class="text-muted small">Total value of contracts that have not ended</div>
-        </div></div>
-      </a>
+  <div class="card app-card mb-4" id="attention"><div class="card-body">
+    <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-2 mb-1">
+      <h2 class="section-title mb-0">Needs attention</h2>
+      <div class="window-links mb-0">
+        {% if dashboard.notice.missed %}<a href="/contracts?notice=missed{{ dq | safe }}"><strong>{{ dashboard.notice.missed }}</strong> cancel-by missed</a>{% endif %}
+        {% if dashboard.notice.upcoming %}<a href="/contracts?notice=upcoming{{ dq | safe }}"><strong>{{ dashboard.notice.upcoming }}</strong> cancel-by due</a>{% endif %}
+        {% if dashboard.ending.d90 %}<a href="/contracts?ending=90{{ dq | safe }}"><strong>{{ dashboard.ending.d90 }}</strong> ending within 90 days</a>{% endif %}
+      </div>
     </div>
-    <div class="col-12 col-md-4">
-      <div class="card app-card money-card h-100"><div class="card-body">
-        <div class="stat-label">Yearly cost</div>
-        <div class="money-figure" id="money-yearly">{{ m.yearly_cost | money }}</div>
-        <div class="text-muted small">Value in force spread over each contract's years (at least one year)</div>
-      </div></div>
-    </div>
-    <div class="col-12 col-md-4">
-      <a class="stat-link" href="/contracts?category=coming_due{{ dq | safe }}">
-        <div class="card app-card money-card h-100"><div class="card-body">
-          <div class="stat-label">Ending within 90 days</div>
-          <div class="money-figure" id="money-ending">{{ m.ending_value | money }}</div>
-          <div class="text-muted small">Value of contracts that come due soon</div>
-        </div></div>
-      </a>
-    </div>
-  </div>
-
-  <h2 class="section-title">Needs attention</h2>
-  <div class="row g-3 mb-4" id="attention">
-    <div class="col-12 col-lg-6">
-      <div class="card app-card h-100" id="ending-soon"><div class="card-body">
-        <h3 class="attention-title">Ending soon</h3>
-        <div class="window-links">
-          {% for n in (30, 60, 90) %}
-          {% set count = dashboard.ending["d" ~ n] %}
-          <a href="/contracts?ending={{ n }}{{ dq | safe }}"><strong>{{ count }}</strong> within {{ n }} days</a>
-          {% endfor %}
+    {% if attention %}
+    <ul class="attention-list">
+      {% for r in attention %}
+      <li>
+        <div>
+          <a href="/contracts/{{ r.contract_id }}">{{ r.counterparty }}</a>
+          <div class="text-muted small">{% if not department_id %}{{ r.department }} &middot; {% endif %}{{ "renews" if r.kind != "ending" else "ends" }} {{ r.end_date | display_date }}</div>
         </div>
-        {% if dashboard.ending_soon %}
-        <ul class="attention-list">
-          {% for r in dashboard.ending_soon %}
-          <li>
-            <div>
-              <a href="/contracts/{{ r.contract_id }}">{{ r.counterparty }}</a>
-              <div class="text-muted small">{% if not department_id %}{{ r.department }} &middot; {% endif %}ends {{ r.end_date | display_date }}</div>
-            </div>
-            <span class="due-badge {{ 'due-30' if r.days_left <= 30 else ('due-60' if r.days_left <= 60 else 'due-90') }}">{{ r.days_left }} day{{ "" if r.days_left == 1 else "s" }}</span>
-          </li>
-          {% endfor %}
-        </ul>
+        {% set tone = 'due-30' if r.days_left <= 30 else ('due-60' if r.days_left <= 60 else 'due-90') %}
+        {% if r.kind == "missed" %}
+        <span class="due-badge due-missed">Cancel-by missed {{ r.cancel_by | display_date }}</span>
+        {% elif r.kind == "cancel" %}
+        <span class="due-badge {{ tone }}">Cancel by {{ r.cancel_by | display_date }}</span>
         {% else %}
-        <p class="text-muted mb-0">No contracts end in the next 90 days.</p>
+        <span class="due-badge {{ tone }}">Ends in {{ r.days_left }} day{{ "" if r.days_left == 1 else "s" }}</span>
         {% endif %}
-      </div></div>
-    </div>
-    <div class="col-12 col-lg-6">
-      <div class="card app-card h-100" id="cancel-by"><div class="card-body">
-        <h3 class="attention-title">Cancel-by dates</h3>
-        <div class="window-links">
-          <a href="/contracts?notice=missed{{ dq | safe }}"><strong>{{ dashboard.notice.missed }}</strong> missed</a>
-          <a href="/contracts?notice=upcoming{{ dq | safe }}"><strong>{{ dashboard.notice.upcoming }}</strong> within 90 days</a>
-        </div>
-        {% if dashboard.notice.rows %}
-        <ul class="attention-list">
-          {% for r in dashboard.notice.rows %}
-          <li>
-            <div>
-              <a href="/contracts/{{ r.contract_id }}">{{ r.counterparty }}</a>
-              <div class="text-muted small">{% if not department_id %}{{ r.department }} &middot; {% endif %}renews {{ r.end_date | display_date }}</div>
-            </div>
-            {% if r.days_left < 0 %}
-            <span class="due-badge due-missed" title="Cancel-by date was {{ r.cancel_by | display_date }}">Missed {{ r.cancel_by | display_date }}</span>
-            {% else %}
-            <span class="due-badge {{ 'due-30' if r.days_left <= 30 else ('due-60' if r.days_left <= 60 else 'due-90') }}" title="Cancel by {{ r.cancel_by | display_date }}">Cancel by {{ r.cancel_by | display_date }}</span>
-            {% endif %}
-          </li>
-          {% endfor %}
-        </ul>
-        <p class="text-muted small mt-3 mb-0">Only contracts that renew automatically. A missed date means the contract will renew.</p>
-        {% else %}
-        <p class="text-muted mb-0">No cancel-by dates in the next 90 days, and none missed.</p>
-        {% endif %}
-      </div></div>
-    </div>
-  </div>
-
-  <h2 class="section-title">Breakdown</h2>
-  <div class="row g-3 mb-4" id="breakdown">
-    <div class="col-12 col-lg-6">
-      <div class="card app-card h-100" id="by-type"><div class="card-body">
-        <h3 class="attention-title">By contract type</h3>
-        {% if dashboard.by_type %}
-        {% set top_type = dashboard.by_type[0].value %}
-        <table class="table table-sm bar-table mb-0">
-          {% for t in dashboard.by_type %}
-          <tr>
-            <td><a href="/contracts?category=in_force&amp;type={{ t.contract_type | urlencode }}{{ dq | safe }}">{{ t.contract_type }}</a> <span class="text-muted small">({{ t.count }})</span></td>
-            <td class="bar-cell"><progress class="bar" value="{{ t.value }}" max="{{ top_type if top_type > 0 else 1 }}"></progress></td>
-            <td class="text-end">{{ t.value | money }}</td>
-          </tr>
-          {% endfor %}
-        </table>
-        {% else %}
-        <p class="text-muted mb-0">No contracts in force.</p>
-        {% endif %}
-      </div></div>
-    </div>
-    <div class="col-12 col-lg-6">
-      <div class="card app-card h-100" id="top-counterparties"><div class="card-body">
-        <h3 class="attention-title">Top counterparties by value</h3>
-        {% if dashboard.top_counterparties %}
-        {% set top_cp = dashboard.top_counterparties[0].value %}
-        <table class="table table-sm bar-table mb-0">
-          {% for t in dashboard.top_counterparties %}
-          <tr>
-            <td><a href="/contracts?category=in_force&amp;counterparty={{ t.counterparty | urlencode }}{{ dq | safe }}">{{ t.counterparty }}</a> <span class="text-muted small">({{ t.count }})</span></td>
-            <td class="bar-cell"><progress class="bar" value="{{ t.value }}" max="{{ top_cp if top_cp > 0 else 1 }}"></progress></td>
-            <td class="text-end">{{ t.value | money }}</td>
-          </tr>
-          {% endfor %}
-        </table>
-        {% else %}
-        <p class="text-muted mb-0">No contracts in force.</p>
-        {% endif %}
-      </div></div>
-    </div>
-  </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="text-muted mb-0 mt-2">Nothing needs action in the next 90 days.</p>
+    {% endif %}
+  </div></div>
 
   {% if summaries %}
-  <h2 class="section-title">Departments</h2>
-  <div class="card app-card" id="departments"><div class="table-responsive">
+  <div class="card app-card mb-4" id="departments"><div class="table-responsive">
     <table class="table app-table mb-0">
       <thead><tr>
         <th>Department</th><th class="text-end">Contracts</th><th class="text-end">Active</th>
@@ -234,5 +142,45 @@
     </table>
   </div></div>
   {% endif %}
+
+  <details class="card app-card breakdown" id="breakdown">
+    <summary>Breakdown by contract type and counterparty</summary>
+    <div class="row g-4 p-3 pt-2">
+      <div class="col-12 col-lg-6" id="by-type">
+        <h3 class="attention-title">By contract type</h3>
+        {% if dashboard.by_type %}
+        {% set top_type = dashboard.by_type[0].value %}
+        <table class="table table-sm bar-table mb-0">
+          {% for t in dashboard.by_type %}
+          <tr>
+            <td><a href="/contracts?category=in_force&amp;type={{ t.contract_type | urlencode }}{{ dq | safe }}">{{ t.contract_type }}</a> <span class="text-muted small">({{ t.count }})</span></td>
+            <td class="bar-cell"><progress class="bar" value="{{ t.value }}" max="{{ top_type if top_type > 0 else 1 }}"></progress></td>
+            <td class="text-end">{{ t.value | money }}</td>
+          </tr>
+          {% endfor %}
+        </table>
+        {% else %}
+        <p class="text-muted mb-0">No contracts in force.</p>
+        {% endif %}
+      </div>
+      <div class="col-12 col-lg-6" id="top-counterparties">
+        <h3 class="attention-title">Top counterparties by value</h3>
+        {% if dashboard.top_counterparties %}
+        {% set top_cp = dashboard.top_counterparties[0].value %}
+        <table class="table table-sm bar-table mb-0">
+          {% for t in dashboard.top_counterparties %}
+          <tr>
+            <td><a href="/contracts?category=in_force&amp;counterparty={{ t.counterparty | urlencode }}{{ dq | safe }}">{{ t.counterparty }}</a> <span class="text-muted small">({{ t.count }})</span></td>
+            <td class="bar-cell"><progress class="bar" value="{{ t.value }}" max="{{ top_cp if top_cp > 0 else 1 }}"></progress></td>
+            <td class="text-end">{{ t.value | money }}</td>
+          </tr>
+          {% endfor %}
+        </table>
+        {% else %}
+        <p class="text-muted mb-0">No contracts in force.</p>
+        {% endif %}
+      </div>
+    </div>
+  </details>
 {% endif %}
 {% endblock %}

@@ -52,84 +52,93 @@ def test_home_page_shows_app_name_in_navbar_and_title(monkeypatch):
     assert "Gifford HealthCare Contract" not in html.split("</header>")[0].split("</title>")[1]
 
 
-def test_home_page_shows_welcome_name_and_the_scope_as_the_title(monkeypatch):
+def test_home_page_title_is_the_scope_and_the_name_is_in_the_header(monkeypatch):
     response = _get(monkeypatch)
 
     assert response.status_code == 200
-    assert "Welcome, Synthetic Admin" in response.text
-    assert '<h1 class="page-title mb-1">All departments</h1>' in response.text
+    assert '<h1 class="page-title mb-0">All departments</h1>' in response.text
+    assert "Synthetic Admin" in response.text.split("</header>")[0]
+    assert "Welcome" not in response.text
 
 
 def test_database_connected_message_is_gone(monkeypatch):
     assert "Database connected" not in _get(monkeypatch).text
 
 
-def test_home_page_shows_counts_on_cards(monkeypatch):
+def test_four_cards_and_no_total_card(monkeypatch):
     html = _get(monkeypatch).text
 
-    for label in ("Total", "Active", "Coming Due", "Expired"):
-        assert label in html
-    assert _card_number(html, "card-total") == 12
-    assert _card_number(html, "card-active") == 7
+    assert html.count('class="card app-card stat-card') == 2  # in force, expired
+    assert "card-total" not in html and "card-coming-due" in html
+    assert 'id="card-in-force"' in html and 'id="card-expired"' in html
+
+
+def test_in_force_card_adds_active_and_coming_due_and_splits_them_below(monkeypatch):
+    html = _get(monkeypatch).text
+    card = html[html.index('id="card-in-force"') : html.index('id="card-expired"')]
+
+    assert re.search(r'display-6"><a[^>]*>9</a>', card)  # 7 active + 2 coming due
+    assert ">7 active</a>" in card and ">2 coming due</a>" in card
     assert _card_number(html, "card-expired") == 3
-    assert _card_number(html, "card-coming-due") == 2
 
 
 def test_home_page_shows_zero_counts_and_empty_states(monkeypatch):
     html = _get(monkeypatch, dashboard=empty_dashboard()).text
 
-    assert _card_number(html, "card-active") == 0
-    assert "No contracts end in the next 90 days." in html
-    assert "No cancel-by dates in the next 90 days, and none missed." in html
+    assert re.search(r'id="card-in-force".*?display-6"><a[^>]*>0</a>', html, re.S)
+    assert "Nothing needs action in the next 90 days." in html
     assert html.count("No contracts in force.") == 2
     assert "$0.00" in html
+    assert "cancel-by missed" not in html and "ending within 90 days" not in html  # no zero links
 
 
 def test_cards_link_to_filtered_lists(monkeypatch):
     html = _get(monkeypatch).text
 
-    for category in ("active", "expired", "coming_due"):
+    for category in ("in_force", "active", "expired", "coming_due"):
         assert f'href="/contracts?category={category}"' in html
-    assert 'href="/contracts?category=in_force"' in html
 
 
 def test_links_keep_the_chosen_department(monkeypatch):
     html = _get(monkeypatch, url="/?department=2").text
 
-    assert 'href="/contracts?category=active&amp;department=2"' in html
-    assert 'href="/contracts?ending=30&amp;department=2"' in html
+    for category in ("in_force", "active", "expired", "coming_due"):
+        assert f'href="/contracts?category={category}&amp;department=2"' in html
+    assert 'href="/contracts?ending=90&amp;department=2"' in html
     assert 'href="/contracts?notice=missed&amp;department=2"' in html
-    assert 'href="/contracts?department=2"' in html  # the Total card
+    assert 'href="/contracts?notice=upcoming&amp;department=2"' in html
 
 
-def test_money_section(monkeypatch):
+def test_money_cards_have_tooltips_instead_of_captions(monkeypatch):
     html = _get(monkeypatch).text
 
     assert 'id="money-in-force">$900,000.00<' in html
     assert 'id="money-yearly">$400,000.00<' in html
-    assert 'id="money-ending">$55,000.00<' in html
+    assert 'title="Total value of the contracts that have not ended"' in html
+    assert "money-ending" not in html and "Ending within 90 days</div>" not in html
 
 
-def test_ending_soon_list_with_day_badges(monkeypatch):
+def test_attention_is_one_list_missed_first_then_soonest(monkeypatch):
     html = _get(monkeypatch).text
-    section = html[html.index('id="ending-soon"') : html.index('id="cancel-by"')]
+    section = html[html.index('id="attention"') : html.index('id="breakdown"')]
 
-    assert "<strong>1</strong> within 30 days" in section
-    assert "<strong>2</strong> within 90 days" in section
-    assert 'href="/contracts/31">Soon Co.</a>' in section and "Synthetic Cardiology" in section
-    assert 'due-30">12 days<' in section
-    assert 'due-60">58 days<' in section
-    assert "ends Jan 5, 2027" in section
-
-
-def test_cancel_by_list_shows_missed_and_upcoming_differently(monkeypatch):
-    html = _get(monkeypatch).text
-    section = html[html.index('id="cancel-by"') : html.index('id="breakdown"')]
-
-    assert "<strong>1</strong> missed" in section
-    assert 'due-missed" title="Cancel-by date was Nov 20, 2026">Missed Nov 20, 2026<' in section
+    order = [section.index(name) for name in ("Missed Co.", "Soon Co.", "Upcoming Co.", "Later Co.")]
+    assert order == sorted(order)
+    assert "Cancel-by missed Nov 20, 2026" in section and "due-missed" in section
     assert "Cancel by Dec 20, 2026" in section and "renews Jan 20, 2027" in section
-    assert "will renew" in section
+    assert "Ends in 12 days" in section and "ends Jan 5, 2027" in section
+    assert "Ends in 58 days" in section
+    assert "<strong>1</strong> cancel-by missed" in section
+    assert "<strong>1</strong> cancel-by due" in section
+    assert "<strong>2</strong> ending within 90 days" in section
+    assert "Synthetic Cardiology" in section  # the department shows when viewing several
+
+
+def test_attention_hides_the_department_when_one_is_chosen(monkeypatch):
+    html = _get(monkeypatch, url="/?department=2").text
+    section = html[html.index('id="attention"') : html.index('id="breakdown"')]
+
+    assert "Synthetic Cardiology" not in section
 
 
 def test_one_day_left_is_singular(monkeypatch):
@@ -137,7 +146,15 @@ def test_one_day_left_is_singular(monkeypatch):
 
     html = _get(monkeypatch, dashboard=make_dashboard(ending_soon=rows)).text
 
-    assert 'due-30">1 day<' in html
+    assert "Ends in 1 day<" in html
+
+
+def test_breakdown_is_collapsed_by_default_and_needs_no_javascript(monkeypatch):
+    html = _get(monkeypatch).text
+
+    assert re.search(r'<details class="card app-card breakdown" id="breakdown">\s*<summary>', html)
+    assert "<details class=\"card app-card breakdown\" id=\"breakdown\" open" not in html
+    assert "<script" not in html
 
 
 def test_breakdown_tables_link_to_filtered_lists_and_scale_the_bars(monkeypatch):
@@ -161,7 +178,7 @@ def test_all_zero_values_do_not_break_the_bars(monkeypatch):
 
 def test_department_table_for_a_user_with_several_departments(monkeypatch):
     html = _get(monkeypatch).text
-    section = html[html.index('id="departments"') :]
+    section = html[html.index('id="departments"') : html.index('id="breakdown"')]
 
     assert 'href="/?department=1">Synthetic Cardiology</a>' in section
     assert 'href="/?department=2">Synthetic Radiology</a>' in section
@@ -172,14 +189,14 @@ def test_department_picker_marks_the_chosen_department(monkeypatch):
     html = _get(monkeypatch, url="/?department=2").text
 
     assert '<option value="2" selected>Synthetic Radiology</option>' in html
-    assert '<h1 class="page-title mb-1">Synthetic Radiology</h1>' in html
+    assert '<h1 class="page-title mb-0">Synthetic Radiology</h1>' in html
     assert 'id="departments"' not in html  # a single department: no table of departments
 
 
 def test_single_department_user_gets_no_picker_and_their_department_as_title(monkeypatch):
     html = _get(monkeypatch, departments=DEPARTMENTS[:1], summaries=[], key="employee").text
 
-    assert '<h1 class="page-title mb-1">Synthetic Cardiology</h1>' in html
+    assert '<h1 class="page-title mb-0">Synthetic Cardiology</h1>' in html
     assert 'id="department"' not in html and 'id="departments"' not in html
 
 
@@ -331,3 +348,45 @@ def test_dashboard_converts_rows_and_rounds_money(monkeypatch):
     assert d["ending"] == {"d30": 0, "d60": 1, "d90": 1}
     assert d["notice"]["missed"] == 1 and d["by_type"] == [] and d["ending_soon"] == []
     assert date.today() and len(log) == 5
+
+
+# --- The merged "needs attention" list -----------------------------------------------------
+
+
+def _row(contract_id, days, cancel_by=None):
+    return {"contract_id": contract_id, "counterparty": f"C{contract_id}", "department": "D",
+            "end_date": date(2027, 1, 1), "days_left": days, "cancel_by": cancel_by, "value": Decimal(1)}
+
+
+def _dash(ending=(), notice=()):
+    return {"ending_soon": [_row(i, d) for i, d in ending],
+            "notice": {"missed": 0, "upcoming": 0, "rows": [_row(i, d, date(2026, 1, 1)) for i, d in notice]}}
+
+
+def test_attention_puts_missed_first_then_orders_by_days_left():
+    d = _dash(ending=[(1, 10), (2, 50)], notice=[(3, -30), (4, 20)])
+
+    items = main._attention(d)
+
+    assert [(i["contract_id"], i["kind"]) for i in items] == [
+        (3, "missed"), (1, "ending"), (4, "cancel"), (2, "ending")]
+
+
+def test_attention_lists_a_contract_once_with_its_most_urgent_reason():
+    both = _dash(ending=[(1, 40)], notice=[(1, 10)])
+    missed_and_ending = _dash(ending=[(2, 25)], notice=[(2, -95)])
+
+    assert [(i["contract_id"], i["kind"]) for i in main._attention(both)] == [(1, "cancel")]
+    assert [(i["contract_id"], i["kind"]) for i in main._attention(missed_and_ending)] == [(2, "missed")]
+
+
+def test_attention_is_limited_to_five_rows():
+    d = _dash(ending=[(i, i) for i in range(1, 6)], notice=[(10, -5), (11, 3)])
+
+    items = main._attention(d)
+
+    assert len(items) == 5 and items[0]["kind"] == "missed"
+
+
+def test_attention_of_nothing_is_empty():
+    assert main._attention(_dash()) == []

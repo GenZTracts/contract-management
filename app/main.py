@@ -168,6 +168,29 @@ def logout(request: Request):
     return RedirectResponse("/login", status_code=303)
 
 
+ATTENTION_LIMIT = 5
+
+
+def _attention(dashboard: dict) -> list[dict]:
+    """One prioritized list from the cancel-by and ending-soon lists, at most 5 rows.
+
+    Missed cancel-by dates come first (the contract will renew), then the rest by how soon
+    they are due. A contract appears once, with its most urgent reason; a cancel-by date
+    always falls before the end date, so it wins over "ending soon".
+    """
+    notice = dashboard["notice"]["rows"]
+    missed = [dict(r, kind="missed") for r in notice if r["days_left"] < 0]
+    upcoming = [dict(r, kind="cancel") for r in notice if r["days_left"] >= 0]
+    ending = [dict(r, kind="ending", cancel_by=None) for r in dashboard["ending_soon"]]
+    rest = sorted(upcoming + ending, key=lambda r: (r["days_left"], r["contract_id"]))
+    items, seen = [], set()
+    for row in missed + rest:
+        if row["contract_id"] not in seen:
+            seen.add(row["contract_id"])
+            items.append(row)
+    return items[:ATTENTION_LIMIT]
+
+
 def _department_param(user: dict, raw: str | None) -> int | None:
     """The department chosen in the URL, or None. A department the user may not see is a
     404, the same as one that does not exist."""
@@ -214,6 +237,7 @@ def home(request: Request, department: str | None = None, user: dict = Depends(c
             "db_ok": True,
             "user_name": user["display_name"],
             "dashboard": dashboard,
+            "attention": _attention(dashboard),
             "title": title,
             "departments": departments,
             "department_id": department_id,

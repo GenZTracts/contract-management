@@ -189,6 +189,11 @@ def as_user(monkeypatch):
     return make
 
 
+def _in_force(html):
+    """The big number on the 'Contracts in force' card."""
+    return re.search(r'id="card-in-force".*?display-6"><a[^>]*>(\d+)<', html, re.S).group(1)
+
+
 def _list_ids(html):
     return sorted(int(i) for i in re.findall(r'href="/contracts/(\d+)"', html))
 
@@ -237,15 +242,15 @@ def test_employee_cannot_fetch_other_departments_pdf(as_user, tmp_path, monkeypa
 def test_employee_counts_only_cover_own_department(as_user):
     html = as_user("employee").get("/").text
 
-    assert 'id="card-active"' in html
-    active = re.search(r'id="card-active".*?display-6">(\d+)<', html, re.S).group(1)
+    assert 'id="card-in-force"' in html
+    active = _in_force(html)
     assert active == "2"  # Cardiology has 2 contracts; Radiology's 1 is not counted
 
 
 def test_employee_dashboard_is_their_department_with_no_picker_or_department_table(as_user):
     html = as_user("employee").get("/").text
 
-    assert '<h1 class="page-title mb-1">Synthetic Cardiology</h1>' in html
+    assert '<h1 class="page-title mb-0">Synthetic Cardiology</h1>' in html
     assert 'id="department"' not in html and 'id="departments"' not in html
     assert "Synthetic Radiology" not in html and "Synthetic Pharmacy" not in html
 
@@ -286,9 +291,9 @@ def test_global_roles_see_all_contracts(as_user, key):
     assert client.get("/contracts/10").status_code == 200
     assert client.get("/contracts/20").status_code == 200
     html = client.get("/").text
-    assert 'id="card-active"' in html
-    assert re.search(r'id="card-active".*?display-6">3<', html, re.S)
-    assert '<h1 class="page-title mb-1">All departments</h1>' in html
+    assert 'id="card-in-force"' in html
+    assert _in_force(html) == "3"
+    assert '<h1 class="page-title mb-0">All departments</h1>' in html
     picker = html[html.index('id="department"') : html.index("</select>")]
     section = html[html.index('id="departments"') :]
     for name in ("Synthetic Cardiology", "Synthetic Radiology", "Synthetic Pharmacy"):
@@ -301,8 +306,8 @@ def test_global_roles_can_pick_a_department(as_user, key):
 
     html = client.get("/?department=2").text
 
-    assert '<h1 class="page-title mb-1">Synthetic Radiology</h1>' in html
-    assert re.search(r'id="card-active".*?display-6">1<', html, re.S)
+    assert '<h1 class="page-title mb-0">Synthetic Radiology</h1>' in html
+    assert _in_force(html) == "1"
     assert 'id="departments"' not in html  # one department: no department table
     assert _list_ids(client.get("/contracts?department=2").text) == [20]
 
@@ -315,7 +320,7 @@ def test_user_with_no_department_and_no_global_role_sees_nothing(as_user):
     assert client.get("/contracts/20/pdf").status_code == 404
     html = client.get("/").text
     assert 'id="departments"' not in html and 'id="department"' not in html
-    assert re.search(r'id="card-active".*?display-6">0<', html, re.S)
+    assert _in_force(html) == "0"
     assert client.get("/?department=1").status_code == 404
 
 
