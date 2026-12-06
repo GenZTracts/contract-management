@@ -65,7 +65,8 @@ class Store:
                 rows = [r for r in rows if r["uploaded_by"] == user["user_id"]]
             if view == "review":
                 rows = [r for r in rows if r["status"] == "Needs review" and queries.can_review(user, r)]
-            return [r for r in rows if status is None or r["status"] == status]
+            wanted = (status,) if isinstance(status, str) else status
+            return [r for r in rows if not wanted or r["status"] in wanted]
 
         def get_upload_text(user, upload_id):
             row = s.rows.get(upload_id)
@@ -609,11 +610,54 @@ def test_employee_sees_the_my_uploads_banner_but_never_a_review_banner(monkeypat
     assert 'id="awaiting-review"' not in html and 'id="my-awaiting"' in html
 
 
-def test_uploads_page_offers_the_review_queue_only_to_reviewers(monkeypatch, store):
-    assert "Review queue" in _client(monkeypatch, "head").get("/uploads").text
-    assert "Review queue" in _client(monkeypatch, "admin").get("/uploads").text
-    assert "Review queue" not in _client(monkeypatch, "employee").get("/uploads").text
-    assert "Review queue" not in _client(monkeypatch, "finance").get("/uploads").text
+def test_uploads_page_has_one_filter_row_and_no_view_tabs(monkeypatch, store):
+    html = _client(monkeypatch, "employee").get("/uploads").text
+
+    for label in ("All", "Waiting for approval", "Approved", "Rejected", "Problems"):
+        assert f">{label}</a>" in html
+    assert "My uploads</a>" not in html and "Review queue" not in html
+    assert ">Processing</a>" not in html and ">Failed</a>" not in html
+    assert "Show only my uploads" in html
+
+
+def test_waiting_for_approval_means_the_review_queue_only_for_reviewers(monkeypatch, store):
+    assert 'href="/uploads?view=review"' in _client(monkeypatch, "head").get("/uploads").text
+    assert 'href="/uploads?view=review"' in _client(monkeypatch, "admin").get("/uploads").text
+    for key in ("employee", "finance"):
+        html = _client(monkeypatch, key).get("/uploads").text
+        assert 'href="/uploads?view=review"' not in html
+        assert 'href="/uploads?status=needs-review"' in html
+
+
+def test_problems_filter_shows_processing_and_failed_only(monkeypatch, store):
+    for i, status in enumerate(("Processing", "Failed", "Needs review", "Approved"), start=1):
+        _add_upload(store, i, USERS["employee"]["user_id"], CARDIOLOGY, status=status)
+
+    html = _client(monkeypatch, "employee").get("/uploads?status=problems").text
+
+    assert "/uploads/1" in html and "/uploads/2" in html
+    assert "/uploads/3" not in html and "/uploads/4" not in html
+
+
+def test_old_status_links_still_work(monkeypatch, store):
+    client = _client(monkeypatch, "employee")
+    for slug in ("needs-review", "processing", "failed", "approved", "rejected", "problems"):
+        assert client.get(f"/uploads?status={slug}").status_code == 200
+    assert client.get("/uploads?status=nonsense").status_code == 404
+
+
+def test_mine_only_link_toggles_and_keeps_the_status(monkeypatch, store):
+    client = _client(monkeypatch, "employee")
+
+    off = client.get("/uploads?status=approved").text
+    on = client.get("/uploads?view=mine&status=approved").text
+
+    assert 'href="/uploads?view=mine&amp;status=approved">Show only my uploads' in off
+    assert 'href="/uploads?status=approved">Showing only my uploads' in on
+
+
+def test_review_queue_has_no_mine_toggle(monkeypatch, store):
+    assert "my uploads" not in _client(monkeypatch, "admin").get("/uploads?view=review").text
 
 
 @pytest.mark.parametrize("key", ["employee", "finance", "nodept"])

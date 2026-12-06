@@ -335,3 +335,4 @@ strong, b { font-weight: 600; }
 .field-error { margin-top: 0.25rem; font-size: 0.85rem; color: var(--bad-text); font-weight: 600; }
 .pdf-frame-card { overflow: hidden; }
 .pdf-frame { display: block; width: 100%; height: 80vh; border: 0; }
+.mine-toggle { font-size: 0.9rem; font-weight: 500; }

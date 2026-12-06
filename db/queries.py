@@ -590,30 +590,37 @@ def retry_upload(user: dict, upload_id: int) -> bool:
 UPLOAD_VIEWS = ("mine", "review")
 
 
-def list_uploads(user: dict, status: str | None = None, view: str | None = None) -> list[dict]:
+def list_uploads(
+    user: dict, status: str | tuple | None = None, view: str | None = None
+) -> list[dict]:
     """Uploads `user` may see, newest first.
 
-    status limits to one status. view "mine" limits to the user's own uploads; view
+    status limits to one status, or to any of a tuple of statuses. view "mine" limits to the user's own uploads; view
     "review" limits to uploads waiting for review that the user may approve.
     """
-    if status is not None and status not in UPLOAD_STATUSES:
-        raise ValueError(f"Unknown upload status: {status!r}")
+    statuses = (status,) if isinstance(status, str) else tuple(status or ())
+    for each in statuses:
+        if each not in UPLOAD_STATUSES:
+            raise ValueError(f"Unknown upload status: {each!r}")
     if view is not None and view not in UPLOAD_VIEWS:
         raise ValueError(f"Unknown upload view: {view!r}")
     condition, params = visibility_condition(user, "u.department_id")
     sql = _UPLOAD_SELECT + f" WHERE {condition}"
     args = list(params)
     if view == "review":
-        status = "Needs review"
+        statuses = ("Needs review",)
         review_sql, review_params = reviewable_condition(user)
         sql += f" AND {review_sql}"
         args.extend(review_params)
     elif view == "mine":
         sql += " AND u.uploaded_by = ?"
         args.append(user["user_id"])
-    if status is not None:
+    if len(statuses) == 1:
         sql += " AND u.status = ?"
-        args.append(status)
+        args.extend(statuses)
+    elif statuses:
+        sql += " AND u.status IN (" + ", ".join("?" for _ in statuses) + ")"
+        args.extend(statuses)
     sql += " ORDER BY u.uploaded_at DESC, u.upload_id DESC"
     with get_connection() as conn:
         rows = conn.cursor().execute(sql, *args).fetchall()

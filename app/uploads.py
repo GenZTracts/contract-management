@@ -42,6 +42,17 @@ STATUS_SLUGS = {
     "approved": "Approved",
     "rejected": "Rejected",
 }
+# Old links keep working: every slug here is accepted by /uploads?status=...
+STATUS_GROUPS = {
+    "problems": ("Processing", "Failed"),
+}
+# The filter row: one entry per pill, in order. "approval" is special (see _filters).
+FILTER_PILLS = (
+    ("approval", "Waiting for approval"),
+    ("approved", "Approved"),
+    ("rejected", "Rejected"),
+    ("problems", "Problems"),
+)
 FIELD_LABELS = {
     "counterparty": "Counterparty",
     "contract_type": "Contract type",
@@ -267,6 +278,30 @@ def _review_page(request, user, upload, *, values=None, errors=None, message=Non
     )
 
 
+def _uploads_url(status: str | None = None, view: str | None = None) -> str:
+    params = [f"{k}={v}" for k, v in (("view", view), ("status", status)) if v]
+    return "/uploads" + ("?" + "&".join(params) if params else "")
+
+
+def _filters(reviewer: bool, status: str | None, view: str | None) -> list[dict]:
+    """The one row of filter pills. For a reviewer, "Waiting for approval" is the review
+    queue (only what they may approve); for everyone else it is every upload in review."""
+    pills = [{"label": "All", "href": _uploads_url(view="mine" if view == "mine" else None),
+              "active": status is None and view != "review"}]
+    for slug, label in FILTER_PILLS:
+        if slug == "approval":
+            if reviewer:
+                href, active = _uploads_url(view="review"), view == "review"
+            else:
+                href = _uploads_url("needs-review", "mine" if view == "mine" else None)
+                active = status == "needs-review"
+        else:
+            href = _uploads_url(slug, "mine" if view == "mine" else None)
+            active = status == slug and view != "review"
+        pills.append({"label": label, "href": href, "active": active})
+    return pills
+
+
 @router.get("/uploads")
 def uploads_list(
     request: Request,
@@ -274,22 +309,32 @@ def uploads_list(
     view: str | None = None,
     user: dict = Depends(current_user),
 ):
-    if status is not None and status not in STATUS_SLUGS:
+    if status is not None and status not in STATUS_SLUGS and status not in STATUS_GROUPS:
         raise HTTPException(status_code=404)
     if view is not None and view not in queries.UPLOAD_VIEWS:
         raise HTTPException(status_code=404)
     reviewer = queries.can_review_any(user)
     if view == "review" and not reviewer:
         raise HTTPException(status_code=404)  # this role has no review queue
+    selected = STATUS_GROUPS.get(status) or STATUS_SLUGS.get(status)
     try:
-        rows = queries.list_uploads(user, STATUS_SLUGS.get(status), view)
+        rows = queries.list_uploads(user, selected, view)
     except DB_ERRORS:
         log.exception("Could not load uploads")
         return _unavailable(request)
+    mine_link = None
+    if view != "review":
+        mine_on = view == "mine"
+        mine_link = {"on": mine_on, "href": _uploads_url(status, None if mine_on else "mine")}
     return templates.TemplateResponse(
         request,
         "uploads.html",
-        {"uploads": rows, "status": status, "view": view, "slugs": STATUS_SLUGS, "reviewer": reviewer},
+        {
+            "uploads": rows,
+            "view": view,
+            "filters": _filters(reviewer, status, view),
+            "mine_link": mine_link,
+        },
     )
 
 
