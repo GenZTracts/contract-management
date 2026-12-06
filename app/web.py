@@ -12,6 +12,8 @@ from fastapi.templating import Jinja2Templates
 from app import auth
 
 APP_NAME = "Gifford HealthCare Contract Management System"
+# The header logo already says Gifford, so the header shows only this part.
+APP_SUBTITLE = "Contract Management System"
 APP_DIR = Path(__file__).parent
 DEFAULT_PDF_BASE_DIR = APP_DIR.parent / "sample_contracts"
 
@@ -31,6 +33,7 @@ def display_date(value: date | None) -> str:
 
 templates = Jinja2Templates(directory=APP_DIR / "templates")
 templates.env.globals["APP_NAME"] = APP_NAME
+templates.env.globals["APP_SUBTITLE"] = APP_SUBTITLE
 templates.env.globals["csrf_token"] = auth.csrf_token
 templates.env.filters["money"] = lambda v: f"${v:,.2f}"
 templates.env.filters["display_date"] = display_date

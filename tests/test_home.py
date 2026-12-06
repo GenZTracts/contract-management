@@ -38,7 +38,8 @@ def test_home_page_shows_app_name_in_navbar_and_title(monkeypatch):
 
     assert main.APP_NAME == "Gifford HealthCare Contract Management System"
     assert f"<title>Dashboard | {main.APP_NAME}</title>" in html
-    assert f'class="app-brand" href="/">{main.APP_NAME}</a>' in html
+    assert 'class="app-brand" href="/">Contract Management System</a>' in html
+    assert "Gifford HealthCare Contract" not in html.split("</header>")[0].split("</title>")[1]
 
 
 def test_home_page_shows_welcome_name(monkeypatch):
