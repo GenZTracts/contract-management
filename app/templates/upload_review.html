@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+{% block title %}Upload #{{ upload.upload_id }}{% endblock %}
+{% block head %}
+  {% if upload.status == "Processing" %}<meta http-equiv="refresh" content="5">{% endif %}
+{% endblock %}
+
+{% macro badge(name) -%}
+  {% set c = confidence.get(name) %}
+  {% if c == "high" %}<span class="conf conf-high">Found</span>
+  {% elif c == "medium" %}<span class="conf conf-medium">Check</span>
+  {% elif c == "not found" %}<span class="conf conf-missing">Not found: fill in</span>{% endif %}
+{%- endmacro %}
+
+{% macro help(name) -%}
+  {% if errors.get(name) %}<div class="field-error" id="{{ name }}-error">{{ errors[name] }}</div>{% endif %}
+  {% if evidence.get(name) %}<div class="evidence">From the PDF: &ldquo;{{ evidence[name] }}&rdquo;</div>{% endif %}
+{%- endmacro %}
+
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+  <h1 class="page-title mb-0">Upload #{{ upload.upload_id }}: {{ upload.original_filename }}</h1>
+  <span class="status-badge status-{{ upload.status | lower | replace(' ', '-') }}">{{ upload.status }}</span>
+</div>
+<p class="text-muted small mb-3">
+  {{ upload.department }} &middot; uploaded by {{ upload.uploaded_by_name }} on {{ upload.uploaded_at.date() | display_date }}
+  {% if upload.page_count %}&middot; {{ upload.page_count }} page{{ "" if upload.page_count == 1 else "s" }}{% endif %}
+  {% if upload.extraction_method %}&middot; read as {{ {"text": "text", "ocr": "scanned (OCR)", "mixed": "text and scanned (OCR)"}[upload.extraction_method] }}{% endif %}
+</p>
+
+{% if message %}<div class="info-panel mb-3" role="status">{{ message }}</div>{% endif %}
+
+{% if upload.status == "Processing" %}
+  <div class="info-panel" role="status">
+    <strong>Reading the PDF&hellip;</strong> Scanned contracts take up to a minute.
+    This page refreshes by itself.
+  </div>
+  {% if can_edit %}
+  <form method="post" action="/uploads/{{ upload.upload_id }}/retry" class="mt-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+    <button class="btn btn-sm btn-outline-secondary" type="submit">Still processing after 15 minutes? Start again</button>
+  </form>
+  {% endif %}
+
+{% elif upload.status == "Failed" %}
+  <div class="error-panel" role="alert">
+    <strong>The PDF could not be read.</strong> {{ upload.extraction_error }}
+  </div>
+  {% if can_edit %}
+  <form method="post" action="/uploads/{{ upload.upload_id }}/retry" class="mt-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+    <button class="btn btn-primary" type="submit">Try again</button>
+  </form>
+  {% endif %}
+
+{% elif upload.status == "Approved" %}
+  <div class="info-panel" role="status">
+    Approved by {{ upload.reviewed_by_name }} on {{ upload.reviewed_at.date() | display_date }}.
+    <a href="/contracts/{{ upload.contract_id }}">Open the contract</a>.
+  </div>
+
+{% elif upload.status == "Rejected" %}
+  <div class="error-panel" role="status">
+    Rejected by {{ upload.reviewed_by_name }} on {{ upload.reviewed_at.date() | display_date }}:
+    {{ upload.rejection_reason }}
+  </div>
+{% endif %}
+
+{% if upload.status not in ("Processing", "Failed") %}
+<div class="row g-4 mt-1">
+  <div class="col-12 col-xl-6">
+    <div class="card app-card pdf-frame-card">
+      <iframe class="pdf-frame" src="/uploads/{{ upload.upload_id }}/pdf" title="The uploaded PDF"></iframe>
+    </div>
+    <p class="small mt-2">
+      <a href="/uploads/{{ upload.upload_id }}/pdf" target="_blank" rel="noopener">Open the PDF in a new tab</a>
+      &middot; <a href="/uploads/{{ upload.upload_id }}/text" target="_blank" rel="noopener">See the text read from it</a>
+    </p>
+  </div>
+
+  <div class="col-12 col-xl-6">
+    {% if warnings and upload.status == "Needs review" %}
+    <div class="warn-panel mb-3" role="note">
+      <strong>Check before approving:</strong>
+      <ul class="mb-0">{% for w in warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+
+    {% set editable = can_edit and upload.status == "Needs review" %}
+    <form method="post" action="/uploads/{{ upload.upload_id }}/save" class="card app-card review-form">
+      <div class="card-body">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+      <fieldset {% if not editable %}disabled{% endif %}>
+
+      <div class="mb-3">
+        <label class="form-label" for="counterparty">{{ labels.counterparty }}</label> {{ badge("counterparty") }}
+        <input class="form-control" id="counterparty" name="counterparty" maxlength="200" value="{{ values.counterparty }}">
+        {{ help("counterparty") }}
+      </div>
+
+      <div class="row g-3 mb-3">
+        <div class="col-sm-6">
+          <label class="form-label" for="contract_type">{{ labels.contract_type }}</label> {{ badge("contract_type") }}
+          <select class="form-select" id="contract_type" name="contract_type">
+            <option value="">Choose a type</option>
+            {% for t in contract_types %}
+            <option value="{{ t }}" {% if values.contract_type == t %}selected{% endif %}>{{ t }}</option>
+            {% endfor %}
+          </select>
+          {{ help("contract_type") }}
+        </div>
+        <div class="col-sm-6">
+          <label class="form-label" for="department_id">{{ labels.department_id }}</label> {{ badge("department") }}
+          <select class="form-select" id="department_id" name="department_id">
+            {% for d in departments %}
+            <option value="{{ d.department_id }}" {% if values.department_id == d.department_id | string %}selected{% endif %}>{{ d.name }}</option>
+            {% endfor %}
+          </select>
+          {{ help("department_id") }}
+        </div>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label" for="services">{{ labels.services }}</label> {{ badge("services") }}
+        <textarea class="form-control" id="services" name="services" rows="3" maxlength="500">{{ values.services }}</textarea>
+        {{ help("services") }}
+      </div>
+
+      <div class="row g-3 mb-3">
+        <div class="col-sm-6">
+          <label class="form-label" for="start_date">{{ labels.start_date }}</label> {{ badge("start_date") }}
+          <input class="form-control" type="date" id="start_date" name="start_date" value="{{ values.start_date }}">
+          {{ help("start_date") }}
+        </div>
+        <div class="col-sm-6">
+          <label class="form-label" for="end_date">{{ labels.end_date }}</label> {{ badge("end_date") }}
+          <input class="form-control" type="date" id="end_date" name="end_date" value="{{ values.end_date }}">
+          {{ help("end_date") }}
+        </div>
+      </div>
+
+      <div class="row g-3 mb-3">
+        <div class="col-sm-6">
+          <span class="form-label d-block">{{ labels.auto_renew }}</span> {{ badge("auto_renew") }}
+          <div class="form-check form-check-inline">
+            <input class="form-check-input" type="radio" id="renew-yes" name="auto_renew" value="yes" {% if values.auto_renew == "yes" %}checked{% endif %}>
+            <label class="form-check-label" for="renew-yes">Yes</label>
+          </div>
+          <div class="form-check form-check-inline">
+            <input class="form-check-input" type="radio" id="renew-no" name="auto_renew" value="no" {% if values.auto_renew == "no" %}checked{% endif %}>
+            <label class="form-check-label" for="renew-no">No</label>
+          </div>
+          {{ help("auto_renew") }}
+        </div>
+        <div class="col-sm-6">
+          <label class="form-label" for="notice_period_days">{{ labels.notice_period_days }}</label> {{ badge("notice_period_days") }}
+          <input class="form-control" type="number" min="0" max="3650" id="notice_period_days" name="notice_period_days" value="{{ values.notice_period_days }}">
+          <div class="form-text">Only for contracts that renew automatically.</div>
+          {{ help("notice_period_days") }}
+        </div>
+      </div>
+
+      <div class="row g-3 mb-3">
+        <div class="col-sm-6">
+          <label class="form-label" for="value">{{ labels.value }}</label> {{ badge("value") }}
+          <input class="form-control" id="value" name="value" inputmode="decimal" value="{{ values.value }}">
+          {{ help("value") }}
+        </div>
+        <div class="col-sm-6">
+          <label class="form-label" for="title">{{ labels.title }}</label>
+          <input class="form-control" id="title" name="title" maxlength="200" value="{{ values.title }}">
+          <div class="form-text">Left blank, it becomes &ldquo;Counterparty, type&rdquo;.</div>
+          {{ help("title") }}
+        </div>
+      </div>
+      </fieldset>
+
+      {% if editable %}
+      <div class="d-flex flex-wrap gap-2">
+        <button class="btn btn-outline-primary" type="submit">Save changes</button>
+        {% if can_review %}
+        <button class="btn btn-success" type="submit" formaction="/uploads/{{ upload.upload_id }}/approve">Approve and add contract</button>
+        {% endif %}
+      </div>
+      {% if not can_review %}
+      <p class="form-text mt-2 mb-0">
+        Approval is done by Admin, Legal or the department's Department Head, and never by the person who uploaded it.
+      </p>
+      {% endif %}
+      {% endif %}
+      </div>
+    </form>
+
+    {% if can_review and upload.status == "Needs review" %}
+    <form method="post" action="/uploads/{{ upload.upload_id }}/reject" class="card app-card mt-3">
+      <div class="card-body">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+        <label class="form-label" for="reason">Reject this upload</label>
+        <textarea class="form-control" id="reason" name="reason" rows="2" maxlength="500" placeholder="Why it is rejected (for example: duplicate, wrong file)"></textarea>
+        {% if errors.get("reason") %}<div class="field-error">{{ errors.reason }}</div>{% endif %}
+        <button class="btn btn-outline-danger mt-2" type="submit">Reject</button>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+<p class="mt-4"><a href="/uploads">Back to uploads</a></p>
+{% endblock %}

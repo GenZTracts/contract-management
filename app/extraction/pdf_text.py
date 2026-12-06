@@ -24,6 +24,7 @@ log = logging.getLogger(__name__)
 # A page with fewer readable characters than this is treated as a scanned image.
 MIN_TEXT_CHARS = 40
 OCR_TIMEOUT_SECONDS = 600
+MAX_PAGES = 50
 
 
 class ExtractionError(Exception):
@@ -84,6 +85,8 @@ def read_pdf_text(path: Path) -> PdfText:
     pages = _read_pages(path)
     if not pages:
         raise ExtractionError("The PDF has no pages.")
+    if len(pages) > MAX_PAGES:
+        raise ExtractionError(f"The PDF has {len(pages)} pages; the limit is {MAX_PAGES}.")
     scanned = [i for i, text in enumerate(pages) if len(text.strip()) < MIN_TEXT_CHARS]
     if not scanned:
         return PdfText(pages, "text")

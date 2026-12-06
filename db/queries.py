@@ -404,6 +404,13 @@ def list_departments(user: dict) -> list[dict]:
     return [{"department_id": r.department_id, "name": r.name} for r in rows]
 
 
+def list_all_department_names() -> list[str]:
+    """Every department name. For the extraction worker only, never shown to a user."""
+    with get_connection() as conn:
+        rows = conn.cursor().execute("SELECT name FROM departments ORDER BY name").fetchall()
+    return [r.name for r in rows]
+
+
 # --- Contract uploads -----------------------------------------------------------
 # Every read for a user goes through visibility_condition on u.department_id, so an
 # upload in another department looks exactly like a missing one.
@@ -536,13 +543,20 @@ def mark_upload_failed(upload_id: int, error: str) -> None:
         conn.commit()
 
 
+# An upload still Processing after this long was interrupted (for example by a restart).
+STUCK_PROCESSING_MINUTES = 15
+
+
 def retry_upload(user: dict, upload_id: int) -> bool:
-    """Put a Failed upload the user may see back into Processing."""
+    """Put a Failed (or stuck Processing) upload the user may see back into Processing."""
     condition, params = visibility_condition(user, "u.department_id")
     sql = f"""
         UPDATE u SET status = 'Processing', extraction_error = NULL
         FROM contract_uploads AS u
-        WHERE u.upload_id = ? AND u.status = 'Failed' AND {condition}
+        WHERE u.upload_id = ? AND {condition}
+          AND (u.status = 'Failed'
+               OR (u.status = 'Processing'
+                   AND u.uploaded_at < DATEADD(MINUTE, -{STUCK_PROCESSING_MINUTES}, SYSUTCDATETIME())))
     """
     with get_connection() as conn:
         count = conn.cursor().execute(sql, upload_id, *params).rowcount

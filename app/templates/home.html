@@ -43,6 +43,15 @@
     </div>
   </div>
 
+  <a class="stat-link mb-4 d-block" href="/uploads?status=needs-review" id="awaiting-review">
+    <div class="card app-card review-banner">
+      <div class="card-body d-flex align-items-center justify-content-between">
+        <span class="review-count"><strong>{{ awaiting_review }}</strong> uploaded contract{{ "" if awaiting_review == 1 else "s" }} awaiting review</span>
+        <span class="btn btn-sm btn-outline-primary">Open review queue</span>
+      </div>
+    </div>
+  </a>
+
   <h2 class="section-title">Departments</h2>
   <div class="card app-card" id="departments">
     {% if departments %}

@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Upload a contract{% endblock %}
+{% block content %}
+<h1 class="page-title">Upload a contract</h1>
+
+{% if error %}
+  <div class="error-panel mb-3" role="alert">{{ error }}</div>
+{% endif %}
+
+{% if not departments %}
+  <p class="text-muted">You do not have a department you can upload contracts for.</p>
+{% else %}
+<div class="card app-card upload-card"><div class="card-body">
+  <form method="post" action="/uploads/new" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+    <div class="mb-3">
+      <label class="form-label" for="department_id">Department</label>
+      <select class="form-select" id="department_id" name="department_id" required>
+        {% if departments | length > 1 %}<option value="">Choose a department</option>{% endif %}
+        {% for d in departments %}
+        <option value="{{ d.department_id }}" {% if selected == d.department_id | string %}selected{% endif %}>{{ d.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="file">Contract PDF</label>
+      <input class="form-control" type="file" id="file" name="file" accept=".pdf,application/pdf" required>
+      <div class="form-text">
+        One PDF, up to 25 MB and 50 pages. Typed and scanned contracts both work; scanned
+        pages are read with OCR. Handwriting is read where possible, and anything that
+        cannot be read is left for you to fill in.
+      </div>
+    </div>
+    <button class="btn btn-primary" type="submit">Upload and read fields</button>
+    <a class="btn btn-link" href="/uploads">Cancel</a>
+  </form>
+</div></div>
+<p class="text-muted mt-3 small">
+  After the upload, the fields are read from the PDF. Then a reviewer checks them and approves
+  the contract. Nothing is added to the contracts list until it is approved.
+</p>
+{% endif %}
+{% endblock %}

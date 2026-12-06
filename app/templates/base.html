@@ -6,6 +6,7 @@
   <title>{% block title %}Home{% endblock %} | {{ APP_NAME }}</title>
   <link rel="stylesheet" href="{{ url_for('static', path='css/bootstrap.min.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}">
+  {% block head %}{% endblock %}
 </head>
 <body>
   <header class="app-header">
@@ -15,6 +16,8 @@
       <nav class="app-nav" aria-label="Main">
         <a href="/">Dashboard</a>
         <a href="/contracts">Contracts</a>
+        <a href="/uploads">Uploads</a>
+        <a href="/uploads/new">Upload a contract</a>
       </nav>
       <div class="app-user">
         <span class="app-user-name">{{ request.state.user.display_name }}</span>

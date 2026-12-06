@@ -1,32 +1,33 @@
 import logging
-import os
 import secrets
-from datetime import date
-from pathlib import Path
 
 import pyodbc
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
-from app import auth
+from app import auth, uploads
 from app.auth import NotAuthenticated, current_user, guard
 from app.config import SESSION_MAX_AGE_SECONDS, get_secret_key, session_https_only
+from app.web import (  # noqa: F401  (APP_DIR, display_date, pdf_base_dir are used by tests)
+    APP_DIR,
+    APP_NAME,
+    display_date,
+    pdf_base_dir,
+    safe_pdf_path,
+    templates,
+)
 from db.queries import (
     CATEGORY_NAMES,
+    count_uploads_awaiting_review,
     get_contract,
     get_contract_counts,
     get_contract_pdf_path,
     list_contracts,
     list_departments_with_counts,
 )
-
-APP_NAME = "Gifford HealthCare Contract Management System"
-APP_DIR = Path(__file__).parent
-DEFAULT_PDF_BASE_DIR = APP_DIR.parent / "sample_contracts"
 
 # Read first: the app refuses to start without a usable SECRET_KEY.
 SECRET_KEY = get_secret_key()
@@ -42,54 +43,33 @@ app.add_middleware(
     https_only=session_https_only(),
 )
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
-templates = Jinja2Templates(directory=APP_DIR / "templates")
-templates.env.globals["APP_NAME"] = APP_NAME
-templates.env.globals["csrf_token"] = auth.csrf_token
-templates.env.filters["money"] = lambda v: f"${v:,.2f}"
-
-MONTHS = (
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec",
-)  # fixed names, so the server locale never matters
-
-
-def display_date(value: date | None) -> str:
-    """The one place the display format is defined: 'Dec 31, 2026'.
-
-    Display only. Sorting and category rules use the real dates in the database.
-    """
-    if value is None:
-        return ""
-    return f"{MONTHS[value.month - 1]} {value.day}, {value.year}"
-
-
-templates.env.filters["display_date"] = display_date
+app.include_router(uploads.router)
 log = logging.getLogger(__name__)
 
 
 ERROR_PAGES = {
     403: ("Request rejected", "The form could not be verified. Go back, reload the page and try again."),
+    409: ("Not done", "This item changed in the meantime. Reload the page and try again."),
+    413: ("File too large", "The file is too large to upload."),
     503: ("Unavailable", "The service is temporarily unavailable. Try again shortly."),
 }
+# A 403 whose detail starts with this is a permission message written for the user
+# (app/uploads.py); it is shown as is. Other 403s (the CSRF check) show the generic text.
+PERMISSION_DETAIL_PREFIX = "You cannot"
 
 
 @app.exception_handler(StarletteHTTPException)
 async def http_error(request: Request, exc: StarletteHTTPException):
-    # HTML pages for 404, 403 and 503; any other error becomes a plain-text response.
+    # HTML pages for 404, 403, 409, 413 and 503; anything else becomes plain text.
     if exc.status_code == 404:
         return templates.TemplateResponse(request, "404.html", {}, status_code=404)
     if exc.status_code in ERROR_PAGES:
         heading, message = ERROR_PAGES[exc.status_code]
+        detail = str(exc.detail or "")
+        if exc.status_code == 409 and detail and detail != "Conflict":
+            message = detail
+        if exc.status_code == 403 and detail.startswith(PERMISSION_DETAIL_PREFIX):
+            heading, message = "Not allowed", detail
         return templates.TemplateResponse(
             request,
             "error.html",
@@ -102,6 +82,26 @@ async def http_error(request: Request, exc: StarletteHTTPException):
 @app.exception_handler(NotAuthenticated)
 async def not_authenticated(request: Request, exc: NotAuthenticated):
     return RedirectResponse(auth.login_redirect_url(exc.next_url), status_code=303)
+
+
+# Room for the form fields and multipart framing around the largest allowed file.
+MAX_UPLOAD_REQUEST_BYTES = uploads.MAX_UPLOAD_BYTES + 64 * 1024
+
+
+@app.middleware("http")
+async def limit_upload_size(request: Request, call_next):
+    # Refuse an oversized upload before its body is read. A request without a
+    # Content-Length (chunked) is refused too, so the limit cannot be skipped.
+    if request.method == "POST" and request.url.path == "/uploads/new":
+        length = request.headers.get("content-length", "")
+        if not length.isdigit() or int(length) > MAX_UPLOAD_REQUEST_BYTES:
+            return templates.TemplateResponse(
+                request,
+                "error.html",
+                {"heading": "File too large", "message": "The file is larger than 25 MB."},
+                status_code=413,
+            )
+    return await call_next(request)
 
 
 @app.middleware("http")
@@ -166,12 +166,14 @@ def home(request: Request, user: dict = Depends(current_user)):
     try:
         counts = get_contract_counts(user)
         departments = list_departments_with_counts(user)
+        awaiting_review = count_uploads_awaiting_review(user)
     except (pyodbc.Error, RuntimeError):
         log.exception("Dashboard could not load")
         return templates.TemplateResponse(
             request,
             "home.html",
-            {"db_ok": False, "user_name": None, "counts": None, "departments": []},
+            {"db_ok": False, "user_name": None, "counts": None, "departments": [],
+             "awaiting_review": 0},
             status_code=503,
         )
     return templates.TemplateResponse(
@@ -182,6 +184,7 @@ def home(request: Request, user: dict = Depends(current_user)):
             "user_name": user["display_name"],
             "counts": counts,
             "departments": departments,
+            "awaiting_review": awaiting_review,
         },
     )
 
@@ -233,35 +236,6 @@ def contract_detail(
     )
 
 
-def pdf_base_dir() -> Path:
-    """The folder PDFs are read from: PDF_BASE_DIR, or sample_contracts if unset.
-
-    Read on every call. A relative value is relative to the project folder.
-    """
-    value = os.environ.get("PDF_BASE_DIR", "").strip()
-    if not value:
-        return DEFAULT_PDF_BASE_DIR
-    path = Path(value)
-    return path if path.is_absolute() else APP_DIR.parent / path
-
-
-def _safe_pdf_path(stored_path: str | None) -> Path | None:
-    """The file for a stored relative path, or None if it is unsafe or missing."""
-    if not stored_path:
-        return None
-    if "\\" in stored_path or "\0" in stored_path or ".." in stored_path:
-        return None
-    if stored_path.startswith("/") or stored_path[1:2] == ":":
-        return None  # absolute, or a Windows drive path such as C:/x
-    if any(part in ("", ".") for part in stored_path.split("/")):
-        return None
-    base = pdf_base_dir().resolve()
-    target = (base / stored_path).resolve()  # follows symlinks
-    if not target.is_relative_to(base) or not target.is_file():
-        return None
-    return target
-
-
 @app.get("/contracts/{contract_id}/pdf")
 def contract_pdf(contract_id: int, user: dict = Depends(current_user)):
     # The path comes from the database, never from the URL. A contract the user
@@ -271,7 +245,7 @@ def contract_pdf(contract_id: int, user: dict = Depends(current_user)):
     except (pyodbc.Error, RuntimeError):
         log.exception("Could not load PDF path for contract %s", contract_id)
         raise HTTPException(status_code=503, detail="Database unavailable")
-    path = _safe_pdf_path(stored_path)
+    path = safe_pdf_path(stored_path)
     if path is None:
         raise HTTPException(status_code=404)
     return FileResponse(

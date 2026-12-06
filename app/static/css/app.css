@@ -180,3 +180,57 @@ body {
   max-width: 26rem;
   margin: 2rem auto;
 }
+
+/* Uploads and review */
+.info-panel, .warn-panel {
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+}
+.info-panel { background: #e8f4f4; border-color: #b6dcdc; }
+.warn-panel { background: #fff7e0; border-color: #f0d68a; }
+.review-banner .card-body { padding: 0.85rem 1.25rem; }
+.upload-card { max-width: 40rem; }
+.status-filter { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.status-filter a {
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: #fff;
+  text-decoration: none;
+}
+.status-filter a.active { background: var(--navy); border-color: var(--navy); color: #fff; }
+.status-badge {
+  display: inline-block;
+  padding: 0.15rem 0.6rem;
+  border-radius: 1rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  background: #e9ecef;
+  color: var(--text);
+}
+.status-needs-review { background: #fff3cd; color: #7a5a00; }
+.status-processing { background: #e2ecf8; color: #1d4f8c; }
+.status-approved { background: #d9f2e3; color: #1b6b3a; }
+.status-rejected, .status-failed { background: #f8dcdc; color: #8a1f1f; }
+.conf {
+  display: inline-block;
+  margin-left: 0.25rem;
+  padding: 0 0.45rem;
+  border-radius: 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  vertical-align: middle;
+}
+.conf-high { background: #d9f2e3; color: #1b6b3a; }
+.conf-medium { background: #fff3cd; color: #7a5a00; }
+.conf-missing { background: #f8dcdc; color: #8a1f1f; }
+.evidence {
+  margin-top: 0.25rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.field-error { margin-top: 0.25rem; font-size: 0.85rem; color: #a61b1b; font-weight: 600; }
+.pdf-frame-card { overflow: hidden; }
+.pdf-frame { display: block; width: 100%; height: 80vh; border: 0; }

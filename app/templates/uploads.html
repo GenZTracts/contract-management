@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Uploads{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <h1 class="page-title mb-0">Uploaded contracts ({{ uploads | length }})</h1>
+  <a class="btn btn-primary" href="/uploads/new">Upload a contract</a>
+</div>
+
+<nav class="status-filter mb-3" aria-label="Filter by status">
+  <a href="/uploads" {% if not status %}class="active" aria-current="page"{% endif %}>All</a>
+  {% for slug, label in slugs.items() %}
+  <a href="/uploads?status={{ slug }}" {% if status == slug %}class="active" aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+
+{% if not uploads %}
+  <p class="text-muted">No uploads found.</p>
+{% else %}
+  <div class="card app-card"><div class="table-responsive">
+  <table class="table app-table mb-0">
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>File</th>
+        <th>Counterparty</th>
+        <th>Department</th>
+        <th>Uploaded by</th>
+        <th>Uploaded</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for u in uploads %}
+      <tr>
+        <td>{{ u.upload_id }}</td>
+        <td><a href="/uploads/{{ u.upload_id }}">{{ u.original_filename }}</a></td>
+        <td>{{ u.counterparty or "" }}</td>
+        <td>{{ u.department }}</td>
+        <td>{{ u.uploaded_by_name }}</td>
+        <td>{{ u.uploaded_at.date() | display_date }}</td>
+        <td><span class="status-badge status-{{ u.status | lower | replace(' ', '-') }}">{{ u.status }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div></div>
+{% endif %}
+{% endblock %}
