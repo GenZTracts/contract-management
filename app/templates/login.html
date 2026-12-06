@@ -2,6 +2,7 @@
 {% block title %}Sign in{% endblock %}
 {% block content %}
 <div class="login-wrap">
+  <img class="login-logo" src="{{ url_for('static', path='img/gifford-logo.png') }}" alt="Gifford Health Care" width="293" height="52">
   <h1 class="page-title">Sign in</h1>
   {% if error %}
     <div class="error-panel" role="alert">{{ error }}</div>

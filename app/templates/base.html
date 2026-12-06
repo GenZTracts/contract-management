@@ -4,6 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Home{% endblock %} | {{ APP_NAME }}</title>
+  <meta name="theme-color" content="#005f2f">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="{{ url_for('static', path='fonts/LibreFranklin-400.woff2') }}">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="{{ url_for('static', path='fonts/LibreFranklin-600.woff2') }}">
   <link rel="stylesheet" href="{{ url_for('static', path='css/bootstrap.min.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}">
   {% block head %}{% endblock %}
@@ -11,7 +14,10 @@
 <body>
   <header class="app-header">
     <div class="container app-header-inner">
-      <a class="app-brand" href="/">{{ APP_NAME }}</a>
+      <div class="app-brand-group">
+        <a class="app-logo" href="/" tabindex="-1" aria-hidden="true"><img src="{{ url_for('static', path='img/gifford-logo-white.png') }}" alt="" width="225" height="40"></a>
+        <a class="app-brand" href="/">{{ APP_NAME }}</a>
+      </div>
       {% if request.state.user %}
       <nav class="app-nav" aria-label="Main">
         <a href="/">Dashboard</a>
