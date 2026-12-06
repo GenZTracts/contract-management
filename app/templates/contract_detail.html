@@ -10,6 +10,17 @@
   <a class="badge-link" href="/contracts?status={{ c.status|lower }}" title="Show all {{ c.status|lower }} contracts"><span class="status-badge status-{{ c.status|lower }} status-large">{{ c.status }}</span></a>
 </div>
 
+<section class="bank-card timer-card" aria-label="Timer">
+  <div class="timer-label">Time left on this contract</div>
+  {% if c.countdown.kind == "today" %}
+  <div class="timer-big timer-{{ c.status|lower }}">Ends today</div>
+  {% else %}
+  <div class="timer-big timer-{{ c.status|lower }}">{{ c.countdown.days|abs }} <span class="timer-unit">{{ "day" if c.countdown.days|abs == 1 else "days" }} {{ "ago" if c.countdown.kind == "past" else "left" }}</span></div>
+  <div class="timer-breakdown">{{ c.countdown.breakdown }}</div>
+  {% endif %}
+  <div class="timer-sub">{% if c.countdown.kind == "past" %}Ended{% else %}Ends{% endif %} on {{ c.end_date.isoformat() }}{% if c.days_until_start > 0 %} &middot; starts in {{ c.days_until_start }} days{% endif %}</div>
+</section>
+
 <div class="detail-grid">
 
   <section class="bank-card detail-card" aria-label="Overview">

@@ -4,6 +4,7 @@ Department visibility rules will be written once, here, and nowhere else.
 Every query is parameterized; never build SQL from user input.
 """
 
+import calendar
 import csv
 from datetime import date, timedelta
 from decimal import Decimal
@@ -104,6 +105,58 @@ def contract_status(end_date: date, today: date) -> str:
 
 STATUS_RANK = {"Expired": 0, "Expiring": 1, "Active": 2}
 STATUS_FILTERS = ("active", "expiring", "expired")
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
+def _add_months(d: date, months: int) -> date:
+    """`d` plus whole months. The day is trimmed to fit short months (Jan 31 -> Feb 28)."""
+    index = d.year * 12 + (d.month - 1) + months
+    year, month = divmod(index, 12)
+    month += 1
+    return date(year, month, min(d.day, calendar.monthrange(year, month)[1]))
+
+
+def calendar_gap(start: date, end: date) -> tuple[int, int, int]:
+    """Whole years, months and days from `start` to `end` (start <= end).
+
+    Counts the most whole months that fit, then the days left over.
+    """
+    months = (end.year - start.year) * 12 + end.month - start.month
+    if _add_months(start, months) > end:
+        months -= 1
+    days = (end - _add_months(start, months)).days
+    years, months = divmod(months, 12)
+    return years, months, days
+
+
+def countdown(end_date: date, today: date) -> dict:
+    """The timer for one contract. Counted in days, as of `today`.
+
+    text:      short form for the table ("57 days left", "Ended 5 days ago")
+    breakdown: years, months and days, for the contract page
+    """
+    days = (end_date - today).days
+    if days == 0:
+        return {
+            "days": 0,
+            "kind": "today",
+            "text": "Ends today",
+            "breakdown": "Ends today",
+        }
+    past = days < 0
+    near, far = (end_date, today) if past else (today, end_date)
+    y, m, d = calendar_gap(near, far)
+    parts = [_plural(n, w) for n, w in ((y, "year"), (m, "month"), (d, "day")) if n]
+    span = _plural(abs(days), "day")
+    return {
+        "days": days,
+        "kind": "past" if past else "future",
+        "text": f"Ended {span} ago" if past else f"{span} left",
+        "breakdown": ", ".join(parts) + (" ago" if past else " left"),
+    }
 
 
 def contract_status_counts(
@@ -307,6 +360,7 @@ def get_contract(
         "term_days": term_days,
         "term_months": round(term_days / 30.4375),
         "days_remaining": (c["end_date"] - today).days,
+        "countdown": countdown(c["end_date"], today),
         "days_until_start": (c["start_date"] - today).days,
         "progress_pct": min(max(elapsed / term_days * 100, 0.0), 100.0),
         "annual_value": c["value"] / Decimal(term_days) * Decimal("365.25"),
@@ -319,7 +373,15 @@ def get_contract(
     }
 
 
-SORT_COLUMNS = ("department", "contract_type", "vendor", "end_date", "status", "value")
+SORT_COLUMNS = (
+    "department",
+    "contract_type",
+    "vendor",
+    "end_date",
+    "time_left",
+    "status",
+    "value",
+)
 DEFAULT_SORT = "end_date"
 DEFAULT_ORDER = "asc"
 
@@ -348,6 +410,7 @@ def list_contracts_for_table(
     today = today or date.today()
     for c in contracts:
         c["status"] = contract_status(c["end_date"], today)
+        c["countdown"] = countdown(c["end_date"], today)
     wanted = (status or "").strip().lower()
     if wanted in STATUS_FILTERS:
         contracts = [c for c in contracts if c["status"].lower() == wanted]
@@ -355,6 +418,8 @@ def list_contracts_for_table(
     def key(c):
         if sort == "status":  # Expired, then Expiring, then Active
             return STATUS_RANK[c["status"]]
+        if sort == "time_left":  # least time left first, which is end date order
+            return c["end_date"]
         v = c[sort]
         return v.lower() if isinstance(v, str) else v
 
