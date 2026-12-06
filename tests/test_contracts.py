@@ -236,3 +236,71 @@ def test_coming_due_state_gets_its_own_badge_class(monkeypatch):
     html = _get(monkeypatch, lambda user, category=None, **kw: rows).text
 
     assert '<span class="status-badge status-coming-due">Coming due</span>' in html
+
+
+# --- Paging ------------------------------------------------------------------------------------
+
+
+def _paged(monkeypatch, url, total=25):
+    """A list that has `total` contracts: asks the count and returns one page of rows."""
+    seen = {}
+
+    def rows(user, category=None, **kw):
+        seen["list"] = (category, kw)
+        size = min(main.PAGE_SIZE, max(0, total - (kw["page"] - 1) * main.PAGE_SIZE))
+        return FAKE_ROWS[:1] * size
+
+    def count(user, category=None, **kw):
+        seen["count"] = (category, kw)
+        return total
+
+    monkeypatch.setattr(main, "list_contracts", rows)
+    monkeypatch.setattr(main, "count_contracts", count)
+    return logged_in_client(monkeypatch).get(url), seen
+
+
+def test_first_page_of_several_shows_the_pager_and_counts_with_the_same_filters(monkeypatch):
+    response, seen = _paged(monkeypatch, "/contracts?category=active&q=lease")
+
+    assert response.status_code == 200
+    assert "Showing 1&ndash;10 of 25" in response.text and "Page 1 of 3" in response.text
+    assert 'rel="next" href="/contracts?category=active&amp;q=lease&amp;page=2"' in response.text
+    assert "disabled" in response.text  # Previous is greyed out on page 1
+    assert seen["count"][0] == "active" and seen["count"][1]["search"] == "lease"
+    assert "sort" not in seen["count"][1] and "page" not in seen["count"][1]
+
+
+def test_last_page_has_a_partial_range_and_no_next(monkeypatch):
+    response, _ = _paged(monkeypatch, "/contracts?page=3")
+
+    assert "Showing 21&ndash;25 of 25" in response.text and "Page 3 of 3" in response.text
+    assert 'rel="next"' not in response.text and 'rel="prev" href="/contracts?page=2"' in response.text
+
+
+def test_a_page_past_the_end_or_a_bad_page_is_404(monkeypatch):
+    assert _paged(monkeypatch, "/contracts?page=4")[0].status_code == 404
+    for bad in ("0", "abc", "-1", ""):
+        assert _paged(monkeypatch, f"/contracts?page={bad}")[0].status_code == 404
+
+
+def test_sorting_keeps_filters_and_goes_back_to_page_one(monkeypatch):
+    response, _ = _paged(monkeypatch, "/contracts?q=lease&page=2")
+
+    assert 'href="/contracts?q=lease&amp;sort=counterparty&amp;dir=asc"' in response.text
+
+
+def test_sorted_page_links_keep_the_sort(monkeypatch):
+    response, seen = _paged(monkeypatch, "/contracts?sort=value&dir=desc")
+
+    assert 'rel="next" href="/contracts?sort=value&amp;dir=desc&amp;page=2"' in response.text
+    assert seen["list"][1]["sort"] == "value" and seen["list"][1]["direction"] == "desc"
+
+
+def test_a_short_first_page_needs_no_count_query(monkeypatch):
+    def must_not_count(user, category=None, **kw):
+        raise AssertionError("not needed")
+
+    monkeypatch.setattr(main, "list_contracts", lambda user, category=None, **kw: FAKE_ROWS)
+    monkeypatch.setattr(main, "count_contracts", must_not_count)
+
+    assert logged_in_client(monkeypatch).get("/contracts").status_code == 200

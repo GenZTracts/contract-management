@@ -100,12 +100,12 @@ ADMIN = {"role": "Admin", "department_id": None}
 @pytest.mark.parametrize(
     "call,expected_params",
     [
-        (lambda: queries.list_contracts(EMPLOYEE), (7, 0, 25)),
-        (lambda: queries.list_contracts(EMPLOYEE, "expired"), (7, 0, 25)),
+        (lambda: queries.list_contracts(EMPLOYEE), (7, 0, queries.PAGE_SIZE)),
+        (lambda: queries.list_contracts(EMPLOYEE, "expired"), (7, 0, queries.PAGE_SIZE)),
         (lambda: queries.get_contract(EMPLOYEE, 5), (5, 7)),
         (lambda: queries.get_contract_pdf_path(EMPLOYEE, 5), (5, 7)),
         (lambda: queries.list_department_summaries(EMPLOYEE), (7,)),
-        (lambda: queries.list_contracts(EMPLOYEE, department_id=7), (7, 7, 0, 25)),
+        (lambda: queries.list_contracts(EMPLOYEE, department_id=7), (7, 7, 0, queries.PAGE_SIZE)),
     ],
 )
 def test_scoped_queries_bind_the_department_as_a_parameter(monkeypatch, call, expected_params):
@@ -172,7 +172,7 @@ def test_global_role_queries_have_no_department_parameter(monkeypatch):
     queries.list_contracts(ADMIN)
     queries.get_contract(ADMIN, 5)
 
-    assert log[0][1] == (0, 25)  # only the paging parameters
+    assert log[0][1] == (0, queries.PAGE_SIZE)  # only the paging parameters
     assert log[1][1] == (5,)
 
 
@@ -355,7 +355,7 @@ def test_list_filters_are_bound_as_parameters_after_the_visibility_params(monkey
 
     sql, params = log[0]
     assert "department_id = ? AND c.department_id = ?" in sql
-    assert params == (7, 7, "x'; DROP TABLE contracts;--", "Acme", 30, 0, 25)
+    assert params == (7, 7, "x'; DROP TABLE contracts;--", "Acme", 30, 0, queries.PAGE_SIZE)
     assert "DROP TABLE" not in sql and "Acme" not in sql
 
 
@@ -392,7 +392,7 @@ def test_search_words_are_bound_escaped_and_each_must_match(monkeypatch):
 
     sql, params = log[0]
     assert sql.count("LIKE ? ESCAPE") == 4 * 5 and "DROP TABLE" not in sql
-    assert params[0] == 7 and params[1] == "%50\\%\\_%" and params[-2:] == (0, 25)
+    assert params[0] == 7 and params[1] == "%50\\%\\_%" and params[-2:] == (0, queries.PAGE_SIZE)
     assert log[1][1] == (7,) + ("%50\\%%",) * 4  # the count uses the same filters
 
 

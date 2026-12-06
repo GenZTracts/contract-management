@@ -529,7 +529,7 @@ SORT_COLUMNS = {
 }
 SORT_DIRECTIONS = {"asc": "ASC", "desc": "DESC"}
 DEFAULT_SORT, DEFAULT_DIRECTION = "end_date", "asc"
-PAGE_SIZE = 25
+PAGE_SIZE = 10
 SEARCH_COLUMNS = ("c.counterparty", "c.services", "c.contract_type", "c.title")
 MAX_SEARCH_WORDS = 5
 

@@ -329,7 +329,6 @@ def contracts(
     department_id = _department_param(user, department)
     search = " ".join((q or "").split())[:MAX_SEARCH_LENGTH] or None
     filters = {
-        "category": category,
         "department_id": department_id,
         "contract_type": contract_type or None,
         "counterparty": counterparty or None,
@@ -345,10 +344,8 @@ def contracts(
             raise HTTPException(status_code=404)  # no such department
         types = list_contract_types(user)
         rows = list_contracts(
-            user, filters.pop("category"), **filters,
-            sort=sort, direction=direction, page=page_number,
+            user, category, **filters, sort=sort, direction=direction, page=page_number
         )
-        filters["category"] = category
         # A first page that is not full is everything: no second query needed.
         if page_number == 1 and len(rows) < PAGE_SIZE:
             total = len(rows)
