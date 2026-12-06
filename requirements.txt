@@ -9,3 +9,7 @@ ruff==0.8.6
 argon2-cffi==25.1.0
 itsdangerous==2.2.0
 python-multipart==0.0.33
+pdfplumber==0.11.4
+ocrmypdf==16.10.4
+# ocrmypdf 16.10 calls Pdf.check(), which pikepdf 10 removed.
+pikepdf==9.11.0
