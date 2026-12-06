@@ -25,3 +25,8 @@ def _no_real_database(monkeypatch):
     monkeypatch.setattr(queries, "get_connection", refuse)
     monkeypatch.setattr(main, "count_uploads_awaiting_review", lambda user: 0)
     monkeypatch.setattr(main, "count_my_uploads_awaiting_review", lambda user: 0)
+    from tests.helpers import empty_dashboard
+
+    monkeypatch.setattr(main, "get_dashboard", lambda user, department_id=None: empty_dashboard())
+    monkeypatch.setattr(main, "list_departments", lambda user: [])
+    monkeypatch.setattr(main, "list_department_summaries", lambda user: [])

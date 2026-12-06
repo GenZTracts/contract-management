@@ -4,6 +4,8 @@ Department visibility rules are written once, here (visibility_condition), and n
 Every query is parameterized; never build SQL from user input.
 """
 
+from decimal import Decimal
+
 from db.connection import get_connection
 
 
@@ -155,36 +157,195 @@ def reviewable_condition(user: dict | None, column: str = "u.department_id") -> 
 
 # --- Departments ---------------------------------------------------------------
 
-LIST_DEPARTMENTS_SELECT = """
-    SELECT d.name, COUNT(c.contract_id) AS contract_count
-    FROM departments AS d
-    LEFT JOIN contracts AS c ON c.department_id = d.department_id
+CATEGORY_CONDITIONS = {
+    "expired": "c.end_date < CAST(GETDATE() AS DATE)",
+    "coming_due": (
+        "c.end_date >= CAST(GETDATE() AS DATE)"
+        " AND c.end_date <= DATEADD(DAY, 90, CAST(GETDATE() AS DATE))"
+    ),
+    "active": "c.end_date > DATEADD(DAY, 90, CAST(GETDATE() AS DATE))",
+}
+
+CATEGORY_NAMES = {
+    "active": "Active",
+    "expired": "Expired",
+    "coming_due": "Coming due",
+    "in_force": "In force",  # list only: Active plus Coming due
+}
+
+
+# --- Dashboard ----------------------------------------------------------------------
+# Every date rule of the dashboard is here, written once. "Today" is the database date.
+# An "in force" contract has not ended yet (Active plus Coming due). The cancel-by date
+# of an auto-renewing contract is its end date minus its notice period.
+
+TODAY = "CAST(GETDATE() AS DATE)"
+IN_FORCE = f"c.end_date >= {TODAY}"
+ENDING_WINDOWS = (30, 60, 90)  # days; fixed constants, also the only values /contracts accepts
+TERM_DAYS = "(DATEDIFF(DAY, c.start_date, c.end_date) + 1)"
+# Yearly cost: the value spread over the term's years, never over less than one year.
+YEARLY_COST = f"CASE WHEN {TERM_DAYS} <= 365 THEN c.value ELSE c.value * 365.0 / {TERM_DAYS} END"
+CANCEL_BY = "DATEADD(DAY, -c.notice_period_days, c.end_date)"
+_NOTICE_APPLIES = f"c.auto_renew = 1 AND c.notice_period_days IS NOT NULL AND {IN_FORCE}"
+NOTICE_CONDITIONS = {
+    # The cancel-by date has passed but the contract still runs: it will renew.
+    "missed": f"{_NOTICE_APPLIES} AND {CANCEL_BY} < {TODAY}",
+    "upcoming": (
+        f"{_NOTICE_APPLIES} AND {CANCEL_BY} >= {TODAY}"
+        f" AND {CANCEL_BY} <= DATEADD(DAY, 90, {TODAY})"
+    ),
+}
+
+
+def _ending_within(days: int) -> str:
+    """days is one of ENDING_WINDOWS, never user text."""
+    if days not in ENDING_WINDOWS:
+        raise ValueError(f"Unknown window: {days!r}")
+    return f"{IN_FORCE} AND c.end_date <= DATEADD(DAY, {days}, {TODAY})"
+
+
+def _scope(user: dict, department_id: int | None) -> tuple[str, tuple]:
+    """The visibility condition, narrowed to one department when one is chosen."""
+    condition, params = visibility_condition(user)
+    if department_id is not None:
+        condition += " AND c.department_id = ?"
+        params = (*params, department_id)
+    return condition, params
+
+
+def _money(value) -> Decimal:
+    return Decimal(value or 0).quantize(Decimal("0.01"))
+
+
+DASHBOARD_TOTALS_SQL = (
+    "SELECT COUNT(*) AS total, "
+    + ", ".join(
+        f"COUNT(CASE WHEN {cond} THEN 1 END) AS {name}" for name, cond in CATEGORY_CONDITIONS.items()
+    )
+    + ", "
+    + ", ".join(
+        f"COUNT(CASE WHEN {_ending_within(n)} THEN 1 END) AS ending_{n}" for n in ENDING_WINDOWS
+    )
+    + f", COALESCE(SUM(CASE WHEN {IN_FORCE} THEN c.value END), 0) AS in_force_value"
+    + f", COALESCE(SUM(CASE WHEN {IN_FORCE} THEN {YEARLY_COST} END), 0) AS yearly_cost"
+    + f", COALESCE(SUM(CASE WHEN {CATEGORY_CONDITIONS['coming_due']} THEN c.value END), 0)"
+    + " AS ending_value"
+    + f", COUNT(CASE WHEN {NOTICE_CONDITIONS['missed']} THEN 1 END) AS notice_missed"
+    + f", COUNT(CASE WHEN {NOTICE_CONDITIONS['upcoming']} THEN 1 END) AS notice_upcoming"
+    + " FROM contracts AS c"
+)
+ENDING_SOON_SQL = f"""
+    SELECT TOP 5 c.contract_id, c.counterparty, d.name AS department, c.end_date, c.value,
+           DATEDIFF(DAY, {TODAY}, c.end_date) AS days_left
+    FROM contracts AS c
+    JOIN departments AS d ON d.department_id = c.department_id
 """
-LIST_DEPARTMENTS_TAIL = """
-    GROUP BY d.department_id, d.name
-    ORDER BY d.name
+CANCEL_BY_SQL = f"""
+    SELECT TOP 5 c.contract_id, c.counterparty, d.name AS department, c.end_date,
+           {CANCEL_BY} AS cancel_by, DATEDIFF(DAY, {TODAY}, {CANCEL_BY}) AS days_left
+    FROM contracts AS c
+    JOIN departments AS d ON d.department_id = c.department_id
 """
+BY_TYPE_SQL = "SELECT c.contract_type, COUNT(*) AS n, SUM(c.value) AS total FROM contracts AS c"
+TOP_COUNTERPARTIES_SQL = (
+    "SELECT TOP 5 c.counterparty, COUNT(*) AS n, SUM(c.value) AS total FROM contracts AS c"
+)
 
 
-def build_departments_sql(condition: str) -> str:
-    """The departments SQL with a visibility condition from visibility_condition()."""
-    return f"{LIST_DEPARTMENTS_SELECT} WHERE {condition} {LIST_DEPARTMENTS_TAIL}"
+def get_dashboard(user: dict, department_id: int | None = None) -> dict:
+    """The dashboard numbers for what `user` may see, optionally for one department.
+
+    The caller checks that the user may see `department_id` (can_see_department); the
+    queries also keep the visibility condition, so a department outside the user's
+    scope gives zeros, never data.
+    """
+    condition, params = _scope(user, department_id)
+    with get_connection() as conn:
+        cur = conn.cursor()
+        t = cur.execute(f"{DASHBOARD_TOTALS_SQL} WHERE {condition}", *params).fetchone()
+        soon = cur.execute(
+            f"{ENDING_SOON_SQL} WHERE {condition} AND {_ending_within(90)}"
+            " ORDER BY c.end_date, c.contract_id",
+            *params,
+        ).fetchall()
+        notice = cur.execute(
+            f"{CANCEL_BY_SQL} WHERE {condition} AND "
+            f"({NOTICE_CONDITIONS['missed']} OR {NOTICE_CONDITIONS['upcoming']})"
+            f" ORDER BY {CANCEL_BY}, c.contract_id",
+            *params,
+        ).fetchall()
+        by_type = cur.execute(
+            f"{BY_TYPE_SQL} WHERE {condition} AND {IN_FORCE}"
+            " GROUP BY c.contract_type ORDER BY SUM(c.value) DESC, c.contract_type",
+            *params,
+        ).fetchall()
+        top = cur.execute(
+            f"{TOP_COUNTERPARTIES_SQL} WHERE {condition} AND {IN_FORCE}"
+            " GROUP BY c.counterparty ORDER BY SUM(c.value) DESC, c.counterparty",
+            *params,
+        ).fetchall()
+    return {
+        "counts": {
+            "total": t.total, "active": t.active, "coming_due": t.coming_due, "expired": t.expired,
+        },
+        "money": {
+            "in_force_value": _money(t.in_force_value),
+            "yearly_cost": _money(t.yearly_cost),
+            "ending_value": _money(t.ending_value),
+        },
+        "ending": {f"d{n}": getattr(t, f"ending_{n}") for n in ENDING_WINDOWS},
+        "ending_soon": [
+            {"contract_id": r.contract_id, "counterparty": r.counterparty,
+             "department": r.department, "end_date": r.end_date, "value": r.value,
+             "days_left": r.days_left}
+            for r in soon
+        ],
+        "notice": {
+            "missed": t.notice_missed,
+            "upcoming": t.notice_upcoming,
+            "rows": [
+                {"contract_id": r.contract_id, "counterparty": r.counterparty,
+                 "department": r.department, "end_date": r.end_date,
+                 "cancel_by": r.cancel_by, "days_left": r.days_left}
+                for r in notice
+            ],
+        },
+        "by_type": [
+            {"contract_type": r.contract_type, "count": r.n, "value": _money(r.total)}
+            for r in by_type
+        ],
+        "top_counterparties": [
+            {"counterparty": r.counterparty, "count": r.n, "value": _money(r.total)}
+            for r in top
+        ],
+    }
 
 
-def list_departments_with_counts(user: dict) -> list[dict]:
-    """The departments `user` may see, each with its number of contracts, by name.
+DEPARTMENT_SUMMARY_SQL = (
+    "SELECT d.department_id, d.name, COUNT(c.contract_id) AS total, "
+    + ", ".join(
+        f"COUNT(CASE WHEN {cond} THEN 1 END) AS {name}" for name, cond in CATEGORY_CONDITIONS.items()
+    )
+    + f", COALESCE(SUM(CASE WHEN {IN_FORCE} THEN c.value END), 0) AS in_force_value"
+    + " FROM departments AS d LEFT JOIN contracts AS c ON c.department_id = d.department_id"
+)
 
-    Departments with no contracts are included (LEFT JOIN). A scoped user sees
-    only their own department; a user with no access sees none.
+
+def list_department_summaries(user: dict) -> list[dict]:
+    """The departments `user` may see with their contract counts and in-force value, by name.
+
+    Departments with no contracts are included (LEFT JOIN).
     """
     condition, params = visibility_condition(user, "d.department_id")
+    sql = f"{DEPARTMENT_SUMMARY_SQL} WHERE {condition} GROUP BY d.department_id, d.name ORDER BY d.name"
     with get_connection() as conn:
-        rows = (
-            conn.cursor()
-            .execute(build_departments_sql(condition), *params)
-            .fetchall()
-        )
-    return [{"name": r.name, "contract_count": r.contract_count} for r in rows]
+        rows = conn.cursor().execute(sql, *params).fetchall()
+    return [
+        {"department_id": r.department_id, "name": r.name, "total": r.total,
+         "active": r.active, "coming_due": r.coming_due, "expired": r.expired,
+         "in_force_value": _money(r.in_force_value)}
+        for r in rows
+    ]
 
 
 # --- Loader queries -----------------------------------------------------------
@@ -283,71 +444,70 @@ def insert_contract(
 # counts add up to the total. They are fixed constants, never built from user
 # input. The dashboard counts and the filtered list both use them, so the two
 # cannot disagree.
-CATEGORY_CONDITIONS = {
-    "expired": "c.end_date < CAST(GETDATE() AS DATE)",
-    "coming_due": (
-        "c.end_date >= CAST(GETDATE() AS DATE)"
-        " AND c.end_date <= DATEADD(DAY, 90, CAST(GETDATE() AS DATE))"
-    ),
-    "active": "c.end_date > DATEADD(DAY, 90, CAST(GETDATE() AS DATE))",
-}
-
-CATEGORY_NAMES = {
-    "active": "Active",
-    "expired": "Expired",
-    "coming_due": "Coming due",
-}
-
-CONTRACT_COUNTS_SQL = (
-    "SELECT "
-    + ", ".join(
-        f"COUNT(CASE WHEN {cond} THEN 1 END) AS {name}"
-        for name, cond in CATEGORY_CONDITIONS.items()
-    )
-    + " FROM contracts AS c"
-)
-
-
-def get_contract_counts(user: dict) -> dict:
-    """Counts of active, expired and coming-due contracts `user` may see, in one query."""
-    condition, params = visibility_condition(user)
-    sql = f"{CONTRACT_COUNTS_SQL} WHERE {condition}"
-    with get_connection() as conn:
-        row = conn.cursor().execute(sql, *params).fetchone()
-    return {
-        "active": row.active,
-        "expired": row.expired,
-        "coming_due": row.coming_due,
-    }
-
 
 # --- Contract list and detail -------------------------------------------------
 
-LIST_CONTRACTS_SQL = """
+LIST_CONTRACTS_SQL = f"""
     SELECT c.contract_id, c.counterparty, c.contract_type,
-           d.name AS department, c.end_date, c.value, c.status
+           d.name AS department, c.end_date, c.value, c.status,
+           CASE WHEN c.auto_renew = 1 AND c.notice_period_days IS NOT NULL
+                THEN {CANCEL_BY} END AS cancel_by
     FROM contracts AS c
     JOIN departments AS d ON d.department_id = c.department_id
 """
 LIST_CONTRACTS_ORDER = " ORDER BY c.end_date, c.contract_id"
+NOTICE_FILTERS = tuple(NOTICE_CONDITIONS)
+# In force = not ended yet; a list-only category (the dashboard money is about these).
+LIST_CATEGORY_CONDITIONS = {**CATEGORY_CONDITIONS, "in_force": IN_FORCE}
 
 
-def build_list_sql(condition: str, category: str | None = None) -> str:
-    """The list SQL: the visibility condition, plus one fixed category condition."""
-    if category is not None and category not in CATEGORY_CONDITIONS:
+def build_list_sql(condition: str, category: str | None = None, extra: str = "") -> str:
+    """The list SQL: the visibility condition, one fixed category condition, and `extra`
+    (fixed SQL pieces from list_contracts, each starting with AND)."""
+    if category is not None and category not in LIST_CATEGORY_CONDITIONS:
         raise ValueError(f"Unknown category: {category!r}")
     where = f" WHERE {condition}"
     if category is not None:
-        where += f" AND {CATEGORY_CONDITIONS[category]}"
-    return LIST_CONTRACTS_SQL + where + LIST_CONTRACTS_ORDER
+        where += f" AND {LIST_CATEGORY_CONDITIONS[category]}"
+    return LIST_CONTRACTS_SQL + where + extra + LIST_CONTRACTS_ORDER
 
 
-def list_contracts(user: dict, category: str | None = None) -> list[dict]:
-    """Contracts `user` may see, soonest end date first, optionally in one category."""
-    condition, params = visibility_condition(user)
-    sql = build_list_sql(condition, category)
+def list_contracts(
+    user: dict,
+    category: str | None = None,
+    *,
+    department_id: int | None = None,
+    contract_type: str | None = None,
+    counterparty: str | None = None,
+    ending_within: int | None = None,
+    notice: str | None = None,
+) -> list[dict]:
+    """Contracts `user` may see, soonest end date first.
+
+    Optional filters, all combined with AND: one category, one department, an exact
+    contract type or counterparty, "ends within N days" (N in ENDING_WINDOWS) and a
+    cancel-by state ("missed" or "upcoming"). Values are bound as parameters.
+    """
+    condition, params = _scope(user, department_id)
+    extra, extra_params = "", []
+    if contract_type is not None:
+        extra += " AND c.contract_type = ?"
+        extra_params.append(contract_type)
+    if counterparty is not None:
+        extra += " AND c.counterparty = ?"
+        extra_params.append(counterparty)
+    if ending_within is not None:
+        if ending_within not in ENDING_WINDOWS:
+            raise ValueError(f"Unknown window: {ending_within!r}")
+        extra += f" AND {IN_FORCE} AND c.end_date <= DATEADD(DAY, ?, {TODAY})"
+        extra_params.append(ending_within)
+    if notice is not None:
+        if notice not in NOTICE_CONDITIONS:
+            raise ValueError(f"Unknown cancel-by filter: {notice!r}")
+        extra += f" AND {NOTICE_CONDITIONS[notice]}"
+    sql = build_list_sql(condition, category, extra)
     with get_connection() as conn:
-        rows = conn.cursor().execute(sql, *params).fetchall()
+        rows = conn.cursor().execute(sql, *params, *extra_params).fetchall()
     return [
         {
             "contract_id": r.contract_id,
@@ -357,6 +517,7 @@ def list_contracts(user: dict, category: str | None = None) -> list[dict]:
             "end_date": r.end_date,
             "value": r.value,
             "status": r.status,
+            "cancel_by": r.cancel_by,
         }
         for r in rows
     ]

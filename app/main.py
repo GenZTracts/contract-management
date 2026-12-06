@@ -1,8 +1,9 @@
 import logging
 import secrets
+from urllib.parse import urlencode
 
 import pyodbc
-from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request
 from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -21,14 +22,18 @@ from app.web import (  # noqa: F401  (APP_DIR, display_date, pdf_base_dir are us
 )
 from db.queries import (
     CATEGORY_NAMES,
+    ENDING_WINDOWS,
+    NOTICE_FILTERS,
     can_review_any,
+    can_see_department,
     count_my_uploads_awaiting_review,
     count_uploads_awaiting_review,
     get_contract,
-    get_contract_counts,
     get_contract_pdf_path,
+    get_dashboard,
     list_contracts,
-    list_departments_with_counts,
+    list_department_summaries,
+    list_departments,
 )
 
 # Read first: the app refuses to start without a usable SECRET_KEY.
@@ -163,11 +168,27 @@ def logout(request: Request):
     return RedirectResponse("/login", status_code=303)
 
 
+def _department_param(user: dict, raw: str | None) -> int | None:
+    """The department chosen in the URL, or None. A department the user may not see is a
+    404, the same as one that does not exist."""
+    if raw is None or raw == "":
+        return None
+    if not raw.isdigit() or not can_see_department(user, int(raw)):
+        raise HTTPException(status_code=404)
+    return int(raw)
+
+
 @app.get("/")
-def home(request: Request, user: dict = Depends(current_user)):
+def home(request: Request, department: str | None = None, user: dict = Depends(current_user)):
+    department_id = _department_param(user, department)
     try:
-        counts = get_contract_counts(user)
-        departments = list_departments_with_counts(user)
+        dashboard = get_dashboard(user, department_id)
+        departments = list_departments(user)
+        summaries = (
+            list_department_summaries(user)
+            if department_id is None and len(departments) > 1
+            else []
+        )
         awaiting_review = count_uploads_awaiting_review(user)
         my_awaiting = count_my_uploads_awaiting_review(user)
     except (pyodbc.Error, RuntimeError):
@@ -175,18 +196,28 @@ def home(request: Request, user: dict = Depends(current_user)):
         return templates.TemplateResponse(
             request,
             "home.html",
-            {"db_ok": False, "user_name": None, "counts": None, "departments": [],
+            {"db_ok": False, "user_name": None, "dashboard": None, "departments": [],
              "awaiting_review": 0, "my_awaiting": 0, "reviewer": False},
             status_code=503,
         )
+    names = {d["department_id"]: d["name"] for d in departments}
+    if department_id is not None:
+        if department_id not in names:  # a global role may "see" any id, but it must exist
+            raise HTTPException(status_code=404)
+        title = names[department_id]
+    else:
+        title = departments[0]["name"] if len(departments) == 1 else "All departments"
     return templates.TemplateResponse(
         request,
         "home.html",
         {
             "db_ok": True,
             "user_name": user["display_name"],
-            "counts": counts,
+            "dashboard": dashboard,
+            "title": title,
             "departments": departments,
+            "department_id": department_id,
+            "summaries": summaries,
             "awaiting_review": awaiting_review,
             "my_awaiting": my_awaiting,
             "reviewer": can_review_any(user),
@@ -194,29 +225,82 @@ def home(request: Request, user: dict = Depends(current_user)):
     )
 
 
+def _filter_chips(params: dict, department_names: dict) -> list[dict]:
+    """One removable chip per active filter on the contracts list. `params` holds only
+    the filters that are set; each chip links to the same list without its own filter."""
+    labels = {
+        "category": lambda v: CATEGORY_NAMES[v],
+        "department": lambda v: department_names.get(int(v), "Department"),
+        "type": lambda v: f"Type: {v}",
+        "counterparty": lambda v: f"Counterparty: {v}",
+        "ending": lambda v: f"Ends within {v} days",
+        "notice": lambda v: "Cancel-by date missed" if v == "missed" else "Cancel-by date within 90 days",
+    }
+    chips = []
+    for key, label in labels.items():
+        if key in params:
+            rest = {k: v for k, v in params.items() if k != key}
+            chips.append({"label": label(params[key]), "href": "/contracts" + ("?" + urlencode(rest) if rest else "")})
+    return chips
+
+
 @app.get("/contracts")
 def contracts(
     request: Request,
     category: str | None = None,
+    department: str | None = None,
+    contract_type: str | None = Query(None, alias="type"),
+    counterparty: str | None = None,
+    ending: str | None = None,
+    notice: str | None = None,
     user: dict = Depends(current_user),
 ):
     if category is not None and category not in CATEGORY_NAMES:
         raise HTTPException(status_code=404)
+    if ending is not None and not (ending.isdigit() and int(ending) in ENDING_WINDOWS):
+        raise HTTPException(status_code=404)
+    if notice is not None and notice not in NOTICE_FILTERS:
+        raise HTTPException(status_code=404)
+    department_id = _department_param(user, department)
     heading = CATEGORY_NAMES[category] if category else "All"
+    chosen = {
+        k: str(v)
+        for k, v in (
+            ("category", category), ("department", department_id), ("type", contract_type),
+            ("counterparty", counterparty), ("ending", ending), ("notice", notice),
+        )
+        if v not in (None, "")
+    }
     try:
-        rows = list_contracts(user, category)
+        names = {d["department_id"]: d["name"] for d in list_departments(user)} if department_id else {}
+        if department_id and department_id not in names:
+            raise HTTPException(status_code=404)  # no such department
+        rows = list_contracts(
+            user, category,
+            department_id=department_id,
+            contract_type=contract_type or None,
+            counterparty=counterparty or None,
+            ending_within=int(ending) if ending else None,
+            notice=notice,
+        )
     except (pyodbc.Error, RuntimeError):
         log.exception("Could not load contracts")
         return templates.TemplateResponse(
             request,
             "contracts.html",
-            {"db_ok": False, "contracts": [], "heading": heading},
+            {"db_ok": False, "contracts": [], "heading": heading, "chips": []},
             status_code=503,
         )
     return templates.TemplateResponse(
         request,
         "contracts.html",
-        {"db_ok": True, "contracts": rows, "heading": heading},
+        {
+            "db_ok": True,
+            "contracts": rows,
+            "heading": heading,
+            "chips": _filter_chips(chosen, names),
+            "show_cancel_by": notice is not None,
+        },
     )
 
 

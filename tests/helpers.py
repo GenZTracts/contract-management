@@ -107,13 +107,21 @@ class Row:
 
 
 def _allowed(sql: str, params: tuple):
-    """The department ids the executed SQL allows, or None for all."""
-    if "1 = 1" in sql:
-        return None
+    """The department ids the executed SQL allows, or None for all.
+
+    Mirrors the SQL: the visibility condition and an optional chosen department are
+    ANDed, so a scoped user who asks for another department gets nothing.
+    """
     if "1 = 0" in sql:
         return set()
-    if "department_id = ?" in sql:
-        return {params[-1]}
+    n = sql.count("department_id = ?")
+    if n:
+        allowed = {params[-1]}
+        for extra in params[-n:-1]:
+            allowed &= {extra}
+        return allowed
+    if "1 = 1" in sql:
+        return None
     raise AssertionError(f"query has no visibility condition: {sql}")
 
 
@@ -121,15 +129,23 @@ class FakeCursor:
     def execute(self, sql, *params):
         allowed = _allowed(sql, params)
         visible = [c for c in CONTRACTS if allowed is None or c["department_id"] in allowed]
-        if "COUNT(CASE" in sql:
-            self._rows = [Row(active=len(visible), expired=0, coming_due=0)]
-        elif "FROM departments AS d" in sql:
+        if "FROM departments AS d" in sql:
             depts = [d for d in DEPARTMENTS if allowed is None or d["department_id"] in allowed]
             self._rows = [
-                Row(name=d["name"],
-                    contract_count=sum(c["department_id"] == d["department_id"] for c in CONTRACTS))
+                Row(department_id=d["department_id"], name=d["name"], expired=0, coming_due=0,
+                    in_force_value=Decimal(0),
+                    total=sum(c["department_id"] == d["department_id"] for c in CONTRACTS),
+                    active=sum(c["department_id"] == d["department_id"] for c in CONTRACTS))
                 for d in depts
             ]
+        elif "AS ending_30" in sql:  # the dashboard totals
+            self._rows = [Row(
+                total=len(visible), active=len(visible), expired=0, coming_due=0,
+                ending_30=0, ending_60=0, ending_90=0, in_force_value=Decimal(0),
+                yearly_cost=Decimal(0), ending_value=Decimal(0), notice_missed=0, notice_upcoming=0,
+            )]
+        elif "AS days_left" in sql or "GROUP BY c.contract_type" in sql or "GROUP BY c.counterparty" in sql:
+            self._rows = []  # the dashboard lists and breakdowns
         elif "SELECT c.pdf_path" in sql:
             self._rows = [Row(pdf_path=c["pdf_path"]) for c in visible if c["contract_id"] == params[0]]
         elif "c.title" in sql:
@@ -138,7 +154,7 @@ class FakeCursor:
             self._rows = [
                 Row(contract_id=c["contract_id"], counterparty=c["counterparty"],
                     contract_type="supplies", department=c["department"],
-                    end_date=date(2027, 1, 1), value=Decimal("1"), status="Approved")
+                    end_date=date(2027, 1, 1), value=Decimal("1"), status="Approved", cancel_by=None)
                 for c in visible
             ]
         else:
@@ -174,3 +190,44 @@ class FakeConnection:
 
 def install_fake_contracts(monkeypatch) -> None:
     monkeypatch.setattr(queries, "get_connection", lambda: FakeConnection())
+    # conftest fakes the dashboard queries; these tests run the real ones on the fake table.
+    for name in ("get_dashboard", "list_departments", "list_department_summaries"):
+        monkeypatch.setattr(main, name, getattr(queries, name))
+
+
+# --- Dashboard fixtures ---------------------------------------------------------------
+
+
+def make_dashboard(**overrides) -> dict:
+    """A dashboard dict like queries.get_dashboard returns. Overrides replace top-level keys."""
+    base = {
+        "counts": {"total": 12, "active": 7, "coming_due": 2, "expired": 3},
+        "money": {"in_force_value": Decimal("900000.00"), "yearly_cost": Decimal("400000.00"),
+                  "ending_value": Decimal("55000.00")},
+        "ending": {"d30": 1, "d60": 2, "d90": 2},
+        "ending_soon": [
+            {"contract_id": 31, "counterparty": "Soon Co.", "department": "Synthetic Cardiology",
+             "end_date": date(2027, 1, 5), "value": Decimal("20000.00"), "days_left": 12},
+            {"contract_id": 32, "counterparty": "Later Co.", "department": "Synthetic Radiology",
+             "end_date": date(2027, 2, 20), "value": Decimal("35000.00"), "days_left": 58},
+        ],
+        "notice": {"missed": 1, "upcoming": 1, "rows": [
+            {"contract_id": 33, "counterparty": "Missed Co.", "department": "Synthetic Cardiology",
+             "end_date": date(2027, 1, 20), "cancel_by": date(2026, 11, 20), "days_left": -16},
+            {"contract_id": 34, "counterparty": "Upcoming Co.", "department": "Synthetic Radiology",
+             "end_date": date(2027, 3, 1), "cancel_by": date(2026, 12, 20), "days_left": 14},
+        ]},
+        "by_type": [{"contract_type": "supplies", "count": 3, "value": Decimal("600000.00")},
+                    {"contract_type": "maintenance", "count": 2, "value": Decimal("300000.00")}],
+        "top_counterparties": [{"counterparty": "Big Supplier Inc.", "count": 2, "value": Decimal("500000.00")}],
+    }
+    return {**base, **overrides}
+
+
+def empty_dashboard() -> dict:
+    return make_dashboard(
+        counts={"total": 0, "active": 0, "coming_due": 0, "expired": 0},
+        money={"in_force_value": Decimal("0.00"), "yearly_cost": Decimal("0.00"), "ending_value": Decimal("0.00")},
+        ending={"d30": 0, "d60": 0, "d90": 0}, ending_soon=[],
+        notice={"missed": 0, "upcoming": 0, "rows": []}, by_type=[], top_counterparties=[],
+    )

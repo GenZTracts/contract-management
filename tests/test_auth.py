@@ -212,8 +212,6 @@ def test_deactivated_user_is_signed_out_on_next_request(monkeypatch, client):
 
 def test_pages_are_not_cached(monkeypatch):
     client = logged_in_client(monkeypatch)
-    monkeypatch.setattr(main, "get_contract_counts", lambda user: {"active": 0, "expired": 0, "coming_due": 0})
-    monkeypatch.setattr(main, "list_departments_with_counts", lambda user: [])
 
     assert client.get("/").headers["cache-control"] == "no-store"
     assert client.get("/login", follow_redirects=False).headers["cache-control"] == "no-store"
@@ -225,8 +223,6 @@ def test_pages_are_not_cached(monkeypatch):
 
 def test_navbar_shows_name_role_and_logout_button(monkeypatch):
     client = logged_in_client(monkeypatch, "head")
-    monkeypatch.setattr(main, "get_contract_counts", lambda user: {"active": 0, "expired": 0, "coming_due": 0})
-    monkeypatch.setattr(main, "list_departments_with_counts", lambda user: [])
 
     html = client.get("/").text
 
@@ -237,7 +233,7 @@ def test_navbar_shows_name_role_and_logout_button(monkeypatch):
 
 def test_logout_ends_the_session(monkeypatch):
     client = logged_in_client(monkeypatch)
-    monkeypatch.setattr(main, "list_contracts", lambda user, category=None: [])
+    monkeypatch.setattr(main, "list_contracts", lambda user, category=None, **kw: [])
     token = csrf_from(client.get("/contracts").text)
 
     response = client.post("/logout", data={"csrf_token": token}, follow_redirects=False)
@@ -249,7 +245,7 @@ def test_logout_ends_the_session(monkeypatch):
 
 def test_logout_needs_a_csrf_token(monkeypatch):
     client = logged_in_client(monkeypatch)
-    monkeypatch.setattr(main, "list_contracts", lambda user, category=None: [])
+    monkeypatch.setattr(main, "list_contracts", lambda user, category=None, **kw: [])
 
     assert client.post("/logout", follow_redirects=False).status_code == 403
     assert client.get("/contracts", follow_redirects=False).status_code == 200  # still signed in
@@ -297,7 +293,7 @@ def test_login_post_with_no_session_at_all_is_rejected(client):
 
 
 def test_csrf_token_is_replaced_at_login(monkeypatch, client):
-    monkeypatch.setattr(main, "list_contracts", lambda user, category=None: [])
+    monkeypatch.setattr(main, "list_contracts", lambda user, category=None, **kw: [])
     old = csrf_from(client.get("/login").text)
     login(client, "admin")
     new = csrf_from(client.get("/contracts").text)

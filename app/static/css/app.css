@@ -371,3 +371,40 @@ strong, b { font-weight: 600; }
 .mine-toggle.on { border-color: var(--brand); background: var(--tint); color: var(--brand-dark); }
 .mine-toggle.on .mine-track { background: var(--brand); }
 .mine-toggle.on .mine-knob { left: 1.15rem; }
+
+/* Dashboard */
+.dept-picker { display: flex; align-items: center; gap: 0.5rem; }
+.dept-picker .form-select { width: auto; min-width: 12rem; }
+.money-card { border-top: 4px solid var(--accent); transition: box-shadow 0.15s; }
+a.stat-link:hover .money-card { box-shadow: var(--shadow-raised); }
+.money-figure { color: var(--brand); font-size: 1.75rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.attention-title { color: var(--brand-dark); font-size: 1rem; font-weight: 600; margin-bottom: 0.5rem; }
+.window-links { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; font-size: 0.9rem; margin-bottom: 0.75rem; }
+.attention-list { list-style: none; margin: 0; padding: 0; }
+.attention-list li {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: 0.6rem 0; border-top: 1px solid var(--border-soft);
+}
+.due-badge {
+  white-space: nowrap; border-radius: var(--radius-pill); padding: 0.1rem 0.7rem;
+  font-size: 0.8rem; font-weight: 600;
+}
+.due-30 { background: var(--bad-bg); color: var(--bad-text); }
+.due-60 { background: var(--warn-bg); color: var(--warn-text); }
+.due-90 { background: var(--border-soft); color: var(--text); }
+.due-missed { background: var(--bad-text); color: #fff; }
+.bar-table td { vertical-align: middle; border-color: var(--border-soft); }
+.bar-cell { width: 35%; }
+.bar { width: 100%; height: 0.6rem; border: 0; border-radius: var(--radius-pill); background: var(--border-soft); overflow: hidden; }
+.bar::-webkit-progress-bar { background: var(--border-soft); }
+.bar::-webkit-progress-value { background: var(--brand); border-radius: var(--radius-pill); }
+.bar::-moz-progress-bar { background: var(--brand); border-radius: var(--radius-pill); }
+
+/* Filter chips on the contracts list */
+.filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.chip {
+  display: inline-block; padding: 0.2rem 0.75rem; border-radius: var(--radius-pill);
+  background: var(--tint-strong); color: var(--brand-dark); font-size: 0.875rem; font-weight: 500; text-decoration: none;
+}
+.chip:hover { background: var(--accent); color: var(--brand-dark); }
+.chip-clear { font-size: 0.875rem; }

@@ -10,7 +10,7 @@ from tests.helpers import USERS, install_fake_users
 @pytest.fixture
 def client(monkeypatch):
     install_fake_users(monkeypatch)
-    monkeypatch.setattr(main, "list_contracts", lambda user, category=None: [])
+    monkeypatch.setattr(main, "list_contracts", lambda user, category=None, **kw: [])
     return TestClient(main.app)
 
 
@@ -52,7 +52,7 @@ def test_demo_user_keeps_their_own_visibility(monkeypatch, client):
     monkeypatch.setenv("DEMO_AUTO_LOGIN", USERS["employee"]["email"])
     seen = []
     monkeypatch.setattr(
-        main, "list_contracts", lambda user, category=None: seen.append(user) or []
+        main, "list_contracts", lambda user, category=None, **kw: seen.append(user) or []
     )
 
     client.get("/contracts")

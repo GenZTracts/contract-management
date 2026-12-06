@@ -480,8 +480,6 @@ def test_uploader_cannot_reject(monkeypatch, store):
 
 def test_dashboard_shows_the_review_queue_count(monkeypatch):
     client = logged_in_client(monkeypatch, "head")
-    monkeypatch.setattr(main, "get_contract_counts", lambda u: {"active": 0, "expired": 0, "coming_due": 0})
-    monkeypatch.setattr(main, "list_departments_with_counts", lambda u: [])
     monkeypatch.setattr(main, "count_uploads_awaiting_review", lambda u: 3)
 
     html = client.get("/").text
@@ -576,8 +574,6 @@ def test_browser_file_names_are_reduced_to_a_display_name(name, expected):
 
 def _dashboard(monkeypatch, key, *, review=0, mine=0):
     client = logged_in_client(monkeypatch, key)
-    monkeypatch.setattr(main, "get_contract_counts", lambda u: {"active": 0, "expired": 0, "coming_due": 0})
-    monkeypatch.setattr(main, "list_departments_with_counts", lambda u: [])
     monkeypatch.setattr(main, "count_uploads_awaiting_review", lambda u: review)
     monkeypatch.setattr(main, "count_my_uploads_awaiting_review", lambda u: mine)
     return client.get("/").text

@@ -2,6 +2,12 @@
 {% block title %}{{ heading }} contracts{% endblock %}
 {% block content %}
 <h1 class="page-title">{{ heading }} contracts{% if db_ok %} ({{ contracts | length }}){% endif %}</h1>
+{% if chips %}
+<div class="filter-chips mb-3" aria-label="Active filters">
+  {% for chip in chips %}<a class="chip" href="{{ chip.href | replace('&', '&amp;') | safe }}" title="Remove this filter">{{ chip.label }} <span aria-hidden="true">&times;</span></a>{% endfor %}
+  <a class="chip-clear" href="/contracts">Clear all</a>
+</div>
+{% endif %}
 {% if not db_ok %}
   <div class="error-panel" role="alert">Contracts could not be loaded because the database is unavailable.</div>
 {% elif not contracts %}
@@ -15,6 +21,7 @@
         <th>Contract type</th>
         <th>Department</th>
         <th>End date</th>
+        {% if show_cancel_by %}<th>Cancel by</th>{% endif %}
         <th class="text-end">Value</th>
         <th>Status</th>
       </tr>
@@ -26,6 +33,7 @@
         <td>{{ c.contract_type }}</td>
         <td>{{ c.department }}</td>
         <td>{{ c.end_date | display_date }}</td>
+        {% if show_cancel_by %}<td>{{ c.cancel_by | display_date }}</td>{% endif %}
         <td class="text-end">{{ c.value | money }}</td>
         <td>{{ c.status }}</td>
       </tr>

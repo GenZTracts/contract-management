@@ -104,7 +104,8 @@ ADMIN = {"role": "Admin", "department_id": None}
         (lambda: queries.list_contracts(EMPLOYEE, "expired"), (7,)),
         (lambda: queries.get_contract(EMPLOYEE, 5), (5, 7)),
         (lambda: queries.get_contract_pdf_path(EMPLOYEE, 5), (5, 7)),
-        (lambda: queries.list_departments_with_counts(EMPLOYEE), (7,)),
+        (lambda: queries.list_department_summaries(EMPLOYEE), (7,)),
+        (lambda: queries.list_contracts(EMPLOYEE, department_id=7), (7, 7)),
     ],
 )
 def test_scoped_queries_bind_the_department_as_a_parameter(monkeypatch, call, expected_params):
@@ -119,17 +120,39 @@ def test_scoped_queries_bind_the_department_as_a_parameter(monkeypatch, call, ex
     assert "7" not in sql
 
 
-def test_counts_query_is_scoped_and_still_uses_database_date(monkeypatch):
+def test_dashboard_queries_are_all_scoped_and_use_database_date(monkeypatch):
     log = []
     monkeypatch.setattr(queries, "get_connection", lambda: _Conn(log))
-    monkeypatch.setattr(_Cursor, "fetchone", lambda self: helpers.Row(active=0, expired=0, coming_due=0))
+    row = helpers.Row(**{k: 0 for k in (
+        "total", "active", "coming_due", "expired", "ending_30", "ending_60", "ending_90",
+        "in_force_value", "yearly_cost", "ending_value", "notice_missed", "notice_upcoming")})
+    monkeypatch.setattr(_Cursor, "fetchone", lambda self: row)
+    monkeypatch.setattr(_Cursor, "fetchall", lambda self: [])
 
-    queries.get_contract_counts(EMPLOYEE)
+    queries.get_dashboard(EMPLOYEE)
 
-    sql, params = log[0]
-    assert "WHERE c.department_id = ?" in sql
-    assert "GETDATE()" in sql
-    assert params == (7,)
+    assert len(log) == 5  # totals, ending soon, cancel-by, by type, counterparties
+    for sql, params in log:
+        assert "WHERE c.department_id = ?" in sql
+        assert "GETDATE()" in sql or "GROUP BY" in sql
+        assert params == (7,)
+        assert "= 7" not in sql
+
+
+def test_dashboard_department_choice_is_a_parameter_and_ands_with_visibility(monkeypatch):
+    log = []
+    monkeypatch.setattr(queries, "get_connection", lambda: _Conn(log))
+    row = helpers.Row(**{k: 0 for k in (
+        "total", "active", "coming_due", "expired", "ending_30", "ending_60", "ending_90",
+        "in_force_value", "yearly_cost", "ending_value", "notice_missed", "notice_upcoming")})
+    monkeypatch.setattr(_Cursor, "fetchone", lambda self: row)
+    monkeypatch.setattr(_Cursor, "fetchall", lambda self: [])
+
+    queries.get_dashboard(EMPLOYEE, 9)
+
+    for sql, params in log:
+        assert "c.department_id = ? AND c.department_id = ?" in sql
+        assert params == (7, 9)  # the employee's own department AND the chosen one: no rows
 
 
 def test_category_filter_is_combined_with_visibility(monkeypatch):
@@ -219,13 +242,27 @@ def test_employee_counts_only_cover_own_department(as_user):
     assert active == "2"  # Cardiology has 2 contracts; Radiology's 1 is not counted
 
 
-def test_departments_card_shows_only_own_department(as_user):
+def test_employee_dashboard_is_their_department_with_no_picker_or_department_table(as_user):
     html = as_user("employee").get("/").text
-    section = html[html.index('id="departments"') :]
 
-    assert "Synthetic Cardiology" in section
-    assert "Synthetic Radiology" not in section
-    assert "Synthetic Pharmacy" not in section
+    assert '<h1 class="page-title mb-1">Synthetic Cardiology</h1>' in html
+    assert 'id="department"' not in html and 'id="departments"' not in html
+    assert "Synthetic Radiology" not in html and "Synthetic Pharmacy" not in html
+
+
+def test_employee_asking_for_another_departments_dashboard_gets_404(as_user):
+    client = as_user("employee")
+
+    assert client.get("/?department=2").status_code == 404
+    assert client.get("/?department=2").text == client.get("/?department=9999").text
+    assert client.get("/?department=1").status_code == 200  # their own is fine
+
+
+def test_employee_cannot_filter_the_list_to_another_department(as_user):
+    client = as_user("employee")
+
+    assert client.get("/contracts?department=2").status_code == 404
+    assert _list_ids(client.get("/contracts?department=1").text) == [10, 11]
 
 
 def test_second_department_employee_sees_the_other_one(as_user):
@@ -251,9 +288,23 @@ def test_global_roles_see_all_contracts(as_user, key):
     html = client.get("/").text
     assert 'id="card-active"' in html
     assert re.search(r'id="card-active".*?display-6">3<', html, re.S)
+    assert '<h1 class="page-title mb-1">All departments</h1>' in html
+    picker = html[html.index('id="department"') : html.index("</select>")]
     section = html[html.index('id="departments"') :]
     for name in ("Synthetic Cardiology", "Synthetic Radiology", "Synthetic Pharmacy"):
-        assert name in section
+        assert name in picker and name in section
+
+
+@pytest.mark.parametrize("key", ["admin", "legal", "finance"])
+def test_global_roles_can_pick_a_department(as_user, key):
+    client = as_user(key)
+
+    html = client.get("/?department=2").text
+
+    assert '<h1 class="page-title mb-1">Synthetic Radiology</h1>' in html
+    assert re.search(r'id="card-active".*?display-6">1<', html, re.S)
+    assert 'id="departments"' not in html  # one department: no department table
+    assert _list_ids(client.get("/contracts?department=2").text) == [20]
 
 
 def test_user_with_no_department_and_no_global_role_sees_nothing(as_user):
@@ -263,8 +314,9 @@ def test_user_with_no_department_and_no_global_role_sees_nothing(as_user):
     assert client.get("/contracts/10").status_code == 404
     assert client.get("/contracts/20/pdf").status_code == 404
     html = client.get("/").text
-    assert "No departments yet." in html
+    assert 'id="departments"' not in html and 'id="department"' not in html
     assert re.search(r'id="card-active".*?display-6">0<', html, re.S)
+    assert client.get("/?department=1").status_code == 404
 
 
 def test_filtered_list_is_also_scoped(as_user):
@@ -285,3 +337,24 @@ def test_main_routes_pass_the_session_user_to_the_queries(monkeypatch):
 
     assert seen[0]["user_id"] == USERS["employee"]["user_id"]
     assert "password_hash" not in seen[0]
+
+
+def test_list_filters_are_bound_as_parameters_after_the_visibility_params(monkeypatch):
+    log = []
+    monkeypatch.setattr(queries, "get_connection", lambda: _Conn(log))
+
+    queries.list_contracts(
+        EMPLOYEE, "in_force", department_id=7, contract_type="x'; DROP TABLE contracts;--",
+        counterparty="Acme", ending_within=30, notice="missed",
+    )
+
+    sql, params = log[0]
+    assert "department_id = ? AND c.department_id = ?" in sql
+    assert params == (7, 7, "x'; DROP TABLE contracts;--", "Acme", 30)
+    assert "DROP TABLE" not in sql and "Acme" not in sql
+
+
+@pytest.mark.parametrize("kwargs", [{"ending_within": 45}, {"notice": "never"}])
+def test_list_rejects_values_outside_the_fixed_lists(kwargs):
+    with pytest.raises(ValueError):
+        queries.list_contracts(ADMIN, **kwargs)
