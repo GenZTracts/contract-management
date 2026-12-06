@@ -139,6 +139,17 @@ def _is_hospital(name: str) -> bool:
     return bool(HOSPITAL_WORDS.search(name))
 
 
+def _after_hospital(name: str) -> str | None:
+    """A company name with any leading hospital name cut off, or None if nothing is left.
+
+    Signature blocks put both parties on one line ("... Rural Hospital Acme Labs Inc."),
+    so a company-name match can start inside the hospital's name.
+    """
+    hits = list(HOSPITAL_WORDS.finditer(name))
+    rest = name[hits[-1].end():].strip() if hits else name
+    return rest if len(rest.split()) >= 2 else None
+
+
 def find_counterparty(body: str, approval: str) -> Finding:
     for pattern in COUNTERPARTY_PATTERNS:
         for m in re.finditer(pattern, body):
@@ -153,7 +164,7 @@ def find_counterparty(body: str, approval: str) -> Finding:
     m = re.search(r"\bContract:\s*(?P<n>[A-Z].{2,80}?)(?=\s+(?:Role|Name|Initiator)\b|$)", approval)
     if m and not _is_hospital(m.group("n")):
         return Finding(_clean_name(m.group("n")), MEDIUM, _evidence(approval, m.start(), m.end()))
-    names = [n for n in COMPANY_RE.findall(body) if not _is_hospital(n)]
+    names = [n for n in (_after_hospital(n) for n in COMPANY_RE.findall(body)) if n]
     if names:
         best = max(set(names), key=names.count)
         i = body.find(best)
@@ -452,9 +463,11 @@ def extract_fields(pages: list[str], departments: list[str]) -> Fields:
             f"The approval page lists several departments ({covered.group('d').strip()}). "
             "The department was taken from the contract itself."
         )
-    if len(body) < 200:
+    core = ("counterparty", "services", "start_date", "end_date", "auto_renew", "value")
+    missing = sum(1 for name in core if f[name].value is None)
+    if len(body) < 200 or missing >= 4:
         out.warnings.append(
-            "Very little text could be read. The PDF may be handwritten or a poor scan; "
+            "Most fields could not be read. The PDF may be handwritten or a poor scan; "
             "fill in the fields from the PDF."
         )
     return out

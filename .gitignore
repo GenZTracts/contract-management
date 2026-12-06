@@ -14,3 +14,6 @@ __pycache__/
 # OS / editor
 .DS_Store
 .idea/
+
+# Contract PDFs uploaded through the app in development (PDF_BASE_DIR/uploads)
+sample_contracts/uploads/

@@ -313,3 +313,32 @@ def test_an_unreadable_document_gives_empty_fields_and_a_warning():
     assert all(f.value is None for k, f in fields.findings.items() if k != "contract_type")
     assert fields.department.value is None
     assert any("handwritten" in w for w in fields.warnings)
+
+
+def test_counterparty_from_a_signature_line_that_starts_with_the_hospital():
+    # Real OCR output: the header table rows were lost, only the signature line has the name.
+    body = (
+        "Consulting Contract Hospital | Synthetic Valley Rural Hosptal Effective Date 1 October 2026 "
+        "The Contractor will provide advisory review. Synthetic Valley Rural Hospital Larkspur "
+        "Example Advisors Inc. By: Saoirse Hartigan By: Wren Fenwick"
+    )
+    finding = find_counterparty(body, "")
+
+    assert (finding.value, finding.confidence) == ("Larkspur Example Advisors Inc.", MEDIUM)
+
+
+def test_ocr_noise_from_handwriting_still_gets_the_handwriting_warning():
+    # Real OCR output of a handwriting-style scan: plenty of characters, no usable words.
+    noise = (
+        "NNNease os NNN a NNNOU POONNO SERNN OS T oo LOON NSN ie a eee a ae a ee ee en ee eee "
+        "ee eee eee a ai aaa aaa ema ce eae ata) ON Seo ON TON Onn eee eee OC OC NN NTaesS masa "
+        "aa a a a a a ce ca cca coc Sac"
+    )
+    fields = extract_fields([noise], DEPTS)
+
+    assert len(noise) > 200
+    assert any("handwritten" in w for w in fields.warnings)
+
+
+def test_a_normal_contract_gets_no_handwriting_warning():
+    assert not any("handwritten" in w for w in extract_fields([BODY], DEPTS).warnings)

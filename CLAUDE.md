@@ -30,4 +30,8 @@ Visibility is decided by role, in one function (`visibility_condition` in db/que
 - A user with no department and no global role sees nothing.
 - A contract outside the user's scope returns 404 (not 403) on the detail page and the PDF route.
 
-Employee and Department Head see the same contracts for now, until the approval workflow separates them.
+Employee and Department Head see the same contracts, but differ on approval of uploaded contracts:
+- Anyone who can see a department can upload a contract PDF for it.
+- Admin and Legal approve or reject any upload. A Department Head approves or rejects uploads for their own department. Employee and Finance cannot approve.
+- Nobody approves their own upload. These rules are `can_upload`, `can_review` and `can_edit_upload` in db/queries.py.
+- An uploaded contract reaches the contracts table only when a reviewer approves it.
