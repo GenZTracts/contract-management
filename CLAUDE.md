@@ -11,6 +11,11 @@ Rural hospital contract management. Built by students with mentor review. Produc
 - DocuSign Python SDK, status by polling
 - pytest and Ruff
 
+## Development scripts
+`scripts/` holds development-only helpers (they refuse to run unless `APP_ENV=development`):
+`create_dev_users`, `load_sample_contracts`, `reset_contracts` (backs up, then deletes all contracts and
+uploads) and `evaluate_extraction`. Never run them against a real database. See README.
+
 ## Rules
 1. No JavaScript.
 2. No Google-only services. The app must run unchanged in the hospital data center.
@@ -35,3 +40,16 @@ Employee and Department Head see the same contracts, but differ on approval of u
 - Admin and Legal approve or reject any upload. A Department Head approves or rejects uploads for their own department. Employee and Finance cannot approve.
 - Nobody approves their own upload. These rules are `can_upload`, `can_review` and `can_edit_upload` in db/queries.py.
 - An uploaded contract reaches the contracts table only when a reviewer approves it.
+- A file can become only one contract: `contracts.file_sha256` is unique (migration 006).
+
+Other rules that live in `db/queries.py`:
+- Only an Admin edits an approved contract (`can_edit_contract`). Department and PDF are fixed. Each edit
+  and its `contract_changes` rows are one transaction, and `contracts.version` stops stale forms overwriting.
+  Amendments and renewals are a separate flow, not edits.
+- The contracts list, the CSV export and the dashboard all use `visibility_condition`. The export has
+  the same filters as the list and writes `export_log` before sending; no log row, no download.
+- Contract state (Active, Coming due, Expired), days left, cancel-by date and yearly cost are worked out
+  in SQL from the database date, in one place (`STATE_SQL`, `CANCEL_BY`, `YEARLY_COST`). The stored
+  `status` is always "Approved" and is not shown. Do not recompute these in Python or templates.
+- Sorting and filter values come from fixed lists (`SORT_COLUMNS`, `CATEGORY_NAMES`, ...); user text is
+  only ever a bound parameter.

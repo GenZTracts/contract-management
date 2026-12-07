@@ -51,6 +51,25 @@ uvicorn app.main:app --reload
 Open http://127.0.0.1:8000 and sign in. Every page except `/login` needs a signed-in user,
 and each user sees only the contracts their role allows (see `CLAUDE.md`).
 
+## What the pages do
+
+- **Dashboard** (`/`): for one department (or all, for Admin, Legal and Finance, with a department
+  picker). It shows contracts in force, the money in force and per year, what is coming due,
+  expired contracts, cancel-by dates (missed or coming up) and a breakdown by type and
+  counterparty. The main numbers link to the matching contracts list.
+- **Contracts** (`/contracts`): search (every word must appear in the counterparty, services,
+  type or title), drop-downs for department, type and status, sortable columns, a Cancel by
+  column and 10 contracts per page. **Export CSV** downloads every contract matching the
+  current search and filters (up to 10,000), for the same people who can see them.
+- **Contract page** (`/contracts/{id}`): the status, days left, the cancel-by date (red when
+  missed), yearly cost, where the contract came from (who uploaded and approved it), the PDF
+  and the change history. A contract outside your scope gives 404.
+- **Uploads** (`/uploads`): the review queue (see below).
+
+"Today" is always the database date. A contract is **Active** when it ends in more than 90 days,
+**Coming due** within 90 days and **Expired** after its end date. These are worked out from the
+end date; the stored `contracts.status` is always "Approved" and is not shown.
+
 ## Upload a contract
 
 Contracts get into the database by upload and review, not by hand-typing:
@@ -75,11 +94,48 @@ Who can do what:
 Nobody approves their own upload. Uploaded files are stored under `PDF_BASE_DIR/uploads/`
 (in development `sample_contracts/uploads/`, which git ignores).
 
+**A file can only become one contract.** Each contract keeps the SHA-256 of its PDF and the
+database refuses a second contract with the same hash (`uq_contracts_file_sha256`). The upload
+page also refuses a file that is already a contract, and approval reports it if two uploads of
+the same file race.
+
+## Correct a contract
+
+An **Admin** can correct an approved contract (typos and mistakes) with the **Edit** button on
+the contract page: title, counterparty, type, services, dates, auto-renew, notice days and value.
+The department and the PDF cannot be changed. Amendments and renewals are not edits and will
+come through the renewal flow, which is not built yet.
+
+Every change is saved with a row in `contract_changes` (who, when, old value, new value) in the
+same transaction, and the history shows on the contract page to anyone who can see it. Each
+contract has a `version`; if someone else edits first, your form is refused with a message
+instead of overwriting their change.
+
+## Audit log of exports
+
+Every CSV export writes one row to `export_log` (who, when, how many contracts, which filters)
+before the file is sent. If the row cannot be written, nothing is downloaded. There is no page
+for reading the log yet; query the table.
+
 How well does the reader work? Compare it with the answer key for the 20 sample contracts:
 ```
 python -m scripts.evaluate_extraction
 ```
 Changing the reading rules (`app/extraction/fields.py`)? Run that first, and `pytest`.
+
+## Development helpers
+
+Development only: each script refuses to run unless `APP_ENV=development`.
+
+- `python -m scripts.load_sample_contracts` loads the 20 sample contracts straight into the
+  database (after `python -m db.migrate --seed-dev`). Loading through the upload page works too
+  and records who uploaded and approved each one.
+- `python -m scripts.reset_contracts` deletes every contract and upload (with `--yes` to skip the
+  question, `--backup FILE` to choose the backup path). It first writes a JSON backup of both
+  tables, deletes in one transaction, restarts the id counters and removes the uploaded PDFs under
+  `uploads/`. The original sample PDFs are never touched. Use it before a migration that needs
+  an empty `contracts` table. Migration 006 assumes that.
+- `python -m scripts.evaluate_extraction` and `python -m scripts.create_dev_users` are described above.
 
 ## Test and lint
 
@@ -87,12 +143,19 @@ Changing the reading rules (`app/extraction/fields.py`)? Run that first, and `py
 pytest
 ruff check .
 ```
+`tests/test_extraction_samples.py` runs OCR on all 20 samples and is very slow (it took about 40 minutes in one full run); skip it while
+iterating with `pytest --deselect tests/test_extraction_samples.py`. The theme test fails if a
+colour is written outside the `:root` block of `app.css` or if a page loads anything from another
+host (the fonts are self-hosted, as the app must run unchanged in the hospital data center).
 
 ## Layout
 
 - `app/` FastAPI app, Jinja2 templates, self-hosted Bootstrap CSS (no JavaScript)
 - `app/extraction/` reads a contract PDF: text, OCR and the rules that find each field
 - `app/uploads.py` the upload, review, approve and reject pages
+- `app/contract_edit.py` the Admin edit page for approved contracts
+- `app/web.py` shared template setup and filters; `app/static/` CSS (Gifford theme), fonts, logos
+- `scripts/` development helpers (users, sample data, reset, extraction check)
 - `db/` connection, all SQL (`queries.py`), migration runner, `migrations/`, `seed_dev.sql`
 - `tests/` pytest tests
 
