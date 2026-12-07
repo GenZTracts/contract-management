@@ -148,19 +148,29 @@ def test_a_forged_local_cookie_is_refused(no_database):
 # --- logo and login page ------------------------------------------------------
 
 
-def test_logo_is_served_and_used(no_database):
+def test_gifford_logos_are_served_and_used(no_database):
     c = client()
-    r = c.get("/static/img/logo.svg")
-    assert r.status_code == 200 and "<svg" in r.text and "<script" not in r.text
+    color = c.get("/static/img/gifford-logo.png")
+    assert color.status_code == 200 and color.content.startswith(b"\x89PNG")
+    white = c.get("/static/img/gifford-logo-white.svg")
+    assert white.status_code == 200 and "<svg" in white.text
+    assert "<script" not in white.text.lower()
     page = c.get("/login").text
-    assert page.count("img/logo.svg") >= 3  # tab icon, header and the login panel
-    assert '<span class="wordmark">Gifford Contracts</span>' in page
+    assert "img/gifford-logo.png" in page and "img/gifford-logo-white.svg" in page
+    assert '<span class="wordmark">Contracts</span>' in page
 
 
-def test_login_page_says_it_is_not_the_official_site(no_database):
+def test_every_page_says_it_is_not_the_official_site(no_database):
+    c = client()
+    for path in ("/login", "/about"):
+        page = c.get(path).text
+        assert page.count("Not an official Gifford Health Care website.") == 1
+        assert "sample data" in page and "<script" not in page.lower()
+    log_in(c)
+    for path in ("/dashboard", "/contracts"):
+        assert "Not an official Gifford Health Care website." in c.get(path).text
+
+
+def test_logos_are_hosted_by_the_app_itself(no_database):
     page = client().get("/login").text
-    assert "Not an official Gifford Health Care website." in page
-    assert "sample data" in page and "<script" not in page.lower()
-    assert "http://" not in page.replace(
-        "http://testserver", ""
-    )  # nothing loaded from outside
+    assert "giffordhealthcare.org" not in page  # no files loaded from their site

@@ -302,9 +302,16 @@ a.stat-tile:hover { box-shadow: var(--shadow-lift); transform: translateY(-3px);
 .login-title { color: #0d6a37; font-size: 2rem; margin-bottom: 0.15rem; }
 .login-button { background: #0d6a37; width: 100%; }
 .login-button:hover { background: #0a552c; }
-.login-note { color: var(--muted); font-size: 0.8rem; margin-top: 1rem; text-align: center; }
 @media (max-width: 720px) {
   .login-split { grid-template-columns: 1fr; }
   .login-hero { padding: 2rem 1.6rem; }
   .login-side { padding: 2rem 1.6rem; }
 }
+
+/* Gifford Health Care logo: color version needs a white backing on the green bar */
+.logo-plate { background: #fff; border-radius: 10px; display: inline-flex; padding: 5px 12px; }
+.logo-plate img { height: 34px; width: auto; }
+.login-hero img { display: block; margin: -1rem 0 -0.5rem -0.5rem; }
+.login-hero .hero-title { margin-top: 1rem; }
+.site-note { color: var(--muted); font-size: 0.78rem; padding: 0.5rem 1rem 1.5rem; text-align: center; }
+@media (max-width: 480px) { .logo-plate img { height: 26px; } }
