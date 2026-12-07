@@ -127,6 +127,15 @@ def can_review(user: dict | None, upload: dict | None) -> bool:
     )
 
 
+EDITOR_ROLES = frozenset({"Admin"})
+
+
+def can_edit_contract(user: dict | None) -> bool:
+    """Only an Admin may correct an approved contract (typos; amendments come through the
+    renewal flow). The caller has already checked that the user can see the contract."""
+    return bool(user) and user.get("role") in EDITOR_ROLES
+
+
 def can_edit_upload(user: dict | None, upload: dict | None) -> bool:
     """The uploader and anyone who may review it can correct the fields."""
     if not user or not upload:
@@ -744,7 +753,7 @@ def get_contract(user: dict, contract_id: int) -> dict | None:
                {STATE_SQL} AS state,
                c.counterparty, c.contract_type, c.services,
                c.start_date, c.end_date, c.auto_renew, c.notice_period_days,
-               c.value, c.pdf_path,
+               c.value, c.pdf_path, c.version,
                DATEDIFF(DAY, {TODAY}, c.end_date) AS days_left,
                CASE WHEN {HAS_CANCEL_BY} THEN {CANCEL_BY} END AS cancel_by,
                CASE WHEN {HAS_CANCEL_BY} THEN DATEDIFF(DAY, {TODAY}, {CANCEL_BY}) END
@@ -778,6 +787,7 @@ def get_contract(user: dict, contract_id: int) -> dict | None:
         "notice_period_days": r.notice_period_days,
         "value": r.value,
         "pdf_path": r.pdf_path,
+        "version": r.version,
         "days_left": r.days_left,
         "cancel_by": r.cancel_by,
         "cancel_days_left": r.cancel_days_left,
@@ -788,6 +798,99 @@ def get_contract(user: dict, contract_id: int) -> dict | None:
         "reviewed_by_name": r.reviewed_by_name,
         "reviewed_at": r.reviewed_at,
     }
+
+
+EDIT_FIELDS = (
+    "title", "counterparty", "contract_type", "services", "start_date", "end_date",
+    "auto_renew", "notice_period_days", "value",
+)
+FIELD_LABELS_FOR_HISTORY = {
+    "title": "Title", "counterparty": "Counterparty", "contract_type": "Contract type",
+    "services": "Services", "start_date": "Start date", "end_date": "End date",
+    "auto_renew": "Auto renews", "notice_period_days": "Notice period (days)", "value": "Value",
+}
+
+
+def _history_text(value) -> str | None:
+    """A field value as the text kept in contract_changes (None stays None)."""
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return "Yes" if value else "No"
+    if isinstance(value, Decimal):
+        return f"{value:.2f}"
+    return str(value)[:500]
+
+
+def update_contract(user: dict, contract_id: int, version: int, fields: dict) -> list[dict] | None:
+    """Correct a contract; returns the changes made, or None if the contract is gone or
+    its version no longer matches (someone else edited it first).
+
+    Only the EDIT_FIELDS in `fields` are used. The update and one contract_changes row per
+    changed field are saved together, or not at all. If nothing changed, nothing is
+    written and the version stays. The caller checks can_edit_contract and visibility.
+    """
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        try:
+            row = cursor.execute(
+                f"SELECT {', '.join(EDIT_FIELDS)}, version FROM contracts WITH (UPDLOCK, ROWLOCK) "
+                "WHERE contract_id = ?",
+                contract_id,
+            ).fetchone()
+            if row is None or row.version != version:
+                conn.rollback()
+                return None
+            changes = []
+            for name in EDIT_FIELDS:
+                old, new = getattr(row, name), fields[name]
+                if isinstance(old, bool) or isinstance(new, bool):
+                    old, new = (None if old is None else bool(old)), (None if new is None else bool(new))
+                if old != new:
+                    changes.append(
+                        {"field": name, "old": _history_text(old), "new": _history_text(new)}
+                    )
+            if not changes:
+                conn.rollback()
+                return []
+            sets = ", ".join(f"{c['field']} = ?" for c in changes)
+            cursor.execute(
+                f"UPDATE contracts SET {sets}, version = version + 1, updated_at = SYSUTCDATETIME() "
+                "WHERE contract_id = ?",
+                *[fields[c["field"]] for c in changes], contract_id,
+            )
+            for c in changes:
+                cursor.execute(
+                    "INSERT INTO contract_changes (contract_id, changed_by, field, old_value, new_value) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    contract_id, user["user_id"], c["field"], c["old"], c["new"],
+                )
+            conn.commit()
+            return changes
+        except BaseException:
+            conn.rollback()
+            raise
+
+
+def list_contract_changes(user: dict, contract_id: int) -> list[dict]:
+    """The correction history of a contract the user may see, newest first."""
+    condition, params = visibility_condition(user)
+    sql = f"""
+        SELECT ch.field, ch.old_value, ch.new_value, ch.changed_at, u.display_name AS changed_by_name
+        FROM contract_changes AS ch
+        JOIN contracts AS c ON c.contract_id = ch.contract_id
+        JOIN users AS u ON u.user_id = ch.changed_by
+        WHERE ch.contract_id = ? AND {condition}
+        ORDER BY ch.changed_at DESC, ch.change_id DESC
+    """
+    with get_connection() as conn:
+        rows = conn.cursor().execute(sql, contract_id, *params).fetchall()
+    return [
+        {"field": r.field, "label": FIELD_LABELS_FOR_HISTORY.get(r.field, r.field),
+         "old": r.old_value, "new": r.new_value, "changed_at": r.changed_at,
+         "changed_by_name": r.changed_by_name}
+        for r in rows
+    ]
 
 
 def get_contract_pdf_path(user: dict, contract_id: int) -> str | None:

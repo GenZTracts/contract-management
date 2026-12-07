@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
-from app import auth, uploads
+from app import auth, contract_edit, uploads
 from app.auth import NotAuthenticated, current_user, guard
 from app.config import SESSION_MAX_AGE_SECONDS, get_secret_key, session_https_only
 from app.web import (  # noqa: F401  (APP_DIR, display_date, pdf_base_dir are used by tests)
@@ -25,6 +25,7 @@ from app.web import (  # noqa: F401  (APP_DIR, display_date, pdf_base_dir are us
     templates,
 )
 from db.queries import (
+    can_edit_contract,
     CATEGORY_NAMES,
     DEFAULT_DIRECTION,
     DEFAULT_SORT,
@@ -42,6 +43,7 @@ from db.queries import (
     get_contract,
     get_contract_pdf_path,
     get_dashboard,
+    list_contract_changes,
     list_contract_types,
     log_export,
     list_contracts,
@@ -64,6 +66,7 @@ app.add_middleware(
 )
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 app.include_router(uploads.router)
+app.include_router(contract_edit.router)
 log = logging.getLogger(__name__)
 
 
@@ -487,10 +490,11 @@ def contracts(
 
 @app.get("/contracts/{contract_id}")
 def contract_detail(
-    request: Request, contract_id: int, user: dict = Depends(current_user)
+    request: Request, contract_id: int, saved: int = 0, user: dict = Depends(current_user)
 ):
     try:
         contract = get_contract(user, contract_id)
+        changes = list_contract_changes(user, contract_id) if contract else []
     except (pyodbc.Error, RuntimeError):
         log.exception("Could not load contract %s", contract_id)
         return templates.TemplateResponse(
@@ -502,7 +506,15 @@ def contract_detail(
     if contract is None:
         raise HTTPException(status_code=404)
     return templates.TemplateResponse(
-        request, "contract_detail.html", {"db_ok": True, "contract": contract}
+        request,
+        "contract_detail.html",
+        {
+            "db_ok": True,
+            "contract": contract,
+            "changes": changes,
+            "can_edit": can_edit_contract(user),
+            "saved": saved,
+        },
     )
 
 

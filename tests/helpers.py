@@ -144,6 +144,8 @@ class FakeCursor:
             ]
         elif "c.start_date, c.end_date" in sql and "TOP (" in sql:  # the CSV export
             self._rows = [_detail_row(c) for c in visible]
+        elif "FROM contract_changes" in sql:
+            self._rows = []
         elif "c.title" in sql:
             self._rows = [_detail_row(c) for c in visible if c["contract_id"] == params[0]]
         elif "SELECT DISTINCT c.contract_type" in sql:
@@ -184,7 +186,7 @@ def _detail_row(c):
                counterparty=c["counterparty"], contract_type="supplies", services="Synthetic services",
                start_date=date(2026, 1, 1), end_date=date(2027, 1, 1), auto_renew=0,
                notice_period_days=30, value=Decimal("1"), pdf_path=c["pdf_path"],
-               days_left=30, cancel_by=None, cancel_days_left=None, yearly_cost=Decimal("1"),
+               version=1, days_left=30, cancel_by=None, cancel_days_left=None, yearly_cost=Decimal("1"),
                upload_id=None, uploaded_by_name=None, uploaded_at=None, reviewed_by_name=None,
                reviewed_at=None)
 
@@ -204,7 +206,7 @@ def install_fake_contracts(monkeypatch) -> None:
     monkeypatch.setattr(queries, "get_connection", lambda: FakeConnection())
     # conftest fakes the dashboard queries; these tests run the real ones on the fake table.
     for name in ("get_dashboard", "list_departments", "list_department_summaries",
-                 "list_contract_types", "count_contracts", "export_contracts"):
+                 "list_contract_types", "count_contracts", "export_contracts", "list_contract_changes"):
         monkeypatch.setattr(main, name, getattr(queries, name))
 
 

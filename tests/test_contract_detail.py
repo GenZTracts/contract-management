@@ -22,6 +22,7 @@ CONTRACT = {
     "notice_period_days": 60,
     "value": Decimal("1000"),
     "pdf_path": "c01_equipment_lease_pinegrove.pdf",
+    "version": 1,
     "days_left": 40,
     "cancel_by": date(2026, 11, 2),
     "cancel_days_left": 45,

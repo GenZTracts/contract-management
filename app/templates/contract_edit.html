@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Edit contract #{{ contract.contract_id }}{% endblock %}
+{% block content %}
+<h1 class="page-title">Edit contract #{{ contract.contract_id }}</h1>
+<p class="text-muted">{{ contract.department }} &middot; <a href="/contracts/{{ contract.contract_id }}">Cancel and go back</a></p>
+<p class="small text-muted">Use this to correct typos and mistakes. A renewal or amendment is not made here. Every change is recorded in the contract's history.</p>
+{% if message %}<div class="{{ 'error-panel' if errors else 'warn-panel' }} mb-3" role="alert">{{ message }}</div>{% endif %}
+<div class="row"><div class="col-12 col-xl-8">
+<form method="post" action="/contracts/{{ contract.contract_id }}/edit" class="card app-card review-form" id="edit-form">
+  <div class="card-body">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+  <input type="hidden" name="version" value="{{ version }}">
+      <div class="mb-3">
+        <label class="form-label" for="counterparty">{{ labels.counterparty }}</label>
+        <input class="form-control" id="counterparty" name="counterparty" maxlength="200" value="{{ values.counterparty }}">
+          {% if errors.get("counterparty") %}<div class="field-error">{{ errors.counterparty }}</div>{% endif %}
+      </div>
+
+      <div class="row g-3 mb-3">
+        <div class="col-sm-6">
+          <label class="form-label" for="contract_type">{{ labels.contract_type }}</label>
+          <select class="form-select" id="contract_type" name="contract_type">
+            <option value="">Choose a type</option>
+            {% for t in contract_types %}
+            <option value="{{ t }}" {% if values.contract_type == t %}selected{% endif %}>{{ t }}</option>
+            {% endfor %}
+          </select>
+          {% if errors.get("contract_type") %}<div class="field-error">{{ errors.contract_type }}</div>{% endif %}
+        </div>
+        <div class="col-sm-6">
+          <span class="form-label d-block">{{ labels.department_id }}</span>
+          <div class="pt-2">{{ contract.department }}</div>
+          <div class="form-text">The department cannot be changed here.</div>
+        </div>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label" for="services">{{ labels.services }}</label>
+        <textarea class="form-control" id="services" name="services" rows="3" maxlength="500">{{ values.services }}</textarea>
+          {% if errors.get("services") %}<div class="field-error">{{ errors.services }}</div>{% endif %}
+      </div>
+
+      <div class="row g-3 mb-3">
+        <div class="col-sm-6">
+          <label class="form-label" for="start_date">{{ labels.start_date }}</label>
+          <input class="form-control" type="date" id="start_date" name="start_date" value="{{ values.start_date }}">
+          {% if errors.get("start_date") %}<div class="field-error">{{ errors.start_date }}</div>{% endif %}
+        </div>
+        <div class="col-sm-6">
+          <label class="form-label" for="end_date">{{ labels.end_date }}</label>
+          <input class="form-control" type="date" id="end_date" name="end_date" value="{{ values.end_date }}">
+          {% if errors.get("end_date") %}<div class="field-error">{{ errors.end_date }}</div>{% endif %}
+        </div>
+      </div>
+
+      <div class="row g-3 mb-3">
+        <div class="col-sm-6">
+          <span class="form-label d-block">{{ labels.auto_renew }}</span>
+          <div class="form-check form-check-inline">
+            <input class="form-check-input" type="radio" id="renew-yes" name="auto_renew" value="yes" {% if values.auto_renew == "yes" %}checked{% endif %}>
+            <label class="form-check-label" for="renew-yes">Yes</label>
+          </div>
+          <div class="form-check form-check-inline">
+            <input class="form-check-input" type="radio" id="renew-no" name="auto_renew" value="no" {% if values.auto_renew == "no" %}checked{% endif %}>
+            <label class="form-check-label" for="renew-no">No</label>
+          </div>
+          {% if errors.get("auto_renew") %}<div class="field-error">{{ errors.auto_renew }}</div>{% endif %}
+        </div>
+        <div class="col-sm-6">
+          <label class="form-label" for="notice_period_days">{{ labels.notice_period_days }}</label>
+          <input class="form-control" type="number" min="0" max="3650" id="notice_period_days" name="notice_period_days" value="{{ values.notice_period_days }}">
+          <div class="form-text">Only for contracts that renew automatically.</div>
+          {% if errors.get("notice_period_days") %}<div class="field-error">{{ errors.notice_period_days }}</div>{% endif %}
+        </div>
+      </div>
+
+      <div class="row g-3 mb-3">
+        <div class="col-sm-6">
+          <label class="form-label" for="value">{{ labels.value }}</label>
+          <input class="form-control" id="value" name="value" inputmode="decimal" value="{{ values.value }}">
+          {% if errors.get("value") %}<div class="field-error">{{ errors.value }}</div>{% endif %}
+        </div>
+        <div class="col-sm-6">
+          <label class="form-label" for="title">{{ labels.title }}</label>
+          <input class="form-control" id="title" name="title" maxlength="200" value="{{ values.title }}">
+          <div class="form-text">Left blank, it becomes &ldquo;Counterparty, type&rdquo;.</div>
+          {% if errors.get("title") %}<div class="field-error">{{ errors.title }}</div>{% endif %}
+        </div>
+      </div>
+
+  <div class="d-flex flex-wrap gap-2">
+    <button class="btn btn-primary" type="submit">Save changes</button>
+    <a class="btn btn-link" href="/contracts/{{ contract.contract_id }}">Cancel</a>
+  </div>
+  </div>
+</form>
+</div></div>
+{% endblock %}

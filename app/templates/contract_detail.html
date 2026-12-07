@@ -12,8 +12,10 @@
   <p class="text-muted">Contract #{{ c.contract_id }} &middot; {{ c.department }}</p>
   <p class="d-flex flex-wrap gap-2 align-items-center">
     <a class="btn btn-primary" href="/contracts/{{ c.contract_id }}/pdf">Open PDF</a>
+    {% if can_edit %}<a class="btn btn-outline-secondary" id="edit-contract" href="/contracts/{{ c.contract_id }}/edit">Edit</a>{% endif %}
     <a class="btn btn-link" href="/contracts">Back to contracts</a>
   </p>
+  {% if saved %}<div class="info-panel mb-3" role="status" id="saved">Saved. {{ saved }} field{{ "" if saved == 1 else "s" }} changed.</div>{% endif %}
 
   <div class="mb-3" id="timing">
     <p class="mb-2" id="timing-end">
@@ -70,5 +72,25 @@
     </dd>
   </dl>
   </div></div>
+
+  {% if changes %}
+  <h2 class="h5 mt-4" id="history-title">Change history</h2>
+  <div class="card app-card"><div class="table-responsive">
+  <table class="table app-table mb-0" id="history">
+    <thead><tr><th>When</th><th>Who</th><th>Field</th><th>Was</th><th>Now</th></tr></thead>
+    <tbody>
+      {% for ch in changes %}
+      <tr>
+        <td>{{ ch.changed_at.date() | display_date }}</td>
+        <td>{{ ch.changed_by_name }}</td>
+        <td>{{ ch.label }}</td>
+        <td>{% if ch.old is none %}<span class="text-muted">(empty)</span>{% else %}{{ ch.old }}{% endif %}</td>
+        <td>{% if ch.new is none %}<span class="text-muted">(empty)</span>{% else %}{{ ch.new }}{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div></div>
+  {% endif %}
 {% endif %}
 {% endblock %}
