@@ -106,6 +106,43 @@ DEMO_USER = {
 }
 
 
+# --- Local login for development: one account from .env, no database ----------
+
+LOCAL_PREFIX = "local."  # marks a session that lives only in this process
+_local_sessions: dict[str, datetime] = {}  # sha256(token) -> expiry (UTC)
+
+
+def local_login_email() -> str:
+    """The local account's email, or "" if the local login is switched off.
+
+    Needs APP_ENV=development plus LOCAL_LOGIN_EMAIL and LOCAL_LOGIN_PASSWORD_HASH.
+    Only the computer the app runs on can use it.
+    """
+    if os.environ.get("APP_ENV") != "development":
+        return ""
+    if not os.environ.get("LOCAL_LOGIN_PASSWORD_HASH"):
+        return ""
+    return os.environ.get("LOCAL_LOGIN_EMAIL", "").strip().lower()
+
+
+def _local_user(request: Request, token: str) -> dict | None:
+    email = local_login_email()
+    expires = _local_sessions.get(security.hash_token(token))
+    if not email or not is_local(request) or expires is None:
+        return None
+    if expires <= datetime.now(timezone.utc):
+        return None
+    return {
+        "user_id": 0,
+        "email": email,
+        "display_name": "Demo Admin",
+        "role": "Admin",
+        "is_active": True,
+        "department_id": None,
+        "department_name": None,
+    }
+
+
 def current_user(request: Request) -> dict | None:
     """The signed-in user.
 
@@ -117,7 +154,10 @@ def current_user(request: Request) -> dict | None:
     if demo_mode() and not local:
         return dict(DEMO_USER)
     token = request.cookies.get(SESSION_COOKIE)
-    user = aq.get_user_by_session(security.hash_token(token)) if token else None
+    if token and token.startswith(LOCAL_PREFIX):
+        user = _local_user(request, token)  # never asks the database
+    else:
+        user = aq.get_user_by_session(security.hash_token(token)) if token else None
     if user is None and local and dev_login_skipped():
         return dict(DEV_USER)
     return user
@@ -198,6 +238,20 @@ def login_form(request: Request):
     return render(request, "login.html", {"email": ""})
 
 
+def _signed_in_response(token: str) -> RedirectResponse:
+    response = RedirectResponse(LANDING_PAGE, status_code=303)
+    response.set_cookie(
+        SESSION_COOKIE,
+        token,
+        max_age=SESSION_HOURS * 3600,
+        httponly=True,
+        samesite="lax",
+        secure=cookie_secure(),
+        path="/",
+    )
+    return response
+
+
 @router.post("/login")
 async def login(request: Request):
     form = await read_form(request)
@@ -212,6 +266,24 @@ async def login(request: Request):
             {"email": email, "error": "Too many attempts. Try again in 15 minutes."},
             status_code=429,
         )
+
+    if is_local(request) and email and email == local_login_email():
+        if not security.verify_password(
+            password, os.environ["LOCAL_LOGIN_PASSWORD_HASH"]
+        ):
+            throttle.record_failure(key)
+            return render(
+                request,
+                "login.html",
+                {"email": email, "error": "Invalid email or password."},
+                status_code=401,
+            )
+        throttle.reset(key)
+        token = LOCAL_PREFIX + secrets.token_urlsafe(32)
+        _local_sessions[security.hash_token(token)] = datetime.now(
+            timezone.utc
+        ) + timedelta(hours=SESSION_HOURS)
+        return _signed_in_response(token)
 
     user = aq.get_user_by_email(email)
     stored = (user or {}).get("password_hash") or security.dummy_hash()
@@ -241,24 +313,16 @@ async def login(request: Request):
         hours=SESSION_HOURS
     )
     aq.create_session(user["user_id"], security.hash_token(token), expires)
-    response = RedirectResponse(LANDING_PAGE, status_code=303)
-    response.set_cookie(
-        SESSION_COOKIE,
-        token,
-        max_age=SESSION_HOURS * 3600,
-        httponly=True,
-        samesite="lax",
-        secure=cookie_secure(),
-        path="/",
-    )
-    return response
+    return _signed_in_response(token)
 
 
 @router.post("/logout")
 async def logout(request: Request):
     await read_form(request)
     token = request.cookies.get(SESSION_COOKIE)
-    if token:
+    if token and token.startswith(LOCAL_PREFIX):
+        _local_sessions.pop(security.hash_token(token), None)
+    elif token:
         aq.delete_session(security.hash_token(token))
     response = RedirectResponse("/login", status_code=303)
     response.delete_cookie(SESSION_COOKIE, path="/")

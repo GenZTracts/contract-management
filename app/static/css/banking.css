@@ -285,3 +285,26 @@ a.stat-tile:hover { box-shadow: var(--shadow-lift); transform: translateY(-3px);
   .tab, .chip, .auth-button, .chart-card, .detail-card, .about-card, .pie-card, a.stat-tile { transition: none; }
   .tab:hover, .chip:hover, .auth-button:hover, .chart-card:hover, .detail-card:hover, .about-card:hover, .pie-card:hover, a.stat-tile:hover { transform: none; }
 }
+
+/* Logo and serif name (system fonts only) */
+.wordmark { font-family: "EB Garamond", Garamond, "Hoefler Text", Georgia, "Times New Roman", serif; letter-spacing: 0; }
+.bank-bar a.brand { align-items: center; display: inline-flex; gap: 0.65rem; }
+.bank-bar a.brand .wordmark { font-size: 1.55rem; font-weight: 500; }
+
+/* Log in page: Gifford-style greens on one side, the form on the other */
+.login-split { background: #fff; border: 1px solid var(--card-border); border-radius: var(--radius); box-shadow: var(--shadow); display: grid; grid-template-columns: 1fr 1fr; margin: 1rem auto 0; max-width: 920px; overflow: hidden; }
+.login-hero { background: linear-gradient(165deg, #0d6a37 0%, #0d6a37 48%, #2b8040 72%, #80bb45 100%); color: #fff; padding: 2.8rem 2.5rem 4rem; }
+.login-hero .hero-title { font-size: 2.3rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; margin: 1.6rem 0 1.2rem; }
+.hero-list { font-size: 1rem; list-style: none; margin: 0; padding: 0; }
+.hero-list li { margin-bottom: 0.55rem; padding-left: 1.5rem; position: relative; }
+.hero-list li::before { content: "\2713"; font-weight: 700; left: 0; position: absolute; }
+.login-side { align-self: center; padding: 2.8rem 2.5rem; }
+.login-title { color: #0d6a37; font-size: 2rem; margin-bottom: 0.15rem; }
+.login-button { background: #0d6a37; width: 100%; }
+.login-button:hover { background: #0a552c; }
+.login-note { color: var(--muted); font-size: 0.8rem; margin-top: 1rem; text-align: center; }
+@media (max-width: 720px) {
+  .login-split { grid-template-columns: 1fr; }
+  .login-hero { padding: 2rem 1.6rem; }
+  .login-side { padding: 2rem 1.6rem; }
+}

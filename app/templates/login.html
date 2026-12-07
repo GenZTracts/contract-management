@@ -1,18 +1,30 @@
 {% extends "bank_base.html" %}
 {% block title %}Log in - Gifford Contracts{% endblock %}
 {% block content %}
-<div class="auth-card bank-card">
-  <h1 class="h4 bank-title">Log in</h1>
-  <p class="bank-subtitle">Use the account you signed up with.</p>
-  {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
-  <form method="post" action="/login" class="auth-form">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label for="email">Email</label>
-    <input id="email" name="email" type="email" value="{{ email }}" required autocomplete="username" maxlength="255">
-    <label for="password">Password</label>
-    <input id="password" name="password" type="password" required autocomplete="current-password" maxlength="128">
-    <button type="submit" class="auth-button">Log in</button>
-  </form>
-  <p class="auth-alt">No account? <a href="/signup">Sign up</a></p>
+<div class="login-split">
+  <section class="login-hero" aria-label="About Gifford Contracts">
+    <img src="{{ url_for('static', path='img/logo.svg') }}" alt="" width="84" height="84">
+    <p class="hero-title">Every contract,<br>in one place.</p>
+    <ul class="hero-list">
+      <li>See what is ending soon</li>
+      <li>Know where the money goes</li>
+      <li>Catch cancel-by dates in time</li>
+    </ul>
+  </section>
+  <section class="login-side">
+    <h1 class="wordmark login-title">Welcome back</h1>
+    <p class="bank-subtitle">Log in to Gifford Contracts.</p>
+    {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+    <form method="post" action="/login" class="auth-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" value="{{ email }}" required autocomplete="username" maxlength="255">
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" required autocomplete="current-password" maxlength="128">
+      <button type="submit" class="auth-button login-button">Log in</button>
+    </form>
+    <p class="auth-alt">No account? <a href="/signup">Sign up</a></p>
+  </section>
 </div>
+<p class="login-note">Student project using sample data. Not an official Gifford Health Care website.</p>
 {% endblock %}

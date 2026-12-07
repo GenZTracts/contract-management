@@ -185,7 +185,7 @@ def test_site_title_is_gifford_contracts(client, fake_db):
     for path in ("/login", "/signup"):
         text = client.get(path).text
         assert "<title>" in text and "Gifford Contracts</title>" in text
-        assert 'class="brand">Gifford Contracts</a>' in text
+        assert '<span class="wordmark">Gifford Contracts</span></a>' in text
     uid = fake_db.add_user("a@example.test")
     client.cookies.set("session", fake_db.start_session(uid))
     assert "Gifford Contracts</title>" in client.get("/contracts").text

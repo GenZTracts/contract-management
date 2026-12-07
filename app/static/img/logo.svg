@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Gifford Contracts">
+  <!-- Original mark for this project: a contract page above rolling hills. -->
+  <defs><clipPath id="c"><circle cx="32" cy="32" r="29"/></clipPath></defs>
+  <circle cx="32" cy="32" r="31" fill="#ffffff"/>
+  <g clip-path="url(#c)">
+    <rect width="64" height="64" fill="#0d6a37"/>
+    <path d="M0 45 C11 36 22 37 33 43 C43 48 53 46 64 38 L64 64 L0 64 Z" fill="#80bb45"/>
+    <path d="M0 54 C14 46 28 48 40 53 C49 57 57 56 64 51 L64 64 L0 64 Z" fill="#4e9b3e"/>
+  </g>
+  <path d="M21 11 H37 L45 19 V40 H21 Z" fill="#ffffff"/>
+  <path d="M37 11 V19 H45 Z" fill="#cfe6bd"/>
+  <path d="M25 23 H38 M25 28 H41" stroke="#0d6a37" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M26 34 L30 37.5 L37.5 31.5" fill="none" stroke="#80bb45" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
