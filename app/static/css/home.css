@@ -175,3 +175,9 @@ body {
   .brand { margin-left: 0; text-align: left; font-size: 1.05rem; }
   .site-footer { padding: 1.25rem 1.5rem; }
 }
+
+/* Gifford logo, top-left */
+.site-logo { display: inline-flex; background: #fff; border-radius: .6rem; padding: .35rem .7rem; }
+.site-logo img { height: 2.4rem; width: auto; max-width: 100%; }
+.site-header-inner .site-nav { margin-right: auto; }
+@media (max-width: 640px) { .site-logo img { height: 1.9rem; } }

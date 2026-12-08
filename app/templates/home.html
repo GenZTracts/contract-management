@@ -7,9 +7,11 @@
 {% block nav %}
 <header class="site-header">
   <div class="container site-header-inner">
+    <a class="site-logo" href="/"><img src="{{ url_for('static', path='img/gifford-logo.png') }}" alt="Gifford Health Care"></a>
     <nav class="site-nav" aria-label="Main">
       <a href="/" aria-current="page">Home</a>
-      <a href="/contracts">Contracts</a>
+      <a href="/contracts/list">Contract list</a>
+      <a href="/contracts">Dashboard</a>
     </nav>
     <a class="brand" href="https://www.giffordhealthcare.org/" target="_blank"
        rel="noopener noreferrer" title="Visit the Gifford Healthcare website">Gifford Healthcare Contract Management</a>

@@ -11,8 +11,14 @@
   {% block nav %}
   <nav class="navbar navbar-dark bg-dark">
     <div class="container">
-      <a class="navbar-brand" href="/">Hospital Contract Management</a>
-      <a class="nav-link text-light" href="/contracts">Contracts</a>
+      <div class="d-flex align-items-center flex-wrap gap-3">
+        <a class="logo-chip" href="/"><img src="{{ url_for('static', path='img/gifford-logo.png') }}" alt="Gifford Health Care"></a>
+        <a class="navbar-brand" href="/">Hospital Contract Management</a>
+      </div>
+      <div class="d-flex gap-3">
+        <a class="nav-link text-light" href="/contracts/list">Contract list</a>
+        <a class="nav-link text-light" href="/contracts">Dashboard</a>
+      </div>
     </div>
   </nav>
   {% endblock %}

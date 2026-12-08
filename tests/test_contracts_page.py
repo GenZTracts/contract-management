@@ -2,6 +2,7 @@ from datetime import date
 from decimal import Decimal
 
 import pyodbc
+import pytest
 from fastapi.testclient import TestClient
 
 from app import main
@@ -27,6 +28,21 @@ SAMPLE = [
         "department_id": 2,
     },
 ]
+
+
+OPTIONS = {
+    "departments": [
+        {"department_id": 1, "name": "Synthetic Cardiology"},
+        {"department_id": 2, "name": "Synthetic Radiology"},
+    ],
+    "contract_types": ["equipment lease", "supplies"],
+}
+
+
+@pytest.fixture(autouse=True)
+def no_real_filter_query(monkeypatch):
+    # The list page asks for filter choices; tests must not need SQL Server.
+    monkeypatch.setattr(main, "get_filter_options", lambda: OPTIONS)
 
 
 def get(monkeypatch, contracts):
@@ -471,4 +487,176 @@ def test_page_draws_every_chart_without_javascript(monkeypatch):
 
 def test_dashboard_is_hidden_when_there_are_no_contracts(monkeypatch):
     html = get(monkeypatch, []).text
-    assert "Dashboard" not in html and "No contracts yet" in html
+    assert "Dashboard</h2>" not in html and "No contracts yet" in html
+
+
+# --- List-only page -----------------------------------------------------------
+
+
+def test_list_page_has_the_table_and_no_stats(monkeypatch):
+    monkeypatch.setattr(main, "today", lambda: AS_OF)
+    monkeypatch.setattr(main, "get_contract_list", lambda *a, **k: SAMPLE)
+    response = TestClient(main.app).get("/contracts/list")
+    html = response.text
+    assert response.status_code == 200
+    assert "contracts-table" in html and "page-hero" in html
+    assert "Pinegrove Meridian Corp." in html and "Expired 4 days ago" in html
+    for stats in (
+        "Dashboard</h2>",
+        'class="kpi"',
+        "<svg",
+        "chart-card",
+        'class="bars"',
+    ):
+        assert stats not in html
+
+
+def test_list_page_has_the_same_table_as_the_dashboard_page(monkeypatch):
+    monkeypatch.setattr(main, "today", lambda: AS_OF)
+    monkeypatch.setattr(main, "get_contract_list", lambda *a, **k: SAMPLE)
+    client = TestClient(main.app)
+
+    def table(path):
+        html = client.get(path).text
+        return html.split('<table class="contracts-table">')[1].split("</table>")[0]
+
+    assert table("/contracts/list") == table("/contracts").replace(
+        'href="/contracts?', 'href="/contracts/list?'
+    )
+
+
+def test_list_page_sorting_stays_on_the_list_page(monkeypatch):
+    seen = {}
+
+    def fake(sort, direction):
+        seen["args"] = (sort, direction)
+        return SAMPLE
+
+    monkeypatch.setattr(main, "get_contract_list", fake)
+    html = TestClient(main.app).get("/contracts/list?sort=value&dir=desc").text
+    assert seen["args"] == ("value", "desc")
+    assert "/contracts/list?sort=counterparty&amp;dir=asc" in html
+    assert 'href="/contracts?sort=' not in html
+    assert 'href="/departments/2"' in html
+
+
+def test_list_page_database_error_is_503(monkeypatch):
+    def boom(*args, **kwargs):
+        raise pyodbc.Error("down")
+
+    monkeypatch.setattr(main, "get_contract_list", boom)
+    response = TestClient(main.app).get("/contracts/list")
+    assert response.status_code == 503
+    assert "Cannot load contracts" in response.text
+
+
+# --- Search bar and filters ---------------------------------------------------
+
+
+def search_page(monkeypatch, query, results=SAMPLE):
+    seen = {}
+
+    def fake(*args, **kwargs):
+        seen["args"], seen["kwargs"] = args, kwargs
+        return results
+
+    monkeypatch.setattr(main, "today", lambda: AS_OF)
+    monkeypatch.setattr(main, "get_contract_list", fake)
+    return TestClient(main.app).get(f"/contracts/list{query}"), seen
+
+
+def test_search_form_is_on_the_list_page(monkeypatch):
+    response, seen = search_page(monkeypatch, "")
+    html = response.text
+    assert 'role="search"' in html and 'name="q"' in html
+    for field in ("department", "contract_type", "status"):
+        assert f'<select name="{field}">' in html
+    assert "Synthetic Radiology" in html and ">Supplies</option>" in html
+    assert seen["kwargs"] == {}
+    assert "Clear all" not in html
+
+
+def test_search_and_filters_reach_the_query_and_stay_selected(monkeypatch):
+    response, seen = search_page(
+        monkeypatch, "?q=+kestrel+&department=2&contract_type=supplies&status=ok"
+    )
+    assert seen["kwargs"] == {
+        "search": "kestrel",
+        "department_id": 2,
+        "contract_type": "supplies",
+        "status": "ok",
+        "as_of": AS_OF,
+        "soon_days": 30,
+    }
+    html = response.text
+    assert 'value="kestrel"' in html
+    assert '<option value="2" selected>' in html
+    assert '<option value="supplies" selected>' in html
+    assert '<option value="ok" selected>' in html
+    assert "2 contracts found" in html and "Clear all" in html
+
+
+def test_blank_or_invalid_filters_are_ignored(monkeypatch):
+    _, seen = search_page(monkeypatch, "?q=&department=abc&contract_type=&status=bogus")
+    assert seen["kwargs"] == {}
+
+
+def test_sorting_keeps_the_search(monkeypatch):
+    response, _ = search_page(monkeypatch, "?q=a%26b&status=expired")
+    assert (
+        "/contracts/list?sort=value&amp;dir=asc&amp;q=a%26b&amp;status=expired"
+        in response.text
+    )
+
+
+def test_search_text_is_escaped_in_the_page(monkeypatch):
+    response, _ = search_page(monkeypatch, "?q=%22%3E%3Cscript%3Ex")
+    assert "<script>" not in response.text
+
+
+def test_no_matches_message(monkeypatch):
+    response, _ = search_page(monkeypatch, "?q=zzz", results=[])
+    assert "No contracts match your search" in response.text
+    assert "No contracts yet" not in response.text
+
+
+def run_filtered_query(monkeypatch, **filters):
+    cursor = FakeCursor()
+    monkeypatch.setattr(queries, "get_connection", lambda: FakeConn(cursor))
+    queries.get_contract_list(None, None, **filters)
+    return cursor.sql, cursor.params
+
+
+def test_search_text_is_a_parameter_never_sql(monkeypatch):
+    sql, params = run_filtered_query(monkeypatch, search="x'; DROP TABLE contracts--")
+    assert "DROP" not in sql
+    assert params == ("%x'; DROP TABLE contracts--%",) * 4
+    assert sql.count("?") == 4
+
+
+def test_like_wildcards_are_matched_literally():
+    assert queries._like_pattern("50%_[a]") == "%50\%\_\[a]%"
+
+
+def test_status_filter_uses_the_same_date_windows_as_the_badges(monkeypatch):
+    last_due = date(2027, 1, 3)  # 30 days after AS_OF
+    sql, params = run_filtered_query(monkeypatch, status="expired", as_of=AS_OF)
+    assert "c.end_date < ?" in sql and params == (AS_OF,)
+    sql, params = run_filtered_query(monkeypatch, status="soon", as_of=AS_OF)
+    assert "c.end_date >= ? AND c.end_date <= ?" in sql
+    assert params == (AS_OF, last_due)
+    sql, params = run_filtered_query(monkeypatch, status="ok", as_of=AS_OF)
+    assert "c.end_date > ?" in sql and params == (last_due,)
+
+
+def test_no_filters_means_no_where_clause(monkeypatch):
+    sql, params = run_filtered_query(monkeypatch)
+    assert "WHERE" not in sql and params == ()
+
+
+def test_logo_is_served_from_the_app(monkeypatch):
+    response, _ = search_page(monkeypatch, "")
+    assert 'alt="Gifford Health Care"' in response.text
+    assert "img/gifford-logo.png" in response.text
+    logo = TestClient(main.app).get("/static/img/gifford-logo.png")
+    assert logo.status_code == 200 and logo.content[1:4] == b"PNG"

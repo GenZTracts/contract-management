@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Contract List - Contract Management{% endblock %}
+{% block head %}
+  <link rel="stylesheet" href="{{ url_for('static', path='css/contracts.css') }}">
+{% endblock %}
+{% block content %}
+<header class="page-hero">
+  <h1>Hospital Contracts</h1>
+  <p>Every agreement in one place, from counterparty to value.</p>
+</header>
+
+{% if db_ok %}
+<form class="search-panel" method="get" action="/contracts/list" role="search">
+  <input type="hidden" name="sort" value="{{ sort }}">
+  <input type="hidden" name="dir" value="{{ dir }}">
+  <div class="search-row">
+    <label class="visually-hidden" for="q">Search contracts</label>
+    <input id="q" type="search" name="q" value="{{ filters.q }}" maxlength="100"
+           placeholder="Search counterparty, type, department or services">
+    <button type="submit">Search</button>
+  </div>
+  <div class="filter-row">
+    <label>Department
+      <select name="department">
+        <option value="">All departments</option>
+        {% for d in options.departments %}
+        <option value="{{ d.department_id }}"{% if filters.department == d.department_id|string %} selected{% endif %}>{{ d.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Contract type
+      <select name="contract_type">
+        <option value="">All types</option>
+        {% for t in options.contract_types %}
+        <option value="{{ t }}"{% if filters.contract_type == t %} selected{% endif %}>{{ t|title }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Status
+      <select name="status">
+        <option value="">All statuses</option>
+        {% for value, label in status_choices %}
+        <option value="{{ value }}"{% if filters.status == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% if filter_qs %}<a class="clear-link" href="/contracts/list">Clear all</a>{% endif %}
+  </div>
+</form>
+{% endif %}
+
+{% if not db_ok %}
+  <div class="alert alert-danger" role="alert">
+    Cannot load contracts. Check DB_CONNECTION_STRING and that SQL Server is running.
+  </div>
+{% elif not contracts and filter_qs %}
+  <div class="alert alert-warning" role="alert">
+    No contracts match your search. <a href="/contracts/list">Clear all filters</a>.
+  </div>
+{% elif not contracts %}
+  <div class="alert alert-warning" role="alert">
+    No contracts yet. In development, run
+    <code>python -m scripts.load_sample_contracts</code>.
+  </div>
+{% else %}
+  {% if filter_qs %}
+  <p class="result-count">{{ contracts|length }} contract{{ "" if contracts|length == 1 else "s" }} found</p>
+  {% endif %}
+  {% include "_contracts_table.html" %}
+{% endif %}
+{% endblock %}

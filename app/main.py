@@ -1,6 +1,7 @@
 import logging
 from datetime import date
 from pathlib import Path
+from urllib.parse import urlencode
 
 import pyodbc
 from fastapi import FastAPI, Request
@@ -12,6 +13,7 @@ from db.queries import (
     get_contract_list,
     get_contracts_for_department,
     get_department,
+    get_filter_options,
     get_first_department,
     normalize_sort,
 )
@@ -147,40 +149,102 @@ def contract_status(start_date: date, end_date: date, as_of: date) -> dict:
     }
 
 
-@app.get("/contracts")
-def contracts_page(request: Request, sort: str | None = None, dir: str | None = None):
-    sort_key, direction = normalize_sort(sort, dir)
+STATUS_CHOICES = [("ok", "Active"), ("soon", "Coming due"), ("expired", "Expired")]
+
+
+def clean_filters(
+    q: str | None,
+    department: str | None,
+    contract_type: str | None,
+    status: str | None,
+) -> tuple[dict, dict]:
+    """Turn the search form's text into (query arguments, values to show again).
+
+    Blank or invalid choices are dropped, so "All" simply means no filter.
+    """
+    args: dict = {}
+    form: dict = {}
+    text = (q or "").strip()[:100]
+    if text:
+        args["search"] = form["q"] = text
+    if department and department.isdecimal() and len(department) <= 9:
+        args["department_id"] = int(department)
+        form["department"] = department
+    if contract_type:
+        args["contract_type"] = form["contract_type"] = contract_type[:50]
+    if status in dict(STATUS_CHOICES):
+        args["status"] = form["status"] = status
+    return args, form
+
+
+def load_contracts_view(
+    sort: str | None,
+    direction: str | None,
+    base_path: str,
+    filters: dict | None = None,
+):
+    """Sorted contracts with their status, shared by both contracts pages.
+
+    Returns (template context, as-of date, HTTP status code).
+    """
+    sort_key, direction = normalize_sort(sort, direction)
     context = {
         "columns": COLUMNS,
         "sort": sort_key,
         "dir": direction,
-        "next_dir": "desc" if direction == "asc" else "asc",
+        "base_path": base_path,
+        "filter_qs": "",
     }
+    as_of = today()
+    extra = {}
+    if filters:
+        extra = {**filters, "as_of": as_of, "soon_days": COMING_DUE_DAYS}
     try:
-        contracts = get_contract_list(sort_key, direction)
+        contracts = get_contract_list(sort_key, direction, **extra)
     except (pyodbc.Error, RuntimeError):
         log.exception("Could not load contracts")
-        return templates.TemplateResponse(
-            request,
-            "contracts.html",
-            {**context, "db_ok": False, "contracts": [], "chart": [], "dash": None},
-            status_code=503,
-        )
-    as_of = today()
+        return {**context, "db_ok": False, "contracts": []}, as_of, 503
     contracts = [
         {**c, "status": contract_status(c["start_date"], c["end_date"], as_of)}
         for c in contracts
     ]
+    return {**context, "db_ok": True, "contracts": contracts}, as_of, 200
+
+
+@app.get("/contracts")
+def contracts_page(request: Request, sort: str | None = None, dir: str | None = None):
+    context, as_of, code = load_contracts_view(sort, dir, "/contracts")
+    context["chart"] = value_by_department(context["contracts"])
+    context["dash"] = build_dashboard(context["contracts"], as_of)
     return templates.TemplateResponse(
-        request,
-        "contracts.html",
-        {
-            **context,
-            "db_ok": True,
-            "contracts": contracts,
-            "chart": value_by_department(contracts),
-            "dash": build_dashboard(contracts, as_of),
-        },
+        request, "contracts.html", context, status_code=code
+    )
+
+
+@app.get("/contracts/list")
+def contract_list_page(
+    request: Request,
+    sort: str | None = None,
+    dir: str | None = None,
+    q: str | None = None,
+    department: str | None = None,
+    contract_type: str | None = None,
+    status: str | None = None,
+):
+    filters, form = clean_filters(q, department, contract_type, status)
+    context, _, code = load_contracts_view(sort, dir, "/contracts/list", filters)
+    context["filters"] = form
+    # Keeps the search in place when a column is re-sorted.
+    context["filter_qs"] = "&" + urlencode(form) if form else ""
+    context["status_choices"] = STATUS_CHOICES
+    context["options"] = {"departments": [], "contract_types": []}
+    if context["db_ok"]:
+        try:
+            context["options"] = get_filter_options()
+        except (pyodbc.Error, RuntimeError):
+            log.exception("Could not load the filter choices")
+    return templates.TemplateResponse(
+        request, "contract_list.html", context, status_code=code
     )
 
 

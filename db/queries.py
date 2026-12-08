@@ -4,6 +4,8 @@ Department visibility rules will be written once, here, and nowhere else.
 Every query is parameterized; never build SQL from user input.
 """
 
+from datetime import date, timedelta
+
 from db.connection import get_connection
 
 
@@ -40,23 +42,93 @@ def normalize_sort(sort: str | None, direction: str | None) -> tuple[str, str]:
     return key, "desc" if direction == "desc" else DEFAULT_DIRECTION
 
 
+def _like_pattern(text: str) -> str:
+    """A LIKE pattern that matches text literally (%, _ and [ are not wildcards)."""
+    for ch in ("\\", "%", "_", "["):
+        text = text.replace(ch, "\\" + ch)
+    return f"%{text}%"
+
+
+def _contract_filters(
+    search, department_id, contract_type, status, as_of, soon_days
+) -> tuple[str, list]:
+    """WHERE clause and parameters. Only fixed fragments go into the SQL text."""
+    clauses: list[str] = []
+    params: list = []
+    if search:
+        columns = ("c.counterparty", "c.contract_type", "d.name", "c.services")
+        clauses.append(
+            "(" + " OR ".join(f"{col} LIKE ? ESCAPE '\\'" for col in columns) + ")"
+        )
+        params += [_like_pattern(search)] * len(columns)
+    if department_id is not None:
+        clauses.append("c.department_id = ?")
+        params.append(department_id)
+    if contract_type:
+        clauses.append("c.contract_type = ?")
+        params.append(contract_type)
+    if status and as_of:
+        last_due_day = as_of + timedelta(days=soon_days)
+        if status == "expired":
+            clauses.append("c.end_date < ?")
+            params.append(as_of)
+        elif status == "soon":
+            clauses.append("c.end_date >= ? AND c.end_date <= ?")
+            params += [as_of, last_due_day]
+        elif status == "ok":
+            clauses.append("c.end_date > ?")
+            params.append(last_due_day)
+    where = "WHERE " + " AND ".join(clauses) if clauses else ""
+    return where, params
+
+
+def get_filter_options() -> dict:
+    """The choices offered by the search filters."""
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        departments = cursor.execute(
+            "SELECT department_id, name FROM departments ORDER BY name"
+        ).fetchall()
+        types = cursor.execute(
+            "SELECT DISTINCT contract_type FROM contracts ORDER BY contract_type"
+        ).fetchall()
+    return {
+        "departments": [
+            {"department_id": r.department_id, "name": r.name} for r in departments
+        ],
+        "contract_types": [r.contract_type for r in types],
+    }
+
+
 def get_contract_list(
-    sort: str | None = None, direction: str | None = None
+    sort: str | None = None,
+    direction: str | None = None,
+    *,
+    search: str | None = None,
+    department_id: int | None = None,
+    contract_type: str | None = None,
+    status: str | None = None,
+    as_of: date | None = None,
+    soon_days: int = 30,
 ) -> list[dict]:
     """Contracts for the overview page. Default order: soonest end date first."""
     key, direction = normalize_sort(sort, direction)
     order_by = f"{SORT_COLUMNS[key]} {direction.upper()}"
     if key != "counterparty":  # SQL Server rejects a column listed twice
         order_by += ", c.counterparty ASC"
+    where, params = _contract_filters(
+        search, department_id, contract_type, status, as_of, soon_days
+    )
     sql = f"""
         SELECT c.counterparty, c.contract_type, c.start_date, c.end_date, c.value,
                d.name AS department, d.department_id
         FROM contracts AS c
         JOIN departments AS d ON d.department_id = c.department_id
+        {where}
         ORDER BY {order_by}
-    """  # noqa: S608 - order_by comes only from the SORT_COLUMNS whitelist
+    """  # noqa: S608 - where and order_by are built from fixed fragments only
     with get_connection() as conn:
-        rows = conn.cursor().execute(sql).fetchall()
+        rows = conn.cursor().execute(sql, *params).fetchall()
     return [
         {
             "counterparty": r.counterparty,
