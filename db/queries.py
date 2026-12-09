@@ -29,8 +29,9 @@ PERMISSIONS = {
     "Finance": frozenset({"view"}),
     # User Admin manages users only (app/auth.py); it has no contract permissions.
 }
-# A Contract Admin approves only contracts of this department.
-CONTRACT_ADMIN_APPROVES = "Facilities"
+# A Contract Admin approves only contracts of this department (the second name is the
+# synthetic one used in development data).
+CONTRACT_ADMIN_APPROVES = ("Facilities", "Synthetic Facilities")
 # Roles that see every department.
 ALL_CONTRACT_ROLES = frozenset({"Contract Admin", "Legal", "Finance"})
 ACTIONS = ("view", "upload", "approve", "edit")
@@ -185,9 +186,122 @@ def approve_contract(user: dict | None, contract_id: int) -> bool:
     _require(user, "approve")
     extra = " AND status = 'Draft'"
     if user["role"] == "Contract Admin":
-        # Only Facilities contracts. The name is a fixed constant, never user input.
+        # Only Facilities contracts. The names are fixed constants, never user input.
+        names = ", ".join(f"'{name}'" for name in CONTRACT_ADMIN_APPROVES)
         extra += (
             " AND department_id IN (SELECT department_id FROM departments "
-            f"WHERE name = '{CONTRACT_ADMIN_APPROVES}')"
+            f"WHERE name IN ({names}))"
         )
     return _update_visible(user, contract_id, "status = 'Approved'", [], extra)
+
+
+# --- Loading data: used by scripts/load_sample_contracts.py and scripts/create_dev_users.py ---
+
+
+def get_or_create_department_id(cursor, name: str) -> int:
+    select_sql = "SELECT department_id FROM departments WHERE name = ?"
+    row = cursor.execute(select_sql, name).fetchone()
+    if row is None:
+        cursor.execute("INSERT INTO departments (name) VALUES (?)", name)
+        row = cursor.execute(select_sql, name).fetchone()
+    return row.department_id
+
+
+def get_or_create_user_id(cursor, email: str, display_name: str, role: str) -> int:
+    select_sql = "SELECT user_id FROM users WHERE email = ?"
+    row = cursor.execute(select_sql, email).fetchone()
+    if row is None:
+        cursor.execute(
+            "INSERT INTO users (email, display_name, role) VALUES (?, ?, ?)",
+            email,
+            display_name,
+            role,
+        )
+        row = cursor.execute(select_sql, email).fetchone()
+    return row.user_id
+
+
+def contract_exists_by_pdf_path(cursor, pdf_path: str) -> bool:
+    sql = "SELECT 1 FROM contracts WHERE pdf_path = ?"
+    return cursor.execute(sql, pdf_path).fetchone() is not None
+
+
+def insert_contract(
+    cursor,
+    *,
+    title,
+    department_id,
+    created_by,
+    status,
+    counterparty,
+    contract_type,
+    services,
+    start_date,
+    end_date,
+    auto_renew,
+    notice_period_days,
+    value,
+    pdf_path,
+) -> None:
+    sql = """
+        INSERT INTO contracts (
+            title, department_id, created_by, status, counterparty,
+            contract_type, services, start_date, end_date, auto_renew,
+            notice_period_days, value, pdf_path
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """
+    cursor.execute(
+        sql,
+        title,
+        department_id,
+        created_by,
+        status,
+        counterparty,
+        contract_type,
+        services,
+        start_date,
+        end_date,
+        auto_renew,
+        notice_period_days,
+        value,
+        pdf_path,
+    )
+
+
+def get_department_id_by_name(cursor, name: str) -> int | None:
+    row = cursor.execute(
+        "SELECT department_id FROM departments WHERE name = ?", name
+    ).fetchone()
+    return None if row is None else row.department_id
+
+
+def migration_applied(cursor, filename: str) -> bool:
+    sql = "SELECT 1 FROM schema_migrations WHERE filename = ?"
+    return cursor.execute(sql, filename).fetchone() is not None
+
+
+def insert_user_if_missing(
+    cursor, email, display_name, role, department_id, password_hash
+) -> bool:
+    """Insert the user unless the email is already taken. True if inserted.
+
+    Never updates an existing row, so other people's accounts on a shared
+    database are left exactly as they are.
+    """
+    exists = cursor.execute(
+        "SELECT 1 FROM users WHERE LOWER(email) = ?", email
+    ).fetchone()
+    if exists:
+        return False
+    cursor.execute(
+        """
+        INSERT INTO users (email, display_name, role, department_id, password_hash)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        email,
+        display_name,
+        role,
+        department_id,
+        password_hash,
+    )
+    return True

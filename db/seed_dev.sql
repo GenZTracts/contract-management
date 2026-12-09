@@ -17,3 +17,6 @@ IF NOT EXISTS (SELECT 1 FROM departments WHERE name = N'Synthetic Pharmacy')
 
 IF NOT EXISTS (SELECT 1 FROM departments WHERE name = N'Synthetic Radiology')
     INSERT INTO departments (name) VALUES (N'Synthetic Radiology');
+
+IF NOT EXISTS (SELECT 1 FROM departments WHERE name = N'Synthetic Facilities')
+    INSERT INTO departments (name) VALUES (N'Synthetic Facilities');
