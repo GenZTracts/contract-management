@@ -63,7 +63,7 @@
 .swatch { border-radius: 2px; display: inline-block; height: 0.8rem; margin-right: 0.6rem; width: 0.8rem; }
 
 /* Header account area (the header itself is .app-header in app.css) */
-.bar-user { color: #fff; font-size: 0.85rem; }
+.bar-user { color: #fff; font-weight: 500; }
 .bar-form { margin: 0; }
 .bar-link { background: none; border: 0; border-bottom: 3px solid transparent; color: #fff; cursor: pointer; font-weight: 500; padding: 0.25rem 0; }
 .bar-link:hover { border-bottom-color: var(--accent); }
@@ -197,7 +197,7 @@ a.page-btn:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px;
 /* Log in page: Gifford-style greens on one side, the form on the other */
 .login-split { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); display: grid; grid-template-columns: 1fr 1fr; margin: 1rem auto 0; max-width: 920px; overflow: hidden; }
 .login-hero { background: linear-gradient(165deg, var(--brand) 0%, var(--brand-dark) 100%); border-bottom: 4px solid var(--accent); color: #fff; padding: 2.8rem 2.5rem 4rem; }
-.login-hero .hero-title { font-size: 2.3rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; margin: 1.6rem 0 1.2rem; }
+.login-hero .hero-title { font-size: 2.3rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; margin: 1.6rem 0 1.2rem; }
 .hero-list { font-size: 1rem; list-style: none; margin: 0; padding: 0; }
 .hero-list li { margin-bottom: 0.55rem; padding-left: 1.5rem; position: relative; }
 .hero-list li::before { content: "\2713"; font-weight: 700; left: 0; position: absolute; }
@@ -216,3 +216,7 @@ a.page-btn:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px;
 @media (max-width: 480px) { .logo-plate img { height: 26px; } }
 @media (max-width: 575.98px) { .brand img { height: 30px; } .brand .wordmark { display: none; } }
 .bank-title + .controls-row { margin-top: 0.75rem; }
+
+/* Same lettering everywhere: header items one size, every button in the same capitals */
+.app-nav a, .bar-link, .bar-user, .brand .wordmark { font-size: 1rem; line-height: 1.5; }
+.auth-button { font-size: 0.875rem; letter-spacing: 0.04em; text-transform: uppercase; }
