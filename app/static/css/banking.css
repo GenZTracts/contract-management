@@ -1,19 +1,18 @@
-/* Generic account-statement look. System fonts only; no external resources. */
+/* Page layout. Loaded after app.css, which defines the Gifford colors and font. */
 :root {
-  --navy: #0b2545;
-  --teal: #13808a;
-  --slate: #1f2d3d;
-  --muted: #6b7a8c;
-  --line: #e3e8ee;
-  --green: #2e7d4f; /* top bar */
-  --green-dark: #1f5c39;
-  --card-border: #2e7d4f; /* card outline color; change this one value */
-  --page: #e6f3ea;
+  --navy: var(--brand-dark);
+  --teal: var(--brand);
+  --slate: var(--text);
+  --line: var(--border-soft);
+  --green: var(--brand); /* top bar */
+  --green-dark: var(--brand-dark);
+  --card-border: var(--brand); /* card outline color; change this one value */
+  --page: var(--page-bg);
 }
 body {
   background: var(--page);
   color: var(--slate);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  font-family: var(--font);
 }
 .bank-bar {
   background: var(--green);
@@ -225,7 +224,7 @@ a.page-btn:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; 
   --shadow-lift: 0 4px 10px rgba(0, 0, 0, 0.1), 0 14px 32px rgba(0, 0, 0, 0.1);
 }
 body {
-  font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  font-family: var(--font);
   line-height: 1.55;
 }
 h1, h2, .bank-title, .pie-title { letter-spacing: -0.01em; }

@@ -237,7 +237,8 @@ def build_contracts(rng: random.Random) -> list[Contract]:
 # ---------------------------------------------------------------- wording
 
 def term_sentence(c: Contract) -> str:
-    f = lambda d: fmt_date(d, c.date_fmt)
+    def f(d):
+        return fmt_date(d, c.date_fmt)
     eff = f(c.start)
     v = c.variant
     if c.end_mode == "fixed":
