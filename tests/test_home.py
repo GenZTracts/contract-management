@@ -14,6 +14,7 @@ from db import queries
 def no_temporary_login(monkeypatch):
     # A developer's .env must not log anyone in during tests.
     monkeypatch.delenv("DEV_LOGIN_ROLE", raising=False)
+    monkeypatch.delenv("PDF_BASE_DIR", raising=False)
 
 
 def test_home_page_shows_row_read_from_database(monkeypatch):
@@ -306,3 +307,68 @@ def test_test_links_cannot_override_the_real_login(db, monkeypatch):
     monkeypatch.setattr(main, "get_first_department", lambda: None)
     page = TestClient(main.app).get("/?as=Super%20Admin").text
     assert listed(page) == {"Alpha"} and "?as=" not in page
+
+
+# --- Contract PDFs -------------------------------------------------------------
+
+
+@pytest.fixture
+def pdfs(db, monkeypatch, tmp_path):
+    """A PDF for each contract, plus a file outside the folder."""
+    folder = tmp_path / "pdfs"
+    folder.mkdir()
+    db.execute("ALTER TABLE contracts ADD COLUMN pdf_path TEXT")
+    for contract_id, name in ((1, "alpha.pdf"), (2, "bravo.pdf"), (3, "charlie.pdf")):
+        (folder / name).write_bytes(b"%PDF-1.4 synthetic " + name.encode())
+        sql = "UPDATE contracts SET pdf_path = ? WHERE contract_id = ?"
+        db.execute(sql, (name, contract_id))
+    (tmp_path / "outside.pdf").write_bytes(b"%PDF-1.4 outside")
+    monkeypatch.setenv("PDF_BASE_DIR", str(folder))
+    return db
+
+
+def get_pdf(monkeypatch, user, contract_id):
+    monkeypatch.setattr(main, "current_user", lambda request: user)
+    return TestClient(main.app).get(f"/contracts/{contract_id}/pdf")
+
+
+@pytest.mark.parametrize(
+    "user,allowed",
+    [
+        (SUPERVISOR, {1}),
+        (MANAGER, {1, 2}),
+        (VP, {3}),
+        (SUPER_ADMIN, {1, 2, 3}),
+        *((outsider, set()) for outsider in OUTSIDERS),
+    ],
+)
+def test_pdfs_open_only_for_contracts_the_user_may_view(
+    pdfs, monkeypatch, user, allowed
+):
+    for contract_id in (1, 2, 3, 99):
+        response = get_pdf(monkeypatch, user, contract_id)
+        if contract_id in allowed:
+            assert response.status_code == 200
+            assert response.content.startswith(b"%PDF")
+            assert response.headers["content-type"] == "application/pdf"
+            assert response.headers["cache-control"] == "no-store"
+        else:
+            assert response.status_code == 404
+            assert b"%PDF" not in response.content
+
+
+@pytest.mark.parametrize("bad", ["../outside.pdf", "missing.pdf", "", None])
+def test_pdf_path_cannot_leave_the_folder(pdfs, monkeypatch, bad):
+    pdfs.execute("UPDATE contracts SET pdf_path = ? WHERE contract_id = 1", (bad,))
+    assert get_pdf(monkeypatch, SUPER_ADMIN, 1).status_code == 404
+
+
+def test_each_listed_contract_links_to_its_pdf(pdfs, monkeypatch):
+    page = home_as(monkeypatch, MANAGER)
+    assert 'href="/contracts/1/pdf"' in page and 'href="/contracts/2/pdf"' in page
+    assert "/contracts/3/pdf" not in page
+
+
+def test_pdf_links_keep_the_test_role(pdfs, monkeypatch):
+    page = visit(monkeypatch, path="/?as=Super%20Admin")
+    assert 'href="/contracts/3/pdf?as=Super%20Admin"' in page

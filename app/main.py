@@ -3,7 +3,8 @@ import os
 from pathlib import Path
 
 import pyodbc
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -11,6 +12,7 @@ from db.queries import (
     ACTIONS,
     PERMISSIONS,
     can,
+    get_contract,
     get_contracts,
     get_first_department,
 )
@@ -61,6 +63,40 @@ def current_user(request: Request) -> dict | None:
             raise
         return temporary_user(request)
     return logged_in_user(request)
+
+
+def pdf_folder() -> Path | None:
+    """Where contract PDFs are kept: PDF_BASE_DIR, or the samples in development."""
+    folder = os.environ.get("PDF_BASE_DIR")
+    if folder:
+        return Path(folder)
+    if os.environ.get("APP_ENV") == "development":
+        return APP_DIR.parent / "sample_contracts"
+    return None
+
+
+@app.get("/contracts/{contract_id}/pdf")
+def contract_pdf(request: Request, contract_id: int):
+    """The PDF of one contract, only for someone who may view that contract.
+
+    "Not yours" and "does not exist" give the same answer.
+    """
+    contract = get_contract(current_user(request), contract_id)
+    folder = pdf_folder()
+    if not contract or not contract["pdf_path"] or not folder:
+        raise HTTPException(status_code=404)
+    folder = folder.resolve()
+    path = (folder / contract["pdf_path"]).resolve()
+    inside = path.is_relative_to(folder) and path.suffix.lower() == ".pdf"
+    if not inside or not path.is_file():
+        raise HTTPException(status_code=404)
+    return FileResponse(
+        path,
+        media_type="application/pdf",
+        filename=path.name,
+        content_disposition_type="inline",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.get("/")

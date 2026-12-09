@@ -38,10 +38,18 @@
     Contracts visible: <strong>{{ contracts|length }}</strong>.</p>
   {% if contracts %}
   <table class="table app-table">
-    <thead><tr><th>Title</th><th>Department</th><th>Status</th></tr></thead>
+    <thead><tr><th>Title</th><th>Department</th><th>Status</th><th>Document</th></tr></thead>
     <tbody>
       {% for c in contracts %}
-      <tr><td>{{ c.title }}</td><td>{{ c.department }}</td><td>{{ c.status }}</td></tr>
+      <tr>
+        <td>{{ c.title }}</td><td>{{ c.department }}</td><td>{{ c.status }}</td>
+        <td>
+          {% if c.pdf_path %}
+          <a href="/contracts/{{ c.contract_id }}/pdf{% if user.is_temporary %}?as={{ user.role|urlencode }}{% endif %}"
+             target="_blank" aria-label="View PDF of {{ c.title }}">View PDF</a>
+          {% else %}No PDF{% endif %}
+        </td>
+      </tr>
       {% endfor %}
     </tbody>
   </table>

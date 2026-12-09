@@ -30,6 +30,7 @@ ACTIONS = ("view", "upload", "approve", "edit")
 
 # Contract fields that upload and edit accept besides the title. Only these names
 # ever reach the SQL text; the values are always parameters.
+# pdf_path must be set by the server when it stores a file, never taken from a form.
 DETAIL_COLUMNS = (
     "counterparty",
     "contract_type",
@@ -86,7 +87,7 @@ def get_contracts(user: dict | None) -> list[dict]:
     """The contracts this user may view."""
     visible, params = visibility_clause(user)
     sql = f"""
-        SELECT c.contract_id, c.title, c.status, d.name AS department
+        SELECT c.*, d.name AS department
         FROM contracts AS c
         JOIN departments AS d ON d.department_id = c.department_id
         WHERE {visible}
@@ -100,6 +101,8 @@ def get_contracts(user: dict | None) -> list[dict]:
             "title": r.title,
             "status": r.status,
             "department": r.department,
+            # Not every database has this column yet.
+            "pdf_path": getattr(r, "pdf_path", None),
         }
         for r in rows
     ]
