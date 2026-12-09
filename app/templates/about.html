@@ -1,0 +1,69 @@
+{% extends "bank_base.html" %}
+{% block title %}About - Gifford Contracts{% endblock %}
+{% block content %}
+    {% if just_approved %}<div class="info-panel mb-3" role="status">Your account request was approved. Welcome!</div>{% endif %}
+    <h1 class="h3 bank-title">About Gifford Contracts</h1>
+    <p class="bank-subtitle">Keeping track of the hospital's vendor contracts in one place.</p>
+
+    <section class="bank-card about-card" aria-label="What it does">
+      <h2 class="h6 pie-title">What it does</h2>
+      <p>Gifford Contracts helps a rural hospital keep track of its contracts with vendors, such as equipment leases, staffing agencies, software licenses, maintenance and supplies. It helps answer questions like:</p>
+      <ul class="about-list">
+        <li>Which contracts are ending soon, and which have already ended?</li>
+        <li>Where does the money go, by department, contract type and vendor?</li>
+        <li>Did we miss the last day to cancel a contract that renews by itself?</li>
+      </ul>
+    </section>
+
+    <div class="detail-grid">
+      <section class="bank-card about-card" aria-label="The pages">
+        <h2 class="h6 pie-title">The pages</h2>
+        <dl class="facts about-facts">
+          <dt><a href="/dashboard">Dashboard</a></dt>
+          <dd>The big picture: counts of active, expiring and expired contracts, and charts of spending, renewals and contract sizes.</dd>
+          <dt><a href="/contracts">Contracts</a></dt>
+          <dd>The full list. Sort by any column, show only active, expiring or expired contracts, and choose how many to show per page.</dd>
+          <dt>Contract page</dt>
+          <dd>Click any vendor in the list to see that contract's dates, money, renewal terms and document.</dd>
+        </dl>
+      </section>
+
+      <section class="bank-card about-card" aria-label="What the statuses mean">
+        <h2 class="h6 pie-title">What the statuses mean</h2>
+        <dl class="facts about-facts">
+          <dt><span class="status-badge status-active">Active</span></dt>
+          <dd>Ends more than {{ window_days }} days from today.</dd>
+          <dt><span class="status-badge status-expiring">Expiring</span></dt>
+          <dd>Ends within the next {{ window_days }} days, counting today.</dd>
+          <dt><span class="status-badge status-expired">Expired</span></dt>
+          <dd>The end date has already passed.</dd>
+        </dl>
+        <p class="about-note">Auto-renew contracts need a notice before they end. The Dashboard lists the ones whose cancel-by date is close or already gone.</p>
+      </section>
+
+      <section class="bank-card about-card" aria-label="Who can see what">
+        <h2 class="h6 pie-title">Who can see what</h2>
+        <p>Everyone sees only what their role allows.</p>
+        <dl class="facts about-facts">
+          <dt>{{ all_roles|join(", ") }}</dt>
+          <dd>See contracts from every department.</dd>
+          <dt>Employee, Department Head</dt>
+          <dd>See only their own department's contracts.</dd>
+        </dl>
+      </section>
+
+      <section class="bank-card about-card" aria-label="Getting access">
+        <h2 class="h6 pie-title">Getting access</h2>
+        <ol class="about-steps">
+          <li><a href="/signup">Sign up</a> with your work email as your username, a password and your department.</li>
+          <li>An Admin checks your request and approves your account. Until then you cannot log in.</li>
+          <li><a href="/login">Log in</a> and open the Dashboard or Contracts.</li>
+        </ol>
+      </section>
+    </div>
+
+    <section class="bank-card about-card" aria-label="About the data">
+      <h2 class="h6 pie-title">About the data</h2>
+      <p>This version shows <strong>sample contracts made up for testing</strong>. They are not real hospital contracts, and the vendors and amounts are invented.</p>
+    </section>
+{% endblock %}
