@@ -20,14 +20,22 @@ Read [CLAUDE.md](CLAUDE.md) for the stack and project rules. Use synthetic data 
    ```
    `--seed-dev` runs `db/seed_dev.sql` and only works when `APP_ENV=development`.
    Plain `python -m db.migrate` (production) never touches it.
+6. Development only: one test account per role, then the 20 sample contracts
+   (set `APP_ENV=development` and `DEV_USER_PASSWORD`, at least 12 characters, in `.env`):
+   ```
+   python -m scripts.create_dev_users
+   python -m scripts.load_sample_contracts
+   ```
+   Sign in as `dev.supervisor@`, `dev.manager@`, `dev.vp@`, `dev.contractadmin@`,
+   `dev.useradmin@`, `dev.legal@` or `dev.finance@` + `example.test`.
+7. The first User admin in production: `python -m scripts.create_admin`.
 
 ## Run
 
 ```
 uvicorn app.main:app --reload
 ```
-Open http://127.0.0.1:8000. The home page reads one department row to prove the
-database connection works.
+Open http://127.0.0.1:8000 and sign in. Pages show a warning if the database cannot be reached.
 
 ## Test and lint
 
@@ -38,8 +46,12 @@ ruff check .
 
 ## Layout
 
-- `app/` FastAPI app, Jinja2 templates, self-hosted Bootstrap CSS (no JavaScript)
-- `db/` connection, all SQL (`queries.py`), migration runner, `migrations/`, `seed_dev.sql`
+- `app/main.py` the Home, Contracts and Dashboard tabs and the contract PDF
+- `app/auth.py` sign up, sign in, account approvals and user management
+- `app/templates/`, `app/static/` Jinja2 pages and self-hosted Bootstrap CSS (no JavaScript)
+- `db/queries.py` contracts SQL and the role rules; `db/auth_queries.py` users and sessions
+- `db/` also holds the connection, the migration runner, `migrations/` and `seed_dev.sql`
+- `scripts/` development helpers (dev users, sample contracts)
 - `tests/` pytest tests
 
 ## Rules in short

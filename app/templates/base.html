@@ -6,17 +6,59 @@
   <link rel="icon" href="{{ url_for('static', path='img/favicon.ico') }}" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', path='img/favicon-32x32.png') }}">
   <link rel="apple-touch-icon" href="{{ url_for('static', path='img/apple-touch-icon.png') }}">
-  <title>{% block title %}Contract Management{% endblock %}</title>
+  <title>{% block title %}Gifford Contracts{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', path='css/bootstrap.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/banking.css') }}">
+  {% if tab == "dashboard" %}<link rel="stylesheet" href="{{ url_for('static', path='css/dashboard.css') }}">{% endif %}
+  {% if tab == "stats" %}<link rel="stylesheet" href="{{ url_for('static', path='css/stats.css') }}">{% endif %}
 </head>
 <body>
-  <nav class="navbar navbar-dark bg-dark">
-    <div class="container">
-      <a class="navbar-brand" href="/">Hospital Contract Management</a>
+  <header class="app-header">
+    <div class="container app-header-inner">
+      <div class="app-brand-group">
+        <a class="app-logo" href="/"><img src="{{ url_for('static', path='img/gifford-logo-white.png') }}" alt="Gifford Health Care"></a>
+        <a class="app-brand" href="/">Hospital Contract Management</a>
+      </div>
+      <div class="app-header-right">
+      {% if tabs %}
+      <nav class="app-nav" aria-label="Main">
+        {% for key, label, href in tabs %}
+        <a href="{{ href }}"{% if key == tab %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+      {% endif %}
+      {# Aditi's header: user icon, name and role, a Sign out button. #}
+      <nav class="app-nav" aria-label="Account">
+        {% if user and user.role == "User Admin" %}
+        {% set n = new_access_requests or 0 %}
+        <a href="/approvals">Account requests
+          <span class="{{ 'due-badge due-30' if n else 'dept-count' }}" title="New access requests: {{ n }}"><span class="visually-hidden">New access requests:</span> {{ n }}</span>
+        </a>
+        <a href="/admin/users">Manage users</a>
+        {% endif %}
+      </nav>
+      {% if user %}
+      <div class="app-user">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M6.2 18.5c1.2-2.2 3.3-3.5 5.8-3.5s4.6 1.3 5.8 3.5"/>
+        </svg>
+        <span><span class="app-user-name">{{ user.display_name }}</span><br><span class="app-user-role">{{ role_labels.get(user.role, user.role) }}</span></span>
+        <form class="app-logout" method="post" action="/logout">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="btn btn-outline-light btn-sm">Sign out</button>
+        </form>
+      </div>
+      {% endif %}
+      </div>
     </div>
-  </nav>
-  <main class="container py-4">
+  </header>
+  <main class="container app-main">
     {% block content %}{% endblock %}
   </main>
+  <footer class="container pb-4 text-muted small">
+    Gifford Health Care &middot; Contract Management &middot; <a href="/">Home</a>
+  </footer>
 </body>
 </html>

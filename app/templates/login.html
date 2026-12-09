@@ -1,0 +1,29 @@
+{% extends "bank_base.html" %}
+{% block title %}Log in - Gifford Contracts{% endblock %}
+{% block content %}
+<div class="login-split">
+  <section class="login-hero" aria-label="About Gifford Contracts">
+    <img src="{{ url_for('static', path='img/gifford-logo-white.svg') }}" alt="Gifford Health Care" width="170" height="174">
+    <p class="hero-title">Every contract,<br>in one place.</p>
+    <ul class="hero-list">
+      <li>See what is ending soon</li>
+      <li>Know where the money goes</li>
+      <li>Catch cancel-by dates in time</li>
+    </ul>
+  </section>
+  <section class="login-side">
+    <h1 class="wordmark login-title">Welcome back</h1>
+    <p class="bank-subtitle">Log in to Gifford Contracts.</p>
+    {% if error %}<div class="error-panel mb-3" role="alert">{{ error }}</div>{% endif %}
+    <form method="post" action="/login" class="auth-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label for="email">Username (your work email)</label>
+      <input id="email" name="email" type="email" value="{{ email }}" required autocomplete="username" maxlength="255">
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" required autocomplete="current-password" maxlength="128">
+      <button type="submit" class="auth-button btn btn-primary login-button">Log in</button>
+    </form>
+    <p class="auth-alt">No account? <a href="/signup">Sign up</a></p>
+  </section>
+</div>
+{% endblock %}

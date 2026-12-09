@@ -1,0 +1,15 @@
+{% extends "bank_base.html" %}
+{% block title %}Request status - Gifford Contracts{% endblock %}
+{% block content %}
+<div class="auth-card bank-card">
+  {% if declined %}
+  <h1 class="h4 bank-title">Your account request was declined</h1>
+  <div class="error-panel mb-3" role="alert">Reason: {{ reason }}</div>
+  <p class="auth-alt"><a href="/signup">Sign up again</a></p>
+  {% else %}
+  <h1 class="h4 bank-title">Your request is waiting for approval</h1>
+  <p>A user admin will review it. You can log in once you are approved.</p>
+  {% endif %}
+  <p class="auth-alt"><a href="/login">Back to log in</a></p>
+</div>
+{% endblock %}

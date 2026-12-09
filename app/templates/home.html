@@ -1,21 +1,523 @@
 {% extends "base.html" %}
-{% block title %}Home - Contract Management{% endblock %}
+{% block title %}{{ {"home": "Home", "contracts": "Contracts", "dashboard": "Dashboard"}[tab] }} - Gifford Contracts{% endblock %}
 {% block content %}
-<h1 class="h3 mb-3">Welcome</h1>
+{% if just_approved %}<div class="info-panel mb-3" role="status">Your access request was approved. Welcome.</div>{% endif %}
+<header class="page-hero">
+  {% if not allowed and user.role == "User Admin" %}
+  <h1>User administration</h1>
+  <p>Approve accounts and manage roles.</p>
+  {% elif tab == "home" %}
+  <h1>Every agreement, easy to find and easy to follow.</h1>
+  <p>See who each contract is with, what it is worth, and how many days are left before it ends.</p>
+  {% elif tab == "stats" %}
+  <h1>Statistics</h1>
+  <p>How the contracts are spread across departments and over time.</p>
+  {% elif tab == "contracts" %}
+  <h1>Contracts</h1>
+  <p>Search, filter and sort your contracts, and open each PDF.</p>
+  {% else %}
+  <h1>Dashboard</h1>
+  <p>Your contracts at a glance.</p>
+  {% endif %}
+</header>
 
 {% if not db_ok %}
   <div class="alert alert-danger" role="alert">
     Cannot reach the database. Check DB_CONNECTION_STRING and that SQL Server is running.
   </div>
-{% elif department %}
-  <div class="alert alert-success" role="alert">
-    Database connected. First department: <strong>{{ department.name }}</strong>
-    (id {{ department.department_id }}).
+{% endif %}
+
+{% if not db_ok %}
+{% elif not user %}
+  <p class="warn-panel p-3">Please log in to see your contracts.</p>
+{% elif not allowed and user.role == "User Admin" %}
+  <p class="scope-note">As a <strong>User admin</strong> you manage who can use the system. You do not see contracts.</p>
+  <div class="row g-3">
+    <div class="col-md-6"><article class="app-card p-4 h-100">
+      <h2 class="section-title">Account requests</h2>
+      <p>Approve new people and choose their role and department.</p>
+      <a href="/approvals">Go to account requests &raquo;</a></article></div>
+    <div class="col-md-6"><article class="app-card p-4 h-100">
+      <h2 class="section-title">Manage users</h2>
+      <p>Add a person with a role and department, and see everyone who has access.</p>
+      <a href="/admin/users">Go to manage users &raquo;</a></article></div>
   </div>
+{% elif not allowed %}
+  <p class="warn-panel p-3">Your role does not have access to contracts.</p>
 {% else %}
-  <div class="alert alert-warning" role="alert">
-    Database connected, but the departments table is empty.
-    In development, run <code>python -m db.migrate --seed-dev</code>.
+  <p class="scope-note">As a <strong>{{ user.role }}</strong> you can: <strong>{{ allowed|join(", ") }}</strong>.
+    Contracts visible: <strong>{{ total }}</strong>.</p>
+
+  {% if tab == "home" %}
+  {# The Home tab below is Aditi's: welcome, department filter, value cards, next to expire, pending approval. #}
+  {% macro stat_card(label, count, text, tone, href) %}
+  <div class="col-sm-6 col-lg-3">
+    <a class="stat-link text-decoration-none" href="{{ href }}">
+      <div class="card app-card stat-card {{ tone }} h-100">
+        <div class="card-body py-2">
+          <div class="stat-label">{{ label }}</div>
+          <div class="display-6">{{ count }}</div>
+          <div class="kpi-sub">{{ text }}</div>
+        </div>
+      </div>
+    </a>
   </div>
+  {% endmacro %}
+  {% set s = summary %}
+
+  <form class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4"
+        method="get" action="/">
+    <h2 class="page-title mb-0">Welcome, {{ user.display_name }}</h2>
+    {% if home_departments | length > 1 %}
+    <details class="position-relative">
+      <summary class="btn btn-outline-primary">
+        Departments:
+        {% if not selected_departments %}All
+        {% elif selected_departments|length == 1 %}{{ selected_departments[0] }}
+        {% else %}{{ selected_departments|length }} selected{% endif %}
+      </summary>
+      <div class="card app-card position-absolute end-0 mt-2 p-3 text-nowrap z-3">
+        <p class="form-text mt-0">Uncheck a department to hide it, then press Apply.</p>
+        {% for name in home_departments %}
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="department" value="{{ name }}"
+                 id="dept-{{ loop.index }}"
+                 {% if not selected_departments or name in selected_departments %}checked{% endif %}>
+          <label class="form-check-label" for="dept-{{ loop.index }}">{{ name }}</label>
+        </div>
+        {% endfor %}
+        <div class="d-flex align-items-center gap-3 mt-3">
+          <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+          <a href="/">Clear</a>
+        </div>
+      </div>
+    </details>
+    {% endif %}
+  </form>
+
+  <section class="row g-3 mb-4" aria-label="Contracts at a glance">
+    {{ stat_card("All contracts", s.total, s.total_value ~ " in total value", "", link('/contracts')) }}
+    {{ stat_card("Expired", s.status_counts["Expired"], s.status_values["Expired"] ~ " ended before today", "stat-expired", link('/contracts', status='expired')) }}
+    {{ stat_card("Coming due", s.status_counts["Coming due"], s.status_values["Coming due"] ~ " ends within 30 days", "stat-due", link('/contracts', status='soon')) }}
+    {{ stat_card("Active", s.status_counts["Active"], s.status_values["Active"] ~ " ends later than that", "stat-active", link('/contracts', status='ok')) }}
+  </section>
+
+  <section class="row g-3">
+    <div class="col-md-6">
+      <div class="card app-card h-100" id="next-to-expire">
+        <div class="card-body">
+          <h2 class="section-title">Next contracts to expire</h2>
+          {% if s.upcoming %}
+          <ul class="attention-list">
+            {% for u in s.upcoming %}
+            <li>
+              <span>
+                <a href="{{ link('/contracts/' ~ u.contract_id ~ '/pdf') }}">{{ u.vendor }}</a><br>
+                <small class="text-muted">{{ u.end_date }}</small>
+              </span>
+              <span class="status-badge {{ 'status-coming-due' if u.status == 'Coming due' else 'status-active' }}">{{ u.days_label }}</span>
+            </li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          <div class="info-panel">No contracts are waiting to expire.</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-md-6">
+      <div class="card app-card h-100" id="pending-approval">
+        <div class="card-body">
+          <h2 class="section-title">Pending approval</h2>
+          <div class="display-6 mb-2">{{ s.pending.count }}</div>
+          {% if s.pending.rows %}
+          <ul class="attention-list">
+            {% for p in s.pending.rows %}
+            <li>
+              <span>{{ p.vendor }}<br><small class="text-muted">Ends {{ p.end_date }}</small></span>
+              <span class="status-badge status-needs-review">{{ p.contract_type }}</span>
+            </li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          <div class="info-panel">Nothing is waiting for approval right now.</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  {% elif tab == "contracts" %}
+  <form class="search-panel" method="get" action="/contracts" role="search">
+    <input type="hidden" name="sort" value="{{ sort }}">
+    <input type="hidden" name="dir" value="{{ dir }}">
+    <div class="search-row">
+      <label class="visually-hidden" for="q">Search contracts</label>
+      <input id="q" type="search" name="q" value="{{ filters.q }}" maxlength="100"
+             placeholder="Search vendor, type, department or services">
+      <button type="submit">Search</button>
+    </div>
+    <div class="filter-row">
+      <label>Department
+        <select name="department">
+          <option value="">All departments</option>
+          {% for d in departments %}<option{% if filters.department == d %} selected{% endif %}>{{ d }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Contract type
+        <select name="contract_type">
+          <option value="">All types</option>
+          {% for t in types %}<option value="{{ t }}"{% if filters.contract_type == t %} selected{% endif %}>{{ t|title }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Status
+        <select name="status">
+          <option value="">All statuses</option>
+          {% for value, label in status_choices %}<option value="{{ value }}"{% if filters.status == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      {% if active_filters %}<a class="clear-link" href="{{ link('/contracts') }}">Clear all</a>{% endif %}
+    </div>
+  </form>
+
+  {% if not contracts %}
+  <p class="warn-panel p-3">{{ "No contracts match your search." if active_filters else "There are no contracts for you to see yet." }}</p>
+  {% else %}
+  <section class="panel">
+    <div class="table-wrap">
+      <table class="contracts-table">
+        <thead>
+          <tr>
+            {% for key, label in columns %}
+            <th scope="col"{% if key == "value" %} class="num"{% endif %}
+                {% if key == sort %}aria-sort="{{ 'ascending' if dir == 'asc' else 'descending' }}"{% endif %}>
+              <span class="th-label">{{ label }}</span>
+              <span class="sort-arrows">
+                {% for d, arrow, word in [("asc", "&#9650;", "Ascending"), ("desc", "&#9660;", "Descending")] %}
+                <a href="{{ link('/contracts', sort=key, dir=d, **active_filters) }}"
+                   class="{% if key == sort and dir == d %}on{% endif %}"
+                   title="{{ word }}" aria-label="Sort {{ label }} {{ word|lower }}">{{ arrow|safe }}</a>
+                {% endfor %}
+              </span>
+            </th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in contracts %}
+          <tr>
+            <td class="strong">{{ c.vendor or c.title }}
+              {% if c.pdf_path %}
+              <a class="pdf-link" href="{{ link('/contracts/' ~ c.contract_id ~ '/pdf') }}" target="_blank"
+                 aria-label="View PDF of {{ c.title }}">View PDF</a>
+              {% else %}<span class="pdf-link text-muted">No PDF</span>{% endif %}
+            </td>
+            <td>{% if c.contract_type %}<span class="pill">{{ c.contract_type|title }}</span>{% endif %}</td>
+            <td>{{ c.end_date.strftime("%b %d, %Y") if c.end_date else "" }}</td>
+            <td>{% if c.state %}<span class="status status-{{ c.state.level }}">{{ c.state.label }}</span>{% endif %}
+              <span class="approval">{{ c.status }}</span></td>
+            <td class="action">{% if c.state %}<strong>{{ c.state.headline }}</strong><span>{{ c.state.detail }}</span>{% endif %}</td>
+            <td class="num">{{ "${:,.0f}".format(c.value) if c.value is not none else "" }}</td>
+            <td><a class="dept-link" href="{{ link('/contracts', department=c.department) }}">{{ c.department }}</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+
+  {% elif tab == "stats" %}
+  {% if stats.total_count == 0 %}<p class="warn-panel p-3">There are no approved contracts yet, so there is nothing to chart.</p>
+  {% else %}{% include "_stats.html" %}{% endif %}
+
+  {% else %}
+  {% if role_dashboard %}
+  {% with rd = role_dashboard %}{% include "_role_dashboard.html" %}{% endwith %}
+  {% if dash %}<h2 class="page-title mt-5 mb-3">More charts</h2>{% endif %}
+  {% endif %}
+  {% if not dash %}
+  {% if not role_dashboard %}<p class="warn-panel p-3">There is nothing to chart yet.</p>{% endif %}
+  {% else %}
+{# Dashboard: headline numbers plus one chart per form. Plain SVG/HTML, no JavaScript. #}
+{% macro card(title, note, extra="") %}
+<figure class="chart-card {{ extra }}">
+  <figcaption>
+    <h3>{{ title }}</h3>
+    <p>{{ note }}</p>
+  </figcaption>
+  {{ caller() }}
+</figure>
+{% endmacro %}
+
+{% macro marker(shape, x, y, level) %}
+  {% if shape == "diamond" %}
+    <polygon class="mk lv-{{ level }}" points="{{ x }},{{ y - 7 }} {{ x + 7 }},{{ y }} {{ x }},{{ y + 7 }} {{ x - 7 }},{{ y }}"/>
+  {% elif shape == "square" %}
+    <rect class="mk lv-{{ level }}" x="{{ x - 5.5 }}" y="{{ y - 5.5 }}" width="11" height="11" rx="1.5"/>
+  {% else %}
+    <circle class="mk lv-{{ level }}" cx="{{ x }}" cy="{{ y }}" r="5.5"/>
+  {% endif %}
+{% endmacro %}
+
+{% macro timeseries(ts, kind, label) %}
+<svg class="chart-svg" viewBox="0 0 {{ ts.width }} {{ ts.height }}" role="img" aria-label="{{ label }}">
+  {% for t in ts.ticks %}
+  <line class="gridline" x1="{{ ts.left }}" x2="{{ ts.plot_right }}" y1="{{ t.y }}" y2="{{ t.y }}"/>
+  <text class="ax" x="{{ ts.left - 8 }}" y="{{ t.y + 4 }}" text-anchor="end">{{ t.label }}</text>
+  {% endfor %}
+  <line class="baseline" x1="{{ ts.left }}" x2="{{ ts.plot_right }}" y1="{{ ts.baseline }}" y2="{{ ts.baseline }}"/>
+  {% for xl in ts.x_labels %}
+  <text class="ax" x="{{ xl.x }}" y="{{ ts.label_y }}" text-anchor="middle">{{ xl.label }}</text>
+  {% endfor %}
+  {% if kind == "area" %}<path class="area-fill" d="{{ ts.area }}"/>{% endif %}
+  <path class="series-line" d="{{ ts.line }}"/>
+  {% for d in ts.dots %}
+  <circle class="hit" cx="{{ d.x }}" cy="{{ d.y }}" r="9"><title>{{ d.title }}</title></circle>
+  {% endfor %}
+  {% if ts.now %}
+  <circle class="now-dot" cx="{{ ts.now.x }}" cy="{{ ts.now.y }}" r="5"/>
+  <text class="ax-strong" x="{{ ts.now.x + (-10 if ts.now.anchor == 'end' else 10) }}" y="{{ ts.now.y - 10 }}"
+        text-anchor="{{ ts.now.anchor }}">{{ ts.now.label }}</text>
+  {% endif %}
+</svg>
+{% endmacro %}
+
+<section class="dash" aria-label="Contract dashboard">
+  
+  <div class="kpis">
+    <div class="kpi">
+      <span class="kpi-label">Contracts</span>
+      <span class="kpi-value">{{ dash.kpis.count }}</span>
+      <span class="kpi-sub">across {{ dash.kpis.departments }} departments</span>
+    </div>
+    <div class="kpi">
+      <span class="kpi-label">Total value</span>
+      <span class="kpi-value" title="${{ '{:,.0f}'.format(dash.kpis.total_value) }}">{{ dash.kpis.total_compact }}</span>
+      <span class="kpi-sub">${{ "{:,.0f}".format(dash.kpis.total_value) }} in all</span>
+    </div>
+    <div class="kpi">
+      <span class="kpi-label">Value still in force</span>
+      <span class="kpi-value">{{ dash.kpis.in_force_pct }}%</span>
+      <span class="meter" role="img" aria-label="{{ dash.kpis.in_force_pct }} percent"><span style="width: {{ dash.kpis.in_force_pct }}%"></span></span>
+      <span class="kpi-sub">of total value is not expired</span>
+    </div>
+    <div class="kpi">
+      <span class="kpi-label">Needs attention</span>
+      <span class="kpi-value">{{ dash.kpis.coming_due + dash.kpis.expired }}</span>
+      <span class="kpi-sub">{{ dash.kpis.coming_due }} coming due &middot; {{ dash.kpis.expired }} expired</span>
+    </div>
+  </div>
+
+  <div class="chart-grid">
+
+    {# 1. Donut: contracts by status #}
+    {% call card("Contracts by status", "How many contracts are active, coming due or expired.") %}
+    <div class="pie-wrap">
+      <svg class="pie-svg" viewBox="0 0 180 180" role="img" aria-label="Donut chart of contracts by status">
+        {% for s in dash.status.slices if s.path %}
+        <path class="mk lv-{{ s.level }}" d="{{ s.path }}" fill-rule="evenodd" stroke="#fff" stroke-width="2">
+          <title>{{ s.label }}: {{ s.value }} contract{{ "" if s.value == 1 else "s" }} ({{ s.share }}%)</title>
+        </path>
+        {% endfor %}
+        <text class="donut-total" x="90" y="92" text-anchor="middle">{{ dash.status.total }}</text>
+        <text class="ax" x="90" y="110" text-anchor="middle">contracts</text>
+      </svg>
+      <ul class="chart-legend">
+        {% for s in dash.status.slices %}
+        <li><span class="sw lv-{{ s.level }}"></span><span class="lg-name">{{ s.label }}</span>
+          <span class="lg-val">{{ s.value }} &middot; {{ s.share }}%</span></li>
+        {% endfor %}
+      </ul>
+    </div>
+    <details class="table-view"><summary>View as table</summary>
+      <table><thead><tr><th>Status</th><th class="num">Contracts</th><th class="num">Share</th></tr></thead><tbody>
+      {% for s in dash.status.slices %}<tr><td>{{ s.label }}</td><td class="num">{{ s.value }}</td><td class="num">{{ s.share }}%</td></tr>{% endfor %}
+      </tbody></table>
+    </details>
+    {% endcall %}
+
+    {# 2. Pie: value by contract type #}
+    {% call card("Value by contract type", "Each slice is a type's share of the total contract value.") %}
+    <div class="pie-wrap">
+      <svg class="pie-svg" viewBox="0 0 180 180" role="img" aria-label="Pie chart of contract value by contract type">
+        {% for s in dash.types.slices if s.path %}
+        <path class="mk slot-{{ s.slot }}" d="{{ s.path }}" fill-rule="evenodd" stroke="#fff" stroke-width="2">
+          <title>{{ s.label }}: ${{ "{:,.0f}".format(s.value) }} ({{ s.share }}%), {{ s.count }} contract{{ "" if s.count == 1 else "s" }}</title>
+        </path>
+        {% endfor %}
+      </svg>
+      <ul class="chart-legend">
+        {% for s in dash.types.slices %}
+        <li><span class="sw slot-{{ s.slot }}"></span><span class="lg-name">{{ s.label }}</span>
+          <span class="lg-val">{{ s.share }}% &middot; ${{ "{:,.0f}".format(s.value) }}</span></li>
+        {% endfor %}
+      </ul>
+    </div>
+    <details class="table-view"><summary>View as table</summary>
+      <table><thead><tr><th>Type</th><th class="num">Contracts</th><th class="num">Value</th><th class="num">Share</th></tr></thead><tbody>
+      {% for s in dash.types.slices %}<tr><td>{{ s.label }}</td><td class="num">{{ s.count }}</td><td class="num">${{ "{:,.0f}".format(s.value) }}</td><td class="num">{{ s.share }}%</td></tr>{% endfor %}
+      </tbody></table>
+    </details>
+    {% endcall %}
+
+    {# 3. Column chart: contracts ending per year #}
+    {% call card("Contracts ending each year", "How many contracts reach their end date in each year.") %}
+    {% set e = dash.ending %}
+    <svg class="chart-svg" viewBox="0 0 {{ e.width }} {{ e.height }}" role="img" aria-label="Column chart of contracts ending each year">
+      {% for t in e.ticks %}
+      <line class="gridline" x1="{{ e.left }}" x2="{{ e.plot_right }}" y1="{{ t.y }}" y2="{{ t.y }}"/>
+      <text class="ax" x="{{ e.left - 8 }}" y="{{ t.y + 4 }}" text-anchor="end">{{ t.label }}</text>
+      {% endfor %}
+      <line class="baseline" x1="{{ e.left }}" x2="{{ e.plot_right }}" y1="{{ e.baseline }}" y2="{{ e.baseline }}"/>
+      {% for c in e.columns %}
+      <g class="col">
+        <title>{{ c.year }}: {{ c.count }} contract{{ "" if c.count == 1 else "s" }} ending</title>
+        {% if c.path %}<path class="col-bar" d="{{ c.path }}"/>{% endif %}
+        <text class="ax-strong" x="{{ c.cx }}" y="{{ c.value_y }}" text-anchor="middle">{{ c.count if c.count else "" }}</text>
+        <text class="ax" x="{{ c.cx }}" y="{{ e.label_y }}" text-anchor="middle">{{ c.year }}</text>
+      </g>
+      {% endfor %}
+    </svg>
+    <details class="table-view"><summary>View as table</summary>
+      <table><thead><tr><th>Year</th><th class="num">Contracts ending</th></tr></thead><tbody>
+      {% for c in e.columns %}<tr><td>{{ c.year }}</td><td class="num">{{ c.count }}</td></tr>{% endfor %}
+      </tbody></table>
+    </details>
+    {% endcall %}
+
+    {# 4. Ranked horizontal bars: biggest contracts #}
+    {% call card("Biggest contracts", "The five most valuable contracts, largest first.") %}
+    <ul class="rank-bars">
+      {% for r in dash.top %}
+      <li>
+        <span class="rank-name"><strong>{{ r.vendor }}</strong><small>{{ r.department }}</small></span>
+        <span class="bar-track"><span class="bar-seg rank-fill" style="width: {{ r.width }}%"></span></span>
+        <span class="bar-value">${{ "{:,.0f}".format(r.value) }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    <details class="table-view"><summary>View as table</summary>
+      <table><thead><tr><th>Vendor</th><th>Department</th><th>Status</th><th class="num">Value</th></tr></thead><tbody>
+      {% for r in dash.top %}<tr><td>{{ r.vendor }}</td><td>{{ r.department }}</td><td>{{ r.label }}</td><td class="num">${{ "{:,.0f}".format(r.value) }}</td></tr>{% endfor %}
+      </tbody></table>
+    </details>
+    {% endcall %}
+
+    {# 5. Line chart: contracts in force over time #}
+    {% call card("Contracts in force over time", "How many contracts are running at the end of each quarter.") %}
+    {{ timeseries(dash.line, "line", "Line chart of contracts in force at each quarter end") }}
+    <details class="table-view"><summary>View as table</summary>
+      <table><thead><tr><th>Quarter end</th><th class="num">Contracts in force</th></tr></thead><tbody>
+      {% for d in dash.line.dots %}<tr><td>{{ d.title.split(": ")[0] }}</td><td class="num">{{ d.title.split(": ")[1].split(" ")[0] }}</td></tr>{% endfor %}
+      </tbody></table>
+    </details>
+    {% endcall %}
+
+    {# 6. Area chart: value in force over time #}
+    {% call card("Value in force over time", "Combined value of the contracts running at the end of each quarter.") %}
+    {{ timeseries(dash.area, "area", "Area chart of contract value in force at each quarter end") }}
+    <details class="table-view"><summary>View as table</summary>
+      <table><thead><tr><th>Quarter end</th><th class="num">Value in force</th></tr></thead><tbody>
+      {% for d in dash.area.dots %}<tr><td>{{ d.title.split(": ")[0] }}</td><td class="num">{{ d.title.split(": ")[1].split(" ")[0] }}</td></tr>{% endfor %}
+      </tbody></table>
+    </details>
+    {% endcall %}
+
+    {# 7. Scatter: days left against value #}
+    {% call card("Time left against value", "One mark per contract. Left of the Today line means already ended.") %}
+    {% set sc = dash.scatter %}
+    <svg class="chart-svg" viewBox="0 0 {{ sc.width }} {{ sc.height }}" role="img" aria-label="Scatter chart of days until each contract ends against its value">
+      {% for t in sc.y_ticks %}
+      <line class="gridline" x1="{{ sc.left }}" x2="{{ sc.plot_right }}" y1="{{ t.y }}" y2="{{ t.y }}"/>
+      <text class="ax" x="{{ sc.left - 8 }}" y="{{ t.y + 4 }}" text-anchor="end">{{ t.label }}</text>
+      {% endfor %}
+      {% for t in sc.x_ticks %}
+      <text class="ax" x="{{ t.x }}" y="{{ sc.label_y }}" text-anchor="middle">{{ t.label }}</text>
+      {% endfor %}
+      <line class="baseline" x1="{{ sc.left }}" x2="{{ sc.plot_right }}" y1="{{ sc.baseline }}" y2="{{ sc.baseline }}"/>
+      <line class="today-line" x1="{{ sc.today_x }}" x2="{{ sc.today_x }}" y1="{{ sc.top }}" y2="{{ sc.baseline }}"/>
+      <text class="ax-strong" x="{{ sc.today_x + 6 }}" y="{{ sc.top + 10 }}">Today</text>
+      {% for p in sc.points %}
+      <g class="pt">
+        <title>{{ p.title }}</title>
+        <circle class="hit" cx="{{ p.x }}" cy="{{ p.y }}" r="11"/>
+        {{ marker(p.shape, p.x, p.y, p.level) }}
+      </g>
+      {% endfor %}
+      <text class="ax" x="{{ (sc.left + sc.plot_right) / 2 }}" y="{{ sc.height - 4 }}" text-anchor="middle">Days until end date (value axis is log scale: each step is 10&times;)</text>
+    </svg>
+    <ul class="chart-legend inline">
+      <li><svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true"><circle class="mk lv-ok" r="5.5"/></svg>Active</li>
+      <li><svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true"><polygon class="mk lv-soon" points="0,-7 7,0 0,7 -7,0"/></svg>Coming due</li>
+      <li><svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true"><rect class="mk lv-expired" x="-5.5" y="-5.5" width="11" height="11" rx="1.5"/></svg>Expired</li>
+    </ul>
+    <details class="table-view"><summary>View as table</summary>
+      <table><thead><tr><th>Contract</th></tr></thead><tbody>
+      {% for p in sc.points %}<tr><td>{{ p.title }}</td></tr>{% endfor %}
+      </tbody></table>
+    </details>
+    {% endcall %}
+
+    {# 8. Heatmap: contract value by type and department #}
+    {% call card("Where the value sits", "Contract value for each type and department. Darker means more value.") %}
+    {% set hm = dash.heatmap %}
+    <div class="table-wrap">
+      <table class="heatmap">
+        <thead>
+          <tr><th scope="col">Type</th>
+            {% for d in hm.departments %}<th scope="col" class="num">{{ d.replace("Synthetic ", "") }}</th>{% endfor %}</tr>
+        </thead>
+        <tbody>
+          {% for row in hm.rows %}
+          <tr>
+            <th scope="row">{{ row.type }}</th>
+            {% for cell in row.cells %}
+            <td class="hm hm-{{ cell.step }}" title="{{ cell.title }}">{{ cell.label }}</td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <ul class="chart-legend inline">
+      <li>Less</li>
+      {% for i in range(1, 5) %}<li><span class="sw hm-{{ i }}"></span></li>{% endfor %}
+      <li>More</li>
+    </ul>
+    {% endcall %}
+
+  </div>
+</section>
+
+  <section class="panel" aria-labelledby="chart-title">
+    <h2 id="chart-title">Contract value by department</h2>
+    <p class="chart-note">Each bar is split by contract status. Click a department to see its contracts.</p>
+    <ul class="legend" aria-label="Legend">
+      <li><span class="swatch seg-ok"></span>Active</li>
+      <li><span class="swatch seg-soon"></span>Coming due</li>
+      <li><span class="swatch seg-expired"></span>Expired</li>
+    </ul>
+    <ul class="bars">
+      {% for row in chart %}
+      <li>
+        <span class="bar-label">
+          <a class="dept-link" href="{{ link('/contracts', department=row.department) }}"><strong>{{ row.department }}</strong> &rsaquo;</a>
+          <small>{{ row.count }} contract{{ "" if row.count == 1 else "s" }}</small>
+        </span>
+        <span class="bar-track">
+          {% for seg in row.segments %}
+          <span class="bar-seg seg-{{ seg.level }}" style="width: {{ seg.width }}%"
+                title="{{ seg.label }}: {{ seg.count }}, ${{ '{:,.0f}'.format(seg.value) }}"></span>
+          {% endfor %}
+        </span>
+        <span class="bar-value">${{ "{:,.0f}".format(row.total) }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+  {% endif %}
 {% endif %}
 {% endblock %}
