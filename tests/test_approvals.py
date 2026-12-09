@@ -1,4 +1,4 @@
-"""The approval chain: Manager, VP, then Biomed, IT, Facilities and Finance."""
+"""Only a Super Admin approves or declines account requests."""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,8 +10,16 @@ from tests.test_auth_flow import post
 
 EMAIL = "new.user@example.test"
 CARDIO, RADIO = "Synthetic Cardiology", "Synthetic Radiology"
-FINAL = ["Biomed", "IT", "Facilities", "Finance"]
-ROLE = {"Manager": "Department Head", "VP": "VP", **{s: s for s in FINAL}}
+NOT_ADMIN = [
+    "Employee",
+    "Department Head",
+    "VP",
+    "Legal",
+    "Finance",
+    "Biomed",
+    "IT",
+    "Facilities",
+]
 
 
 def new_client():
@@ -36,13 +44,13 @@ def signed_in(db, role, department=CARDIO, departments=None):
     return client
 
 
-def decide(client, action="approve", note=""):
-    return post(client, f"/approvals/1/{action}", {"note": note}, page="/contracts")
+def decide(client, action="approve", note="", role="Employee", **extra):
+    data = {"note": note, "role": role, **extra}
+    return post(client, f"/approvals/1/{action}", data, page="/contracts")
 
 
-def approve_as(db, *steps):
-    for step in steps:
-        assert decide(signed_in(db, ROLE[step])).status_code == 303, step
+def admin_client(db):
+    return signed_in(db, "Admin", None)
 
 
 def log_in(password=PASSWORD):
@@ -50,75 +58,62 @@ def log_in(password=PASSWORD):
     return client, post(client, "/login", {"email": EMAIL, "password": password})
 
 
-@pytest.mark.parametrize("final_order", [FINAL, FINAL[::-1]])
-def test_account_exists_only_after_every_step(fake_db, final_order):
+def test_super_admin_approval_creates_the_account(fake_db):
     ask_for_account()
-    for step in ["Manager", "VP", *final_order]:
-        assert fake_db.get_user_by_email(EMAIL) is None
-        approve_as(fake_db, step)
+    assert decide(admin_client(fake_db)).status_code == 303
     user = fake_db.get_user_by_email(EMAIL)
-    assert user["role"] == "Employee" and user["department_name"] == CARDIO
+    assert user["role"] == "Employee" and user["department_names"] == [CARDIO]
     assert fake_db.requests[1]["status"] == "Approved"
     assert fake_db.requests[1]["password_hash"] is None
 
 
-@pytest.mark.parametrize("step", ["VP", *FINAL])
-def test_nobody_can_decide_before_the_manager(fake_db, step):
+def test_a_vp_can_be_given_more_departments(fake_db):
     ask_for_account()
-    assert decide(signed_in(fake_db, ROLE[step])).status_code == 409
-    assert fake_db.requests[1]["approvals"] == []
+    assert decide(admin_client(fake_db), role="VP", dept_2="1").status_code == 303
+    assert fake_db.get_user_by_email(EMAIL)["department_names"] == [CARDIO, RADIO]
 
 
-@pytest.mark.parametrize("step", FINAL)
-def test_final_teams_wait_for_the_vp(fake_db, step):
+def test_extra_departments_are_ignored_for_other_roles(fake_db):
     ask_for_account()
-    approve_as(fake_db, "Manager")
-    assert decide(signed_in(fake_db, ROLE[step])).status_code == 409
+    decide(admin_client(fake_db), role="Department Head", dept_2="1")
+    assert fake_db.get_user_by_email(EMAIL)["department_names"] == [CARDIO]
 
 
-def test_a_step_cannot_be_decided_twice(fake_db):
+@pytest.mark.parametrize("role", NOT_ADMIN)
+def test_nobody_else_can_see_or_decide(fake_db, role):
     ask_for_account()
-    approve_as(fake_db, "Manager", "VP", "IT")
-    assert decide(signed_in(fake_db, "IT")).status_code == 409
-    assert len(fake_db.requests[1]["approvals"]) == 3
+    client = signed_in(fake_db, role)
+    assert client.get("/approvals").status_code == 403
+    assert "Account requests" not in client.get("/contracts").text
+    assert decide(client).status_code == 403
+    assert decide(client, "decline", "x").status_code == 403
+    assert fake_db.requests[1]["status"] == "Pending"
 
 
-@pytest.mark.parametrize("steps_before", range(6))
-def test_a_decline_at_any_step_ends_it_and_tells_the_requester(fake_db, steps_before):
-    chain = ["Manager", "VP", *FINAL]
+def test_decline_needs_a_reason_and_the_requester_sees_it(fake_db):
     ask_for_account()
-    approve_as(fake_db, *chain[:steps_before])
-    step = chain[steps_before]
-    reviewer = signed_in(fake_db, ROLE[step])
-    assert decide(reviewer, "decline", "Synthetic reason here").status_code == 303
-    assert fake_db.requests[1]["status"] == "Denied"
+    admin = admin_client(fake_db)
+    assert decide(admin, "decline").status_code == 400
+    assert decide(admin, "decline", "Synthetic reason here").status_code == 303
     assert fake_db.get_user_by_email(EMAIL) is None
     _, r = log_in()
     assert r.status_code == 403 and "was declined" in r.text
-    assert f"{step} step" in r.text and "Synthetic reason here" in r.text
-    later = signed_in(fake_db, "Finance")
-    assert decide(later).status_code == 409
-
-
-def test_decline_needs_a_reason(fake_db):
-    ask_for_account()
-    assert decide(signed_in(fake_db, "Department Head"), "decline").status_code == 400
-    assert fake_db.requests[1]["status"] == "Pending"
+    assert "Synthetic reason here" in r.text
+    assert decide(admin).status_code == 409
 
 
 def test_wrong_password_learns_nothing_about_a_declined_request(fake_db):
     ask_for_account()
-    decide(signed_in(fake_db, "Department Head"), "decline", "Private reason")
+    decide(admin_client(fake_db), "decline", "Private reason")
     _, r = log_in("wrong-password-123")
     assert r.status_code == 401 and "Private reason" not in r.text
 
 
-def test_requester_sees_progress_then_one_approval_notice(fake_db):
+def test_requester_is_told_waiting_then_approved_once(fake_db):
     ask_for_account()
-    approve_as(fake_db, "Manager")
     _, r = log_in()
-    assert "Manager: Approved" in r.text and "VP: Waiting" in r.text
-    approve_as(fake_db, "VP", *FINAL)
+    assert r.status_code == 403 and "waiting for approval" in r.text
+    decide(admin_client(fake_db))
     client, first = log_in()
     assert first.headers["location"] == "/about?approved=1"
     assert "request was approved" in client.get(first.headers["location"]).text
@@ -126,47 +121,15 @@ def test_requester_sees_progress_then_one_approval_notice(fake_db):
     assert second.headers["location"] == "/about"
 
 
-@pytest.mark.parametrize("role", ["Department Head", "VP"])
-def test_managers_and_vps_cannot_see_or_decide_other_departments(fake_db, role):
-    ask_for_account("2")  # Radiology
-    if role == "VP":
-        manager = signed_in(fake_db, "Department Head", RADIO)
-        assert decide(manager).status_code == 303
-    before = len(fake_db.requests[1]["approvals"])
-    outsider = signed_in(fake_db, role, CARDIO)
-    assert EMAIL not in outsider.get("/approvals").text
-    assert decide(outsider).status_code == 409
-    assert decide(outsider, "decline", "x").status_code == 409
-    assert len(fake_db.requests[1]["approvals"]) == before
-
-
-def test_a_vp_covers_every_assigned_department(fake_db):
-    ask_for_account("2")
-    assert decide(signed_in(fake_db, "Department Head", RADIO)).status_code == 303
-    vp = signed_in(fake_db, "VP", CARDIO, departments=[CARDIO, RADIO])
-    assert EMAIL in vp.get("/approvals").text
-    assert decide(vp).status_code == 303
+def test_unknown_role_is_refused(fake_db):
+    ask_for_account()
+    assert decide(admin_client(fake_db), role="Owner").status_code == 400
+    assert fake_db.requests[1]["status"] == "Pending"
 
 
 def test_vp_sees_contracts_of_all_assigned_departments_only():
     user = {"role": "VP", "department_name": CARDIO, "department_names": [CARDIO, RADIO]}
     assert visible_departments(user) == [CARDIO, RADIO]
-
-
-def test_super_admin_sees_all_requests_but_cannot_decide(fake_db):
-    ask_for_account()
-    admin = signed_in(fake_db, "Admin", None)
-    page = admin.get("/approvals").text
-    assert EMAIL in page and "/approve" not in page
-    assert decide(admin).status_code == 403
-
-
-@pytest.mark.parametrize("role", ["Employee", "Legal"])
-def test_other_roles_have_no_approval_access(fake_db, role):
-    ask_for_account()
-    client = signed_in(fake_db, role)
-    assert client.get("/approvals").status_code == 403
-    assert decide(client).status_code == 403
 
 
 def test_signed_out_visitors_are_sent_to_log_in(fake_db):
@@ -193,15 +156,21 @@ def test_super_admin_adds_a_vp_with_two_departments(fake_db):
     ]
 
 
-def test_reviewer_teams_get_no_department(fake_db):
+def test_legal_gets_no_department(fake_db):
     admin = signed_in(fake_db, "Admin", None)
-    assert add(admin, "Biomed", 1).status_code == 303
+    assert add(admin, "Legal", 1).status_code == 303
     assert fake_db.get_user_by_email("staff@example.test")["department_names"] == []
 
 
 @pytest.mark.parametrize(
     "role,departments",
-    [("VP", ()), ("Department Head", ()), ("Employee", (1, 2)), ("Owner", (1,))],
+    [
+        ("VP", ()),
+        ("Department Head", ()),
+        ("Employee", (1, 2)),
+        ("Owner", (1,)),
+        ("Biomed", ()),  # not an account role
+    ],
 )
 def test_bad_role_or_department_choices_are_refused(fake_db, role, departments):
     admin = signed_in(fake_db, "Admin", None)
@@ -212,7 +181,7 @@ def test_bad_role_or_department_choices_are_refused(fake_db, role, departments):
 def test_cannot_add_over_a_pending_request(fake_db):
     ask_for_account()
     admin = signed_in(fake_db, "Admin", None)
-    assert add(admin, "IT", email=EMAIL).status_code == 409
+    assert add(admin, "Legal", email=EMAIL).status_code == 409
 
 
 @pytest.mark.parametrize("role", ["Employee", "Department Head", "VP", "IT"])

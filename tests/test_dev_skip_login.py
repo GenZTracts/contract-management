@@ -77,7 +77,7 @@ def test_approve_users_page_opens_in_dev_mode(monkeypatch, fake_db):
     )
     r = client.get("/approvals")
     assert r.status_code == 200
-    assert "p@example.test" in r.text and "Manager" in r.text
+    assert "p@example.test" in r.text and "Approve" in r.text
     assert "Dev mode" not in r.text and "Sign out" not in r.text
 
 

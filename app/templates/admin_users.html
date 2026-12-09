@@ -2,7 +2,7 @@
 {% block title %}Users - Gifford Contracts{% endblock %}
 {% block content %}
 <h1 class="h3 bank-title">Users</h1>
-<p class="bank-subtitle">Add Managers, VPs and reviewers here. People who sign up become Supervisor / User once everyone approves.</p>
+<p class="bank-subtitle">Add a user directly here. People who sign up themselves appear under Account requests.</p>
 {% if errors %}
 <div class="alert alert-danger" role="alert">
   <ul class="mb-0">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
@@ -22,7 +22,7 @@
       {% for value, label in role_labels.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
     </select>
     <fieldset>
-      <legend class="h6">Departments (one for Supervisor / User or Manager, one or more for VP)</legend>
+      <legend class="h6">Departments (one for Supervisor or Manager, one or more for VP)</legend>
       {% for d in departments %}
       <div class="form-check">
         <input class="form-check-input" type="checkbox" id="dept_{{ d.department_id }}" name="dept_{{ d.department_id }}" value="1">

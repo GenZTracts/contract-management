@@ -3,7 +3,6 @@
 from datetime import datetime, timezone
 
 from db import auth_queries
-from db.approval_rules import open_steps
 
 NAMES = (
     "list_departments",
@@ -14,7 +13,8 @@ NAMES = (
     "create_user",
     "list_users",
     "get_request",
-    "record_decision",
+    "approve_request",
+    "deny_request",
     "create_admin",
     "create_session",
     "get_user_by_session",
@@ -101,6 +101,7 @@ class FakeAuthDB:
             "request_id": rid,
             "email": email,
             "display_name": display_name,
+            "department_id": department_id,
             "department_name": dept["name"],
             "reason": reason,
             "password_hash": password_hash,
@@ -109,7 +110,6 @@ class FakeAuthDB:
             "decided_by": None,
             "decided_at": None,
             "decision_note": None,
-            "approvals": [],
             "notified": False,
         }
 
@@ -125,7 +125,7 @@ class FakeAuthDB:
 
     def get_latest_request(self, email):
         mine = [r for r in self.requests.values() if r["email"] == email]
-        return self._copy(mine[-1]) if mine else None
+        return dict(mine[-1]) if mine else None
 
     def mark_notified(self, email):
         for r in self.requests.values():
@@ -175,59 +175,51 @@ class FakeAuthDB:
     def delete_session(self, token_hash):
         self.sessions.pop(token_hash, None)
 
-    def _copy(self, r):
-        return {**r, "approvals": [dict(a) for a in r["approvals"]]}
-
     def list_pending_requests(self):
-        return [
-            self._copy(r) for r in self.requests.values() if r["status"] == "Pending"
-        ]
+        return [dict(r) for r in self.requests.values() if r["status"] == "Pending"]
 
     def list_decided_requests(self):
-        return [
-            self._copy(r) for r in self.requests.values() if r["status"] != "Pending"
-        ]
+        return [dict(r) for r in self.requests.values() if r["status"] != "Pending"]
 
     def get_request(self, request_id):
         r = self.requests.get(request_id)
-        return self._copy(r) if r else None
+        return dict(r) if r else None
 
-    def record_decision(self, request_id, step, approve, decided_by, note):
-        r = self.requests.get(request_id)
-        if not r or r["status"] != "Pending":
-            return False
-        approved = {a["step"] for a in r["approvals"] if a["decision"] == "Approved"}
-        if step not in open_steps(approved):
-            return False
-        last = approve and not open_steps(approved | {step})
-        if last and self.get_user_by_email(r["email"]):
-            return False
-        r["approvals"].append(
-            {
-                "step": step,
-                "decision": "Approved" if approve else "Denied",
-                "decided_by": decided_by,
-                "decided_at": _now(),
-                "note": note or None,
-            }
-        )
-        if approve and not last:
-            return True
-        r.update(
-            status="Approved" if approve else "Denied",
+    def _decide(self, request_id, status, decided_by, note):
+        self.requests[request_id].update(
+            status=status,
             decided_by=decided_by,
             decided_at=_now(),
             decision_note=note or None,
         )
-        if approve:
-            self.add_user(
-                r["email"],
-                r["display_name"],
-                r["password_hash"],
-                "Employee",
-                r["department_name"],
-            )
-            r["password_hash"] = None
+
+    def approve_request(
+        self, request_id, role, keep_department, extra_ids, decided_by, note
+    ):
+        r = self.requests.get(request_id)
+        if not r or r["status"] != "Pending" or self.get_user_by_email(r["email"]):
+            return False
+        own = r["department_name"] if keep_department else None
+        extra = [
+            d["name"] for d in self.departments if d["department_id"] in extra_ids
+        ]
+        self.add_user(
+            r["email"],
+            r["display_name"],
+            r["password_hash"],
+            role,
+            own,
+            departments=([own] if own else []) + extra,
+        )
+        self._decide(request_id, "Approved", decided_by, note)
+        r["password_hash"] = None
+        return True
+
+    def deny_request(self, request_id, decided_by, note):
+        r = self.requests.get(request_id)
+        if not r or r["status"] != "Pending":
+            return False
+        self._decide(request_id, "Denied", decided_by, note)
         return True
 
 

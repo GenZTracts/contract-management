@@ -21,13 +21,6 @@ from app.templating import (
     templates,
 )
 from db import auth_queries as aq
-from db.approval_rules import (
-    STEP_FOR_ROLE,
-    STEPS,
-    approved_steps,
-    open_steps,
-    reviewer_step,
-)
 
 LANDING_PAGE = "/about"  # where people go first, and after logging in
 router = APIRouter()
@@ -41,18 +34,13 @@ MAX_PASSWORD = 128
 MAX_TEXT = 500  # note on a decision
 # Role stored in the database -> name shown on screen.
 ROLE_LABELS = {
-    "Employee": "Supervisor / User",
+    "Employee": "Supervisor",
     "Department Head": "Manager",
     "VP": "VP",
-    "Biomed": "Biomed",
-    "IT": "IT",
-    "Facilities": "Facilities",
-    "Finance": "Budget / Finance",
     "Legal": "Legal",
     "Admin": "Super Admin",
 }
 templates.env.globals["role_labels"] = ROLE_LABELS
-templates.env.globals["reviewer_roles"] = tuple(STEP_FOR_ROLE)
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
@@ -315,12 +303,13 @@ def login_form(request: Request):
 
 def _status_page(request: Request, found: dict):
     """Where a request that is not approved stands, with any decline reason."""
-    decisions = {a["step"]: a for a in found["approvals"]}
-    declined = next((a for a in found["approvals"] if a["decision"] == "Denied"), None)
     return render(
         request,
         "request_status.html",
-        {"steps": STEPS, "decisions": decisions, "declined": declined},
+        {
+            "declined": found["status"] == "Denied",
+            "reason": found["decision_note"],
+        },
         status_code=403,
     )
 
@@ -427,25 +416,24 @@ async def logout(request: Request):
     return response
 
 
-# --- Approvals ---------------------------------------------------------------
+# --- Super Admin: decide on account requests --------------------------------
+
+
+def _require_admin(user: dict) -> None:
+    if user["role"] != "Admin":
+        raise HTTPException(status_code=403)
 
 
 def _approvals_page(
     request: Request, user: dict, error: str = "", status_code: int = 200
 ):
-    """Reviewers see what is waiting for them. A Super Admin sees everything."""
-    is_admin = user["role"] == "Admin"
-    pending = aq.list_pending_requests()
-    for p in pending:
-        p["waiting_for"] = open_steps(approved_steps(p))
-        p["my_step"] = reviewer_step(user, p)
     return render(
         request,
         "approvals.html",
         {
-            "pending": [p for p in pending if is_admin or p["my_step"]],
-            "decided": aq.list_decided_requests() if is_admin else [],
-            "is_admin": is_admin,
+            "pending": aq.list_pending_requests(),
+            "decided": aq.list_decided_requests(),
+            "departments": aq.list_departments(),
             "error": error,
         },
         user=user,
@@ -453,62 +441,73 @@ def _approvals_page(
     )
 
 
-def _require_reviewer(user: dict) -> None:
-    if user["role"] not in STEP_FOR_ROLE:
-        raise HTTPException(status_code=403)
-
-
 @router.get("/approvals")
 def approvals(request: Request):
     user = current_user(request)
     if user is None:
         return RedirectResponse("/login", status_code=303)
-    if user["role"] != "Admin":
-        _require_reviewer(user)
+    _require_admin(user)
     return _approvals_page(request, user)
 
 
-async def _decide(request: Request, request_id: int, approve: bool):
+@router.post("/approvals/{request_id}/approve")
+async def approve(request: Request, request_id: int):
     user = current_user(request)
     if user is None:
         return RedirectResponse("/login", status_code=303)
-    _require_reviewer(user)
+    _require_admin(user)
+    form = await read_form(request)
+    role = form.get("role", "")
+    note = _text(form, "note")
+    if role not in ROLE_LABELS:
+        return _approvals_page(request, user, "Choose a role to approve.", 400)
+    if len(note) > MAX_TEXT:
+        return _approvals_page(request, user, "The note is too long.", 400)
+
+    found = aq.get_request(request_id)
+    extra = []
+    if role == "VP" and found:  # a VP can cover more than the requested department
+        extra = [
+            d["department_id"]
+            for d in aq.list_departments()
+            if f"dept_{d['department_id']}" in form
+            and d["department_id"] != found["department_id"]
+        ]
+    keep_department = role in ("Employee", "Department Head", "VP")
+    if not found or not aq.approve_request(
+        request_id, role, keep_department, extra, user["email"], note
+    ):
+        return _approvals_page(
+            request,
+            user,
+            "Not approved. The request was already decided, or that email "
+            "already has an account.",
+            409,
+        )
+    return RedirectResponse("/approvals", status_code=303)
+
+
+@router.post("/approvals/{request_id}/decline")
+async def decline(request: Request, request_id: int):
+    user = current_user(request)
+    if user is None:
+        return RedirectResponse("/login", status_code=303)
+    _require_admin(user)
     form = await read_form(request)
     note = _text(form, "note")
-    if len(note) > MAX_TEXT or (not approve and not note):
+    if not 1 <= len(note) <= MAX_TEXT:
         return _approvals_page(
             request,
             user,
             f"To decline a request, give a reason (up to {MAX_TEXT} characters).",
             400,
         )
-    found = aq.get_request(request_id)
-    step = reviewer_step(user, found) if found else None
-    if step is None or not aq.record_decision(
-        request_id, step, approve, user["email"], note
-    ):
-        return _approvals_page(
-            request, user, "That request is not waiting for your decision.", 409
-        )
+    if not aq.deny_request(request_id, user["email"], note):
+        return _approvals_page(request, user, "That request was already decided.", 409)
     return RedirectResponse("/approvals", status_code=303)
 
 
-@router.post("/approvals/{request_id}/approve")
-async def approve(request: Request, request_id: int):
-    return await _decide(request, request_id, True)
-
-
-@router.post("/approvals/{request_id}/decline")
-async def decline(request: Request, request_id: int):
-    return await _decide(request, request_id, False)
-
-
 # --- Super Admin: users -------------------------------------------------------
-
-
-def _require_admin(user: dict) -> None:
-    if user["role"] != "Admin":
-        raise HTTPException(status_code=403)
 
 
 def _users_page(

@@ -16,17 +16,15 @@ on a contract that renews by itself?
 | Contracts | `/contracts` | The contract table: click a column heading to sort, filter by Active / Expiring / Expired, and choose 5, 10, 25, 50 or 100 contracts per page. |
 | Contract detail | `/contracts/<id>` | One contract: overview, term and timeline, financials, renewal and notice, document. |
 | About | `/about` | What the app is for, the statuses, who can see what, how to get access. Open to everyone, and the first page people see. |
-| Log in, Sign up | `/login`, `/signup` | Sign up needs a username (work email, domain in `ACCESS_EMAIL_DOMAINS`), password and department. The person can log in once every approval is done; until then, logging in shows where the request stands or why it was declined. |
-| Account requests | `/approvals` | Manager, then VP, then Biomed, IT, Facilities and Budget/Finance (any order). All must approve; one decline, with a reason, ends it. A Super Admin can view only. |
-| Manage users | `/admin/users` | A Super Admin adds Managers, VPs (several departments) and reviewers. |
+| Log in, Sign up | `/login`, `/signup` | Sign up needs a username (work email, domain in `ACCESS_EMAIL_DOMAINS`), password and department. The person can log in once a Super Admin approves; until then, logging in shows where the request stands or why it was declined. |
+| Account requests | `/approvals` | Only a Super Admin approves (choosing the role) or declines (with a reason). |
+| Manage users | `/admin/users` | A Super Admin adds users directly. A VP can have several departments. |
 
 **Roles.** The name on screen, then the value stored in `users.role` where it differs:
-Supervisor / User (`Employee`), Manager (`Department Head`), VP, Legal, Budget / Finance
-(`Finance`), Biomed, IT, Facilities and Super Admin (`Admin`). Legal, Finance and Admin
-see every department's contracts. Everyone else sees only their own departments (a VP can
+Supervisor (`Employee`), Manager (`Department Head`), VP, Legal and Super Admin (`Admin`).
+Legal, Admin and the older `Finance` role see every department's contracts. Everyone else sees only their own departments (a VP can
 have several), and a user with no department sees nothing. The rule is written once in
-`visible_departments()` in `db/queries.py` and applies to every page and chart. The order
-of account approvals is written once in `db/approval_rules.py`.
+`visible_departments()` in `db/queries.py` and applies to every page and chart.
 
 **Dates.** Expired means the end date is before today. Expiring means today through
 today + 30 days. Active means more than 30 days away. One function,
@@ -57,9 +55,7 @@ The charts are drawn on the server with HTML, CSS and SVG, so the app uses no Ja
    ```
    python -m scripts.create_admin --email admin@example.test --name "Synthetic Admin"
    ```
-   Then log in and use **Manage users** to add a Manager and a VP for each department,
-   and at least one account each for Biomed, IT, Facilities and Budget / Finance. A
-   request waits until someone can approve its next step.
+   That person approves everyone else's account requests.
 
 ## Run
 

@@ -7,7 +7,6 @@ from datetime import datetime
 
 import pyodbc
 
-from db.approval_rules import open_steps
 from db.connection import get_connection
 
 _SELECT_USER = (
@@ -103,23 +102,21 @@ def create_access_request(
 
 
 def get_latest_request(email: str) -> dict | None:
-    """The newest request for this email, with its password hash and decisions."""
+    """The newest request for this email, with its password hash."""
     sql = (
-        "SELECT TOP (1) request_id, status, password_hash FROM access_requests "
-        "WHERE email = ? ORDER BY request_id DESC"
+        "SELECT TOP (1) request_id, status, password_hash, decision_note "
+        "FROM access_requests WHERE email = ? ORDER BY request_id DESC"
     )
     with get_connection() as conn:
-        cursor = conn.cursor()
-        row = cursor.execute(sql, email).fetchone()
-        if row is None:
-            return None
-        found = {
-            "request_id": row.request_id,
-            "status": row.status,
-            "password_hash": row.password_hash,
-        }
-        found["approvals"] = _approvals(cursor, row.request_id)
-    return found
+        row = conn.cursor().execute(sql, email).fetchone()
+    if row is None:
+        return None
+    return {
+        "request_id": row.request_id,
+        "status": row.status,
+        "password_hash": row.password_hash,
+        "decision_note": row.decision_note,
+    }
 
 
 def mark_notified(email: str) -> bool:
@@ -232,31 +229,19 @@ def delete_session(token_hash: str) -> None:
 
 
 _SELECT_REQUEST = (
-    "r.request_id, r.email, r.display_name, d.name AS department_name, r.reason, "
+    "r.request_id, r.email, r.display_name, r.department_id, "
+    "d.name AS department_name, r.reason, "
     "r.status, r.submitted_at, r.decided_by, r.decided_at, r.decision_note "
     "FROM access_requests r "
     "JOIN departments d ON d.department_id = r.department_id"
 )
 
 
-def _approvals(cursor, request_id: int) -> list[dict]:
-    sql = (
-        "SELECT step, decision, decided_by, decided_at, note FROM request_approvals "
-        "WHERE request_id = ? ORDER BY decided_at"
-    )
-    cursor.execute(sql, request_id)
-    names = [column[0] for column in cursor.description]
-    return [dict(zip(names, row)) for row in cursor.fetchall()]
-
-
 def _requests(sql: str, *params) -> list[dict]:
     with get_connection() as conn:
         cursor = conn.cursor().execute(sql, *params)
         names = [column[0] for column in cursor.description]
-        found = [dict(zip(names, row)) for row in cursor.fetchall()]
-        for request in found:
-            request["approvals"] = _approvals(cursor, request["request_id"])
-    return found
+        return [dict(zip(names, row)) for row in cursor.fetchall()]
 
 
 def list_pending_requests() -> list[dict]:
@@ -268,7 +253,7 @@ def list_pending_requests() -> list[dict]:
 
 
 def list_decided_requests() -> list[dict]:
-    """The 50 most recently finished requests."""
+    """The 50 most recent decisions."""
     return _requests(
         "SELECT TOP 50 "
         + _SELECT_REQUEST
@@ -283,58 +268,61 @@ def get_request(request_id: int) -> dict | None:
     return found[0] if found else None
 
 
-def record_decision(
-    request_id: int, step: str, approve: bool, decided_by: str, note: str
+def approve_request(
+    request_id: int,
+    role: str,
+    keep_department: bool,
+    extra_department_ids: list[int],
+    decided_by: str,
+    note: str,
 ) -> bool:
-    """Save one step's decision and finish the request if it is the last one.
+    """Create the account and record the decision, both or neither.
 
-    The account is created only when every step has approved. False if the
-    request is finished, the step is not open, or the email already has an account.
+    False if the request is not Pending, or the email already has an account.
     """
-    # Locks the request row, so two final approvals cannot miss each other.
-    lock = (
-        "UPDATE access_requests SET status = status "
+    claim = (
+        "UPDATE access_requests SET status = 'Approved', decided_by = ?, "
+        "decided_at = SYSUTCDATETIME(), decision_note = ? "
         "WHERE request_id = ? AND status = 'Pending'"
-    )
-    add_decision = (
-        "INSERT INTO request_approvals (request_id, step, decision, decided_by, note) "
-        "VALUES (?, ?, ?, ?, ?)"
-    )
-    finish = (
-        "UPDATE access_requests SET status = ?, decided_by = ?, "
-        "decided_at = SYSUTCDATETIME(), decision_note = ? WHERE request_id = ?"
     )
     add_user = (
         "INSERT INTO users "
         "(email, display_name, role, department_id, is_active, password_hash) "
-        "SELECT email, display_name, 'Employee', department_id, 1, password_hash "
-        "FROM access_requests WHERE request_id = ?"
+        "OUTPUT INSERTED.user_id "
+        "SELECT email, display_name, ?, CASE WHEN ? = 1 THEN department_id END, "
+        "1, password_hash FROM access_requests WHERE request_id = ?"
     )
     clear = "UPDATE access_requests SET password_hash = NULL WHERE request_id = ?"
     with get_connection() as conn:
         cursor = conn.cursor()
-        if cursor.execute(lock, request_id).rowcount == 0:
+        if cursor.execute(claim, decided_by, note or None, request_id).rowcount == 0:
             return False
-        approved = {
-            a["step"]
-            for a in _approvals(cursor, request_id)
-            if a["decision"] == "Approved"
-        }
-        if step not in open_steps(approved):
+        try:
+            row = cursor.execute(
+                add_user, role, int(keep_department), request_id
+            ).fetchone()
+        except pyodbc.IntegrityError:
+            conn.rollback()
             return False
-        decision = "Approved" if approve else "Denied"
-        cursor.execute(
-            add_decision, request_id, step, decision, decided_by, note or None
-        )
-        if not approve:
-            # The password hash stays so the person can log in to see the reason.
-            cursor.execute(finish, "Denied", decided_by, note, request_id)
-        elif not open_steps(approved | {step}):
-            cursor.execute(finish, "Approved", decided_by, note or None, request_id)
-            try:
-                cursor.execute(add_user, request_id)
-            except pyodbc.IntegrityError:
-                conn.rollback()
-                return False
-            cursor.execute(clear, request_id)
+        for department_id in extra_department_ids:
+            cursor.execute(
+                "INSERT INTO user_departments (user_id, department_id) VALUES (?, ?)",
+                row.user_id,
+                department_id,
+            )
+        cursor.execute(clear, request_id)
     return True
+
+
+def deny_request(request_id: int, decided_by: str, note: str) -> bool:
+    """False if the request is not Pending.
+
+    The password hash stays so the person can log in to read the reason.
+    """
+    sql = (
+        "UPDATE access_requests SET status = 'Denied', decided_by = ?, "
+        "decided_at = SYSUTCDATETIME(), decision_note = ? "
+        "WHERE request_id = ? AND status = 'Pending'"
+    )
+    with get_connection() as conn:
+        return conn.cursor().execute(sql, decided_by, note, request_id).rowcount > 0

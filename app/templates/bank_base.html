@@ -19,7 +19,7 @@
         {% if user and not user.is_dev %}
         <span class="bar-user">{{ user.display_name }} &middot; {{ role_labels.get(user.role, user.role) }}</span>
         {% endif %}
-        {% if user and not user.is_demo and (user.role == "Admin" or user.role in reviewer_roles) %}<a href="/approvals">Account requests</a>{% endif %}
+        {% if user and user.role == "Admin" %}<a href="/approvals">Account requests</a>{% endif %}
         {% if user and user.role == "Admin" %}<a href="/admin/users">Manage users</a>{% endif %}
         {% if user and not user.is_dev %}
         <form method="post" action="/logout" class="bar-form">

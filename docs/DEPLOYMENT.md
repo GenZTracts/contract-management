@@ -38,8 +38,6 @@ the mentor says otherwise.
 5. **Create the first Super Admin** (nobody exists yet to approve accounts):
    `python -m scripts.create_admin --email <address> --name "<name>"`. The password is
    typed at a prompt. Make sure the `departments` table holds the hospital's departments.
-   Then log in and use **Manage users** (`/admin/users`) to add a Manager and a VP for
-   each department, and accounts for Biomed, IT, Facilities and Budget / Finance.
 6. **Run the app as a Windows service** so it starts with the server and restarts after a
    crash. A service wrapper such as NSSM works. The command it runs:
    ```
@@ -54,9 +52,8 @@ the mentor says otherwise.
 9. **Check it works.** Open `/health` (it reads one department row, so it proves the
    database connection). Set `ACCESS_EMAIL_DOMAINS` to the hospital's email domain, and
    keep the site reachable only from the hospital network (the sign-up page is open to
-   people not logged in). Then sign up as a test user and approve it in order: Manager,
-   VP, then Biomed, IT, Facilities and Budget / Finance (`/approvals`). Log in as the
-   test user and confirm they see only their own department.
+   people not logged in). Then sign up as a test user, approve it as the Super Admin
+   (`/approvals`), log in as the test user and confirm they see only their own department.
 
 ## Things the mentor should know before go-live
 

@@ -46,7 +46,7 @@ def test_about_explains_the_app(signed_out):
         "Expired",
         "Employee",
         "Department Head",
-        "approve the request",
+        "approves your account",
     ):
         assert word in text
 
