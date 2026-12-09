@@ -7,7 +7,13 @@ from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from db.queries import ACTIONS, can, get_contracts, get_first_department
+from db.queries import (
+    ACTIONS,
+    PERMISSIONS,
+    can,
+    get_contracts,
+    get_first_department,
+)
 
 APP_DIR = Path(__file__).parent
 
@@ -20,8 +26,9 @@ log = logging.getLogger(__name__)
 def temporary_user(request: Request) -> dict | None:
     """A stand-in login for development, used only while there is no login module.
 
-    Set in .env by the developer, never by the visitor. Needs APP_ENV=development
-    and DEV_LOGIN_ROLE, and works only from the computer running the app.
+    Switched on in .env: needs APP_ENV=development and DEV_LOGIN_ROLE, and works
+    only from the computer running the app. While it is on, the test links on the
+    home page (?as=Manager) can change the role.
     """
     role = os.environ.get("DEV_LOGIN_ROLE")
     if os.environ.get("APP_ENV") != "development" or not role:
@@ -29,6 +36,8 @@ def temporary_user(request: Request) -> dict | None:
     host = request.client.host if request.client else None
     if host not in ("127.0.0.1", "::1"):
         return None
+    if request.query_params.get("as") in PERMISSIONS:
+        role = request.query_params["as"]
     user_id = os.environ.get("DEV_LOGIN_USER_ID", "")
     department_id = os.environ.get("DEV_LOGIN_DEPARTMENT_ID", "")
     return {
@@ -63,6 +72,7 @@ def home(request: Request):
         if user:
             context.update(
                 user=user,
+                test_roles=list(PERMISSIONS),
                 allowed=[a for a in ACTIONS if can(user, a)],
                 contracts=get_contracts(user),
             )

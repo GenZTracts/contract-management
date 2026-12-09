@@ -237,7 +237,7 @@ def test_the_user_comes_from_the_login_module(monkeypatch):
     assert main.current_user(None) is None
 
 
-def visit(monkeypatch, host="127.0.0.1", **env):
+def visit(monkeypatch, host="127.0.0.1", path="/", **env):
     monkeypatch.setitem(sys.modules, "app.auth", None)  # no login module
     monkeypatch.setattr(main, "get_first_department", lambda: None)
     env = {"APP_ENV": "development", "DEV_LOGIN_ROLE": "Manager", **env}
@@ -247,7 +247,7 @@ def visit(monkeypatch, host="127.0.0.1", **env):
     async def from_host(scope, receive, send):
         await main.app({**scope, "client": (host, 5000)}, receive, send)
 
-    return TestClient(from_host).get("/").text
+    return TestClient(from_host).get(path).text
 
 
 def test_temporary_login_uses_the_role_set_by_the_developer(db, monkeypatch):
@@ -276,3 +276,33 @@ def test_the_real_login_replaces_the_temporary_one(monkeypatch):
     login = SimpleNamespace(current_user=lambda request: None)  # not logged in
     monkeypatch.setitem(sys.modules, "app.auth", login)
     assert main.current_user(None) is None
+
+
+def test_test_links_switch_the_temporary_role(db, monkeypatch):
+    page = visit(monkeypatch)
+    for link in ("Supervisor", "Manager", "VP", "Super%20Admin"):
+        assert f'href="/?as={link}"' in page
+    page = visit(monkeypatch, path="/?as=Super%20Admin")
+    assert listed(page) == {"Alpha", "Bravo", "Charlie"}
+    page = visit(monkeypatch, path="/?as=Supervisor", DEV_LOGIN_USER_ID="10")
+    assert listed(page) == {"Alpha"}
+    assert listed(visit(monkeypatch, path="/?as=Root")) == {"Alpha", "Bravo"}
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"APP_ENV": "production"}, {"DEV_LOGIN_ROLE": ""}, {"host": "192.168.1.20"}],
+)
+def test_test_links_do_nothing_outside_the_temporary_login(db, monkeypatch, change):
+    page = visit(monkeypatch, path="/?as=Super%20Admin", **change)
+    assert "?as=" not in page and not listed(page)
+
+
+def test_test_links_cannot_override_the_real_login(db, monkeypatch):
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("DEV_LOGIN_ROLE", "Manager")
+    login = SimpleNamespace(current_user=lambda request: SUPERVISOR)
+    monkeypatch.setitem(sys.modules, "app.auth", login)
+    monkeypatch.setattr(main, "get_first_department", lambda: None)
+    page = TestClient(main.app).get("/?as=Super%20Admin").text
+    assert listed(page) == {"Alpha"} and "?as=" not in page

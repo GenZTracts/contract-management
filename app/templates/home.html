@@ -23,6 +23,11 @@
   <h2 class="section-title">Your contracts</h2>
   {% if user and user.is_temporary %}
   <p class="info-panel p-3">Temporary development login. The real login is not connected yet.</p>
+  <nav class="d-flex flex-wrap gap-2 mb-3" aria-label="Test as a role">
+    {% for r in test_roles %}
+    <a class="btn {{ 'btn-primary' if user.role == r else 'btn-outline-primary' }}" href="/?as={{ r|urlencode }}">{{ r }}</a>
+    {% endfor %}
+  </nav>
   {% endif %}
   {% if not user %}
   <p class="warn-panel p-3 mb-0">Please log in to see your contracts.</p>
