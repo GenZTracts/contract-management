@@ -51,13 +51,14 @@ def get_user_by_email(email: str) -> dict | None:
 def create_user(
     email: str, display_name: str, password_hash: str, department_id: int
 ) -> int | None:
-    """New sign-ups are Employees and inactive until an Admin approves them.
+    """New sign-ups are Supervisors (the role that sees the least) and inactive
+    until a Superadmin approves them and chooses their real role.
 
     Returns the new user_id, or None if the email is already registered.
     """
     sql = (
         "INSERT INTO users (email, display_name, role, department_id, is_active, "
-        "password_hash) OUTPUT INSERTED.user_id VALUES (?, ?, 'Employee', ?, 0, ?)"
+        "password_hash) OUTPUT INSERTED.user_id VALUES (?, ?, 'Supervisor', ?, 0, ?)"
     )
     try:
         with get_connection() as conn:
@@ -71,22 +72,44 @@ def create_user(
     return row.user_id
 
 
-def create_admin(email: str, display_name: str, password_hash: str) -> int | None:
-    """Used only by scripts/create_admin.py to create the first Admin."""
+def create_active_user(
+    email: str,
+    display_name: str,
+    password_hash: str,
+    role: str,
+    department_id: int | None,
+    vp_department_ids: tuple[int, ...] = (),
+) -> int | None:
+    """Create an already-approved user. Used only by scripts/create_user.py,
+    which is how the first Superadmin (and development test users) get made.
+
+    Returns the new user_id, or None if the email is already registered.
+    """
     sql = (
-        "INSERT INTO users (email, display_name, role, is_active, password_hash) "
-        "OUTPUT INSERTED.user_id VALUES (?, ?, 'Admin', 1, ?)"
+        "INSERT INTO users (email, display_name, role, department_id, is_active, "
+        "password_hash) OUTPUT INSERTED.user_id VALUES (?, ?, ?, ?, 1, ?)"
     )
     try:
         with get_connection() as conn:
-            row = (
-                conn.cursor()
-                .execute(sql, email, display_name, password_hash)
-                .fetchone()
-            )
+            cursor = conn.cursor()
+            row = cursor.execute(
+                sql, email, display_name, role, department_id, password_hash
+            ).fetchone()
+            _set_vp_departments(cursor, row.user_id, vp_department_ids)
     except pyodbc.IntegrityError:
         return None
     return row.user_id
+
+
+def _set_vp_departments(cursor, user_id: int, department_ids) -> None:
+    """Replace the departments listed under a Vice President."""
+    cursor.execute("DELETE FROM user_departments WHERE user_id = ?", user_id)
+    for department_id in department_ids:
+        cursor.execute(
+            "INSERT INTO user_departments (user_id, department_id) VALUES (?, ?)",
+            user_id,
+            department_id,
+        )
 
 
 def create_session(user_id: int, token_hash: str, expires_at: datetime) -> None:
@@ -139,9 +162,20 @@ def list_pending_users() -> list[dict]:
     return users
 
 
-def approve_user(user_id: int, role: str) -> bool:
-    """Activate a pending user with the given role. False if there was nothing to approve."""
+def approve_user(
+    user_id: int, role: str, vp_department_ids: tuple[int, ...] = ()
+) -> bool:
+    """Activate a pending user with the given role, in one transaction.
+
+    For a Vice President, `vp_department_ids` are the departments listed under
+    them. False if there was nothing to approve.
+    """
     sql = "UPDATE users SET is_active = 1, role = ? WHERE user_id = ? AND is_active = 0"
     with get_connection() as conn:
-        cursor = conn.cursor().execute(sql, role, user_id)
-        return cursor.rowcount > 0
+        cursor = conn.cursor()
+        if cursor.execute(sql, role, user_id).rowcount == 0:
+            return False
+        _set_vp_departments(
+            cursor, user_id, vp_department_ids if role == "Vice President" else ()
+        )
+        return True

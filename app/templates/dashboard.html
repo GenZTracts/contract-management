@@ -1,0 +1,155 @@
+{% extends "bank_base.html" %}
+{% block title %}{{ view.heading }} - Gifford contracts{% endblock %}
+{% block content %}
+    <h1 class="h3 bank-title">{{ view.heading }}</h1>
+    <p class="bank-subtitle">Signed in as {{ user.role }}. Showing: {{ scope }}.</p>
+
+    {% if view.filter and department_choices %}
+    <form class="bank-card dash-filter" method="get" action="/dashboard">
+      <label for="department">Department</label>
+      <select id="department" name="department">
+        <option value="">{{ filter_all_label }}</option>
+        {% for name in department_choices %}
+        <option value="{{ name }}"{% if name == department %} selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+      <input type="hidden" name="sort" value="{{ sort }}">
+      <input type="hidden" name="order" value="{{ order }}">
+      <button type="submit" class="auth-button">Apply</button>
+    </form>
+    {% endif %}
+
+    <section class="stat-row" aria-label="Contract statistics">
+      <div class="stat-tile">
+        <div class="stat-number">{{ counts.active }}</div>
+        <div class="stat-label">Active contracts</div>
+      </div>
+      <div class="stat-tile stat-warn">
+        <div class="stat-number">{{ counts.expiring }}</div>
+        <div class="stat-label">Expiring within 30 days</div>
+      </div>
+      <div class="stat-tile stat-bad">
+        <div class="stat-number">{{ counts.expired }}</div>
+        <div class="stat-label">Expired contracts</div>
+      </div>
+      <div class="stat-tile stat-total">
+        <div class="stat-number">${{ "{:,.0f}".format(total_value) }}</div>
+        <div class="stat-label">Total contract value</div>
+      </div>
+    </section>
+
+    <div class="dash-grid">
+      <section class="bank-card dash-card" aria-labelledby="breakdown-heading">
+        <h2 class="h6 pie-title" id="breakdown-heading">{{ view.breakdown_title }}</h2>
+        {% if breakdown.slices %}
+        <div class="pie-body">
+          <svg viewBox="0 0 200 200" role="img" aria-labelledby="breakdown-heading" class="pie-svg">
+            {% for s in breakdown.slices %}
+              {% if s.full %}
+            <circle cx="100" cy="100" r="90" fill="{{ s.color }}"><title>{{ s.department }}: ${{ "{:,.2f}".format(s.total) }}</title></circle>
+              {% elif s.path %}
+            <path d="{{ s.path }}" fill="{{ s.color }}" stroke="#fff" stroke-width="1.5"><title>{{ s.department }}: ${{ "{:,.2f}".format(s.total) }}</title></path>
+              {% endif %}
+            {% endfor %}
+          </svg>
+          <table class="legend-table">
+            <thead><tr><th>Department</th><th class="num">Total value</th><th class="num">Share</th></tr></thead>
+            <tbody>
+              {% for s in breakdown.slices %}
+              <tr>
+                <td><span class="swatch" style="background: {{ s.color }}"></span>{{ s.department }}</td>
+                <td class="num">${{ "{:,.2f}".format(s.total) }}</td>
+                <td class="num">{{ "{:.1f}".format(s.percent) }}%</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% elif breakdown.bars %}
+        <ul class="bar-list">
+          {% for b in breakdown.bars %}
+          <li>
+            <div class="bar-head">
+              <span><span class="swatch" style="background: {{ b.color }}"></span>{{ b.label }}</span>
+              <span class="bar-figures">${{ "{:,.0f}".format(b.total) }} &middot; <strong>{{ "{:.1f}".format(b.percent) }}%</strong></span>
+            </div>
+            <div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width: {{ '%.2f' | format(b.width) }}%; background: {{ b.color }}"></div></div>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="bank-empty">No spend data.</p>
+        {% endif %}
+      </section>
+
+      {% if view.trend %}
+      <section class="bank-card dash-card" aria-labelledby="trend-heading">
+        <h2 class="h6 pie-title" id="trend-heading">Total spending over time</h2>
+        {% if trend %}
+        <p class="dash-note">By the year each contract started.</p>
+        <svg class="trend-chart" viewBox="0 0 {{ trend.width }} {{ trend.height }}" role="img" aria-labelledby="trend-heading">
+          {% for t in trend.ticks %}
+          <line class="trend-grid{% if loop.first %} trend-baseline{% endif %}" x1="{{ trend.left }}" x2="{{ trend.right }}" y1="{{ t.y }}" y2="{{ t.y }}"/>
+          <text class="trend-label" x="{{ trend.left - 8 }}" y="{{ t.y }}" text-anchor="end" dominant-baseline="central">{{ t.label }}</text>
+          {% endfor %}
+          {% for p in trend.points %}
+          <text class="trend-label" x="{{ p.x }}" y="{{ trend.base_y + 22 }}" text-anchor="middle">{{ p.year }}</text>
+          {% endfor %}
+          <polyline class="trend-line" points="{{ trend.polyline }}"/>
+          {% for p in trend.points %}
+          <g><title>{{ p.year }}: ${{ "{:,.0f}".format(p.total) }}</title>
+            <circle class="trend-hit" cx="{{ p.x }}" cy="{{ p.y }}" r="12"/>
+            <circle class="trend-dot" cx="{{ p.x }}" cy="{{ p.y }}" r="4.5"/></g>
+          {% if loop.last %}
+          <text class="trend-value" x="{{ p.x }}" y="{{ p.y - 12 }}" text-anchor="{{ 'end' if trend.points | length > 1 else 'middle' }}">${{ "{:,.0f}".format(p.total) }}</text>
+          {% endif %}
+          {% endfor %}
+        </svg>
+        <table class="visually-hidden">
+          <caption>Total spending over time</caption>
+          <thead><tr><th scope="col">Year</th><th scope="col">Total value</th></tr></thead>
+          <tbody>
+            {% for p in trend.points %}<tr><th scope="row">{{ p.year }}</th><td>${{ "{:,.0f}".format(p.total) }}</td></tr>{% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <p class="bank-empty">No spend data.</p>
+        {% endif %}
+      </section>
+      {% endif %}
+    </div>
+
+    <p class="bank-subtitle">Sorted by {{ sort.replace("_", " ") }}, {{ "ascending" if order == "asc" else "descending" }}. Click any column heading to sort by it; click it again to reverse.</p>
+    <div class="bank-card">
+      {% if contracts %}
+      <table class="bank-table">
+        <thead>
+          <tr>
+            {% for key, label, is_number in columns %}
+            {% set is_current = (key == sort) %}
+            {% set next_order = "desc" if (is_current and order == "asc") else "asc" %}
+            <th class="{{ 'num' if is_number else '' }}"{% if is_current %} aria-sort="{{ 'ascending' if order == 'asc' else 'descending' }}"{% endif %}>
+              <a class="sort-link{% if is_current %} active{% endif %}" href="/dashboard?sort={{ key }}&amp;order={{ next_order }}{% if department %}&amp;department={{ department | urlencode }}{% endif %}">{{ label }}{% if is_current %} <span class="arrow">{{ "▲" if order == "asc" else "▼" }}</span>{% else %} <span class="arrow idle">⇅</span>{% endif %}</a>
+            </th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in contracts %}
+          <tr>
+            {% for key, label, is_number in columns %}
+              {% if key == "end_date" %}<td class="num">{{ c.end_date.isoformat() }}</td>
+              {% elif key == "status" %}<td><span class="status-badge status-{{ c.status|lower }}">{{ c.status }}</span></td>
+              {% elif key == "value" %}<td class="num value">${{ "{:,.2f}".format(c.value) }}</td>
+              {% else %}<td>{{ c[key] }}</td>{% endif %}
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <div class="bank-footer">{{ contracts|length }} contract{{ "" if contracts|length == 1 else "s" }}</div>
+      {% else %}
+      <p class="bank-empty">No contracts found.</p>
+      {% endif %}
+    </div>
+{% endblock %}

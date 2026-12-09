@@ -36,11 +36,11 @@ SIGNUP = {
 # --- sign up ---------------------------------------------------------------
 
 
-def test_signup_creates_inactive_employee_with_hashed_password(client, fake_db):
+def test_signup_creates_inactive_supervisor_with_hashed_password(client, fake_db):
     r = post(client, "/signup", SIGNUP, page="/signup")
-    assert r.status_code == 200 and "waiting for Admin approval" in r.text
+    assert r.status_code == 200 and "waiting for Superadmin approval" in r.text
     user = fake_db.get_user_by_email("new.user@example.test")  # lower-cased
-    assert user["is_active"] is False and user["role"] == "Employee"
+    assert user["is_active"] is False and user["role"] == "Supervisor"
     assert user["password_hash"].startswith("scrypt$")
     assert PASSWORD not in user["password_hash"]
 
@@ -48,7 +48,7 @@ def test_signup_creates_inactive_employee_with_hashed_password(client, fake_db):
 def test_signup_duplicate_email_looks_identical_and_creates_nothing(client, fake_db):
     fake_db.add_user("new.user@example.test", password_hash=PASSWORD_HASH)
     r = post(client, "/signup", SIGNUP, page="/signup")
-    assert r.status_code == 200 and "waiting for Admin approval" in r.text
+    assert r.status_code == 200 and "waiting for Superadmin approval" in r.text
     assert len(fake_db.users) == 1
 
 
@@ -87,13 +87,13 @@ def test_post_without_csrf_token_is_rejected(client, fake_db):
 def test_login_success_sets_hardened_cookie_and_stores_only_the_hash(client, fake_db):
     fake_db.add_user("a@example.test", "Synthetic Alice", PASSWORD_HASH)
     r = post(client, "/login", {"email": "A@Example.test", "password": PASSWORD})
-    assert r.status_code == 303 and r.headers["location"] == "/contracts"
+    assert r.status_code == 303 and r.headers["location"] == "/dashboard"
     cookie = r.headers["set-cookie"]
     assert "session=" in cookie and "HttpOnly" in cookie and "SameSite=lax" in cookie
     token = client.cookies.get("session")
     assert hash_token(token) in fake_db.sessions
     assert token not in fake_db.sessions
-    page = client.get("/contracts")
+    page = client.get("/dashboard")
     assert page.status_code == 200 and "Synthetic Alice" in page.text
 
 
@@ -122,7 +122,7 @@ def test_wrong_password_and_unknown_email_give_the_same_message(client, fake_db)
 def test_pending_account_cannot_log_in_even_with_right_password(client, fake_db):
     fake_db.add_user("p@example.test", password_hash=PASSWORD_HASH, active=False)
     r = post(client, "/login", {"email": "p@example.test", "password": PASSWORD})
-    assert r.status_code == 403 and "waiting for Admin approval" in r.text
+    assert r.status_code == 403 and "waiting for Superadmin approval" in r.text
     assert fake_db.sessions == {}
 
 
@@ -145,9 +145,14 @@ def test_repeated_failures_lock_out_even_the_right_password(client, fake_db):
 # --- access and sign out -----------------------------------------------------
 
 
-def test_contracts_requires_login(client, fake_db):
-    r = client.get("/contracts")
+def test_dashboard_requires_login(client, fake_db):
+    r = client.get("/dashboard")
     assert r.status_code == 303 and r.headers["location"] == "/login"
+
+
+def test_old_contracts_address_goes_to_the_dashboard(client, fake_db):
+    r = client.get("/contracts")
+    assert r.status_code == 303 and r.headers["location"] == "/dashboard"
 
 
 def test_expired_session_is_treated_as_signed_out(client, fake_db):
@@ -158,18 +163,18 @@ def test_expired_session_is_treated_as_signed_out(client, fake_db):
         fake_db.sessions[hash_token(token)][1].replace(year=2000),
     )
     client.cookies.set("session", token)
-    assert client.get("/contracts").status_code == 303
+    assert client.get("/dashboard").status_code == 303
 
 
 def test_sign_out_ends_the_session(client, fake_db):
     fake_db.add_user("a@example.test", password_hash=PASSWORD_HASH)
     post(client, "/login", {"email": "a@example.test", "password": PASSWORD})
     old_token = client.cookies.get("session")
-    r = post(client, "/logout", {}, page="/contracts")
+    r = post(client, "/logout", {}, page="/dashboard")
     assert r.status_code == 303 and r.headers["location"] == "/login"
     assert hash_token(old_token) not in fake_db.sessions
     client.cookies.set("session", old_token)  # a stolen copy no longer works
-    assert client.get("/contracts").status_code == 303
+    assert client.get("/dashboard").status_code == 303
 
 
 def test_sign_out_needs_csrf_token(client, fake_db):
@@ -186,7 +191,7 @@ def test_site_title_is_gifford_contracts(client, fake_db):
         assert 'class="brand">Gifford contracts</a>' in text
     uid = fake_db.add_user("a@example.test")
     client.cookies.set("session", fake_db.start_session(uid))
-    assert "Gifford contracts</title>" in client.get("/contracts").text
+    assert "Gifford contracts</title>" in client.get("/dashboard").text
 
 
 def test_header_links_follow_sign_in_state(client, fake_db):
@@ -194,7 +199,7 @@ def test_header_links_follow_sign_in_state(client, fake_db):
     assert "/signup" in anon and "Sign out" not in anon
     uid = fake_db.add_user("a@example.test", "Synthetic Alice")
     client.cookies.set("session", fake_db.start_session(uid))
-    signed = client.get("/contracts").text
+    signed = client.get("/dashboard").text
     assert "Sign out" in signed and "Approve users" not in signed
 
 
@@ -207,7 +212,7 @@ def test_auth_pages_have_no_javascript(client, fake_db):
 
 
 def test_admin_approves_pending_user_with_a_role(client, fake_db):
-    admin = fake_db.add_user("admin@example.test", role="Admin")
+    admin = fake_db.add_user("admin@example.test", role="Superadmin")
     pending = fake_db.add_user(
         "p@example.test", "Synthetic Pending", PASSWORD_HASH, active=False
     )
@@ -217,14 +222,15 @@ def test_admin_approves_pending_user_with_a_role(client, fake_db):
     r = post(
         client,
         f"/admin/users/{pending}/approve",
-        {"role": "Finance"},
+        {"role": "Manager"},
         page="/admin/users",
     )
     assert r.status_code == 303
     assert (
         fake_db.users[pending]["is_active"]
-        and fake_db.users[pending]["role"] == "Finance"
+        and fake_db.users[pending]["role"] == "Manager"
     )
+    assert fake_db.vp_departments[pending] == set()
     # and now they can log in
     other = TestClient(main.app, follow_redirects=False)
     ok = post(other, "/login", {"email": "p@example.test", "password": PASSWORD})
@@ -232,7 +238,7 @@ def test_admin_approves_pending_user_with_a_role(client, fake_db):
 
 
 def test_admin_cannot_approve_with_an_unknown_role(client, fake_db):
-    admin = fake_db.add_user("admin@example.test", role="Admin")
+    admin = fake_db.add_user("admin@example.test", role="Superadmin")
     pending = fake_db.add_user(
         "p@example.test", password_hash=PASSWORD_HASH, active=False
     )
@@ -240,23 +246,24 @@ def test_admin_cannot_approve_with_an_unknown_role(client, fake_db):
     r = post(
         client,
         f"/admin/users/{pending}/approve",
-        {"role": "Superuser"},
+        {"role": "Admin"},  # an old role name is no longer valid
         page="/admin/users",
     )
     assert r.status_code == 400 and not fake_db.users[pending]["is_active"]
 
 
-@pytest.mark.parametrize("role", ["Employee", "Department Head", "Legal", "Finance"])
-def test_non_admins_cannot_use_admin_pages(client, fake_db, role):
+@pytest.mark.parametrize("role", ["Supervisor", "Manager", "Vice President"])
+def test_only_superadmins_can_use_admin_pages(client, fake_db, role):
     user = fake_db.add_user("u@example.test", role=role)
     pending = fake_db.add_user(
         "p@example.test", password_hash=PASSWORD_HASH, active=False
     )
     client.cookies.set("session", fake_db.start_session(user))
     assert client.get("/admin/users").status_code == 403
-    token = csrf(client, "/contracts")
+    token = csrf(client, "/dashboard")
     r = client.post(
-        f"/admin/users/{pending}/approve", data={"role": "Admin", "csrf_token": token}
+        f"/admin/users/{pending}/approve",
+        data={"role": "Superadmin", "csrf_token": token},
     )
     assert r.status_code == 403 and not fake_db.users[pending]["is_active"]
 
@@ -266,30 +273,122 @@ def test_admin_pages_redirect_when_signed_out(client, fake_db):
     assert client.post("/admin/users/1/approve", data={}).status_code == 303
 
 
-# --- first admin script --------------------------------------------------------
+def _approve_vp(client, fake_db, departments):
+    admin = fake_db.add_user("admin@example.test", role="Superadmin")
+    pending = fake_db.add_user(
+        "p@example.test", password_hash=PASSWORD_HASH, active=False
+    )
+    client.cookies.set("session", fake_db.start_session(admin))
+    data = {"role": "Vice President"}
+    if departments:
+        # The form sends one value per ticked box: use a raw body for repeated names.
+        body = "&".join(f"vp_departments={d}" for d in departments)
+        token = csrf(client, "/admin/users")
+        r = client.post(
+            f"/admin/users/{pending}/approve",
+            content=f"role=Vice+President&{body}&csrf_token={token}",
+            headers={"content-type": "application/x-www-form-urlencoded"},
+        )
+    else:
+        r = post(client, f"/admin/users/{pending}/approve", data, page="/admin/users")
+    return pending, r
 
 
-def test_create_admin_script(fake_db, monkeypatch, capsys):
-    from scripts import create_admin
+def test_approving_a_vice_president_saves_their_departments(client, fake_db):
+    pending, r = _approve_vp(client, fake_db, [1, 3])
+    assert r.status_code == 303 and r.headers["location"] == "/admin/users"
+    assert fake_db.users[pending]["role"] == "Vice President"
+    assert fake_db.vp_departments[pending] == {1, 3}
 
-    answers = iter([PASSWORD, PASSWORD])
-    monkeypatch.setattr(create_admin.getpass, "getpass", lambda prompt: next(answers))
-    code = create_admin.main(
-        ["--email", "Boss@Example.test", "--name", "Synthetic Boss"]
+
+def test_vice_president_needs_at_least_one_department(client, fake_db):
+    pending, r = _approve_vp(client, fake_db, [])
+    assert r.headers["location"] == "/admin/users?error=vp_departments"
+    assert not fake_db.users[pending]["is_active"]
+    page = client.get("/admin/users?error=vp_departments")
+    assert "Choose at least one department for a Vice President." in page.text
+
+
+def test_vice_president_cannot_be_given_unknown_departments(client, fake_db):
+    pending, r = _approve_vp(client, fake_db, [1, 99])
+    assert r.headers["location"] == "/admin/users?error=vp_departments"
+    assert not fake_db.users[pending]["is_active"]
+
+
+def test_approval_page_only_shows_fixed_error_messages(client, fake_db):
+    admin = fake_db.add_user("admin@example.test", role="Superadmin")
+    client.cookies.set("session", fake_db.start_session(admin))
+    page = client.get("/admin/users?error=Your+account+is+compromised")
+    assert "compromised" not in page.text
+
+
+def test_approval_page_lists_departments_for_vice_presidents(client, fake_db):
+    admin = fake_db.add_user("admin@example.test", role="Superadmin")
+    fake_db.add_user("p@example.test", password_hash=PASSWORD_HASH, active=False)
+    client.cookies.set("session", fake_db.start_session(admin))
+    page = client.get("/admin/users").text
+    assert page.count('name="vp_departments"') == 3
+    for role in ("Supervisor", "Manager", "Vice President", "Superadmin"):
+        assert f'<option value="{role}"' in page
+    assert 'value="Admin"' not in page
+
+
+# --- account-creation script -------------------------------------------------
+
+
+def _run_script(monkeypatch, *argv, passwords=(PASSWORD, PASSWORD)):
+    from scripts import create_user
+
+    answers = iter(passwords)
+    monkeypatch.setattr(create_user.getpass, "getpass", lambda prompt: next(answers))
+    return create_user.main(list(argv))
+
+
+def test_create_user_defaults_to_superadmin(fake_db, monkeypatch):
+    code = _run_script(
+        monkeypatch, "--email", "Boss@Example.test", "--name", "Synthetic Boss"
     )
     assert code == 0
     user = fake_db.get_user_by_email("boss@example.test")
-    assert user["role"] == "Admin" and user["is_active"]
+    assert user["role"] == "Superadmin" and user["is_active"]
     assert user["password_hash"].startswith("scrypt$")
 
 
-def test_create_admin_rejects_short_or_mismatched_passwords(fake_db, monkeypatch):
-    from scripts import create_admin
+def test_create_user_manager_needs_a_department(fake_db, monkeypatch, capsys):
+    args = ("--email", "m@example.test", "--name", "M", "--role", "Manager")
+    assert _run_script(monkeypatch, *args) == 1
+    assert "needs --department" in capsys.readouterr().err
+    assert _run_script(monkeypatch, *args, "--department", "Synthetic Radiology") == 0
+    assert fake_db.get_user_by_email("m@example.test")["department_id"] == 2
 
-    for pair in (("short", "short"), (PASSWORD, "different password!!")):
-        answers = iter(pair)
-        monkeypatch.setattr(
-            create_admin.getpass, "getpass", lambda prompt: next(answers)
+
+def test_create_user_vice_president_departments(fake_db, monkeypatch, capsys):
+    args = ("--email", "v@example.test", "--name", "V", "--role", "Vice President")
+    assert _run_script(monkeypatch, *args) == 1  # none given
+    assert _run_script(monkeypatch, *args, "--vp-departments", "Synthetic Nowhere") == 1
+    assert "Unknown" in capsys.readouterr().err
+    code = _run_script(
+        monkeypatch,
+        *args,
+        "--vp-departments",
+        "Synthetic Cardiology, Synthetic Pharmacy",
+    )
+    assert code == 0
+    uid = fake_db.get_user_by_email("v@example.test")["user_id"]
+    assert fake_db.vp_departments[uid] == {1, 3}
+
+
+def test_create_user_rejects_the_old_admin_role(fake_db, monkeypatch):
+    with pytest.raises(SystemExit):
+        _run_script(
+            monkeypatch, "--email", "a@example.test", "--name", "A", "--role", "Admin"
         )
-        assert create_admin.main(["--email", "b@example.test", "--name", "B"]) == 1
+
+
+def test_create_user_rejects_short_or_mismatched_passwords(fake_db, monkeypatch):
+    for pair in (("short", "short"), (PASSWORD, "different password!!")):
+        code = _run_script(
+            monkeypatch, "--email", "b@example.test", "--name", "B", passwords=pair
+        )
+        assert code == 1
     assert fake_db.users == {}

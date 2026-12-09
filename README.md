@@ -29,6 +29,33 @@ uvicorn app.main:app --reload
 Open http://127.0.0.1:8000. The home page reads one department row to prove the
 database connection works.
 
+## Roles and the dashboard
+
+Everyone logs in and lands on `/dashboard`. What each role sees is decided in one place,
+`db/queries.py`:
+
+| Role | Sees |
+|---|---|
+| Supervisor | only the contracts they loaded |
+| Manager | every contract in their own department |
+| Vice President | every contract in the departments listed under them |
+| Superadmin | every contract |
+
+New sign-ups are inactive until a Superadmin approves them at `/admin/users` and chooses a
+role (and, for a Vice President, their departments). Run `python -m db.migrate` first: migration
+`004` switches the database to these four roles.
+
+Create the first Superadmin, or a development test user for any role (password typed at a prompt):
+
+```
+python -m scripts.create_user --email boss@example.test --name "Synthetic Boss"
+python -m scripts.create_user --email vp@example.test --name "Synthetic VP" \
+    --role "Vice President" --vp-departments "Synthetic Cardiology,Synthetic Radiology"
+```
+
+`python -m scripts.load_sample_contracts` (development only) loads the 20 synthetic contracts as
+the seed Superadmin, so Supervisors see none of them until they load contracts of their own.
+
 ## Test and lint
 
 ```

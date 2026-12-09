@@ -8,7 +8,7 @@ NAMES = (
     "list_departments",
     "get_user_by_email",
     "create_user",
-    "create_admin",
+    "create_active_user",
     "create_session",
     "get_user_by_session",
     "delete_session",
@@ -26,8 +26,10 @@ class FakeAuthDB:
         self.departments = [
             {"department_id": 1, "name": "Synthetic Cardiology"},
             {"department_id": 2, "name": "Synthetic Radiology"},
+            {"department_id": 3, "name": "Synthetic Pharmacy"},
         ]
         self.users: dict[int, dict] = {}
+        self.vp_departments: dict[int, set[int]] = {}  # user_id -> department ids
         self.sessions: dict[
             str, tuple[int, datetime]
         ] = {}  # token_hash -> (user, expiry)
@@ -39,7 +41,7 @@ class FakeAuthDB:
         email,
         display_name="Synthetic User",
         password_hash=None,
-        role="Employee",
+        role="Supervisor",
         department="Synthetic Cardiology",
         active=True,
     ):
@@ -83,14 +85,29 @@ class FakeAuthDB:
             return None
         dept = next(d for d in self.departments if d["department_id"] == department_id)
         uid = self.add_user(
-            email, display_name, password_hash, "Employee", dept["name"], active=False
+            email, display_name, password_hash, "Supervisor", dept["name"], active=False
         )
         return uid
 
-    def create_admin(self, email, display_name, password_hash):
+    def create_active_user(
+        self,
+        email,
+        display_name,
+        password_hash,
+        role,
+        department_id,
+        vp_department_ids=(),
+    ):
         if self.get_user_by_email(email):
             return None
-        return self.add_user(email, display_name, password_hash, "Admin", None, True)
+        dept = next(
+            (d for d in self.departments if d["department_id"] == department_id), None
+        )
+        uid = self.add_user(
+            email, display_name, password_hash, role, dept["name"] if dept else None
+        )
+        self.vp_departments[uid] = set(vp_department_ids)
+        return uid
 
     def create_session(self, user_id, token_hash, expires_at):
         self.sessions[token_hash] = (user_id, expires_at)
@@ -116,11 +133,14 @@ class FakeAuthDB:
             if not u["is_active"] and u["password_hash"]
         ]
 
-    def approve_user(self, user_id, role):
+    def approve_user(self, user_id, role, vp_department_ids=()):
         u = self.users.get(user_id)
         if not u or u["is_active"]:
             return False
         u["is_active"], u["role"] = True, role
+        self.vp_departments[user_id] = (
+            set(vp_department_ids) if role == "Vice President" else set()
+        )
         return True
 
 
