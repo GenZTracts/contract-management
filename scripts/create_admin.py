@@ -1,6 +1,6 @@
-"""Create the first Admin account (there is no Admin yet to approve anyone).
+"""Create the first User admin account (there is no User admin yet to approve anyone).
 
-    python -m scripts.create_admin --email admin@example.test --name "Synthetic Admin"
+    python -m scripts.create_admin --email admin@example.test --name "Synthetic User Admin"
 
 The password is typed at a prompt, never passed on the command line.
 """
@@ -37,7 +37,7 @@ def main(argv: list[str] | None = None) -> int:
     if user_id is None:
         print("That email is already registered.", file=sys.stderr)
         return 1
-    print(f"Created Admin account (user_id {user_id}).")
+    print(f"Created User admin account (user_id {user_id}).")
     return 0
 
 

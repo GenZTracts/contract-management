@@ -47,7 +47,7 @@ class FakeAuthDB:
         email,
         display_name="Synthetic User",
         password_hash=None,
-        role="Employee",
+        role="Supervisor",
         department="Synthetic Cardiology",
         active=True,
         departments=None,
@@ -156,7 +156,7 @@ class FakeAuthDB:
     def create_admin(self, email, display_name, password_hash):
         if self.get_user_by_email(email):
             return None
-        return self.add_user(email, display_name, password_hash, "Admin", None, True)
+        return self.add_user(email, display_name, password_hash, "User Admin", None, True)
 
     def create_session(self, user_id, token_hash, expires_at):
         self.sessions[token_hash] = (user_id, expires_at)

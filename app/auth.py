@@ -22,7 +22,7 @@ from app.templating import (
 )
 from db import auth_queries as aq
 
-LANDING_PAGE = "/about"  # where people go first, and after logging in
+LANDING_PAGE = "/"  # where people go after logging in
 router = APIRouter()
 throttle = security.LoginThrottle()
 # Sign up is open to people who are not logged in: 5 an hour per computer.
@@ -34,12 +34,16 @@ MAX_PASSWORD = 128
 MAX_TEXT = 500  # note on a decision
 # Role stored in the database -> name shown on screen.
 ROLE_LABELS = {
-    "Employee": "Supervisor",
-    "Department Head": "Manager",
+    "Supervisor": "Supervisor",
+    "Manager": "Manager",
     "VP": "VP",
+    "Contract Admin": "Contract admin",
+    "User Admin": "User admin",
     "Legal": "Legal",
-    "Admin": "Admin",
+    "Finance": "Finance",
 }
+# Roles tied to one department (a VP may have several). Other roles have none.
+DEPARTMENT_ROLES = ("Supervisor", "Manager", "VP")
 templates.env.globals["role_labels"] = ROLE_LABELS
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -61,128 +65,21 @@ async def read_form(request: Request) -> dict[str, str]:
     return form
 
 
-def dev_login_skipped() -> bool:
-    """Local development only: lets you open pages without logging in.
-
-    Needs BOTH APP_ENV=development and DEV_SKIP_LOGIN=1, so it cannot switch on
-    by accident in production. Nothing is read from or written to the database.
-    """
-    return (
-        os.environ.get("APP_ENV") == "development"
-        and os.environ.get("DEV_SKIP_LOGIN") == "1"
-    )
-
-
-DEV_USER = {
-    "user_id": 0,
-    "email": "dev@example.test",
-    "display_name": "Dev",
-    "is_dev": True,  # the header shows no name, role or sign-out for this user
-    "role": "Admin",  # sees every department
-    "is_active": True,
-    "department_id": None,
-    "department_name": None,
-}
-
-
-LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
-
-
 def client_host(request: Request) -> str:
     """The address the request came from. Tests replace this to act as another device."""
     return request.client.host if request.client else ""
 
 
-def is_local(request: Request) -> bool:
-    """True only for the computer the app runs on."""
-    return client_host(request) in LOOPBACK_HOSTS
-
-
-def demo_mode() -> bool:
-    """Read-only demo for other devices on the same network.
-
-    Needs BOTH APP_ENV=development and DEMO_READONLY=1. Visitors from other
-    computers can only look at the made-up data; see lan_demo_guard in main.py.
-    """
-    return (
-        os.environ.get("APP_ENV") == "development"
-        and os.environ.get("DEMO_READONLY") == "1"
-    )
-
-
-DEMO_USER = {
-    "user_id": 0,
-    "email": "demo@example.test",
-    "display_name": "Demo",
-    "is_dev": True,
-    "is_demo": True,
-    "role": "Legal",  # sees every department, but has no admin rights
-    "is_active": True,
-    "department_id": None,
-    "department_name": None,
-}
-
-
-# --- Local login for development: one account from .env, no database ----------
-
-LOCAL_PREFIX = "local."  # marks a session that lives only in this process
-_local_sessions: dict[str, datetime] = {}  # sha256(token) -> expiry (UTC)
-
-
-def local_login_email() -> str:
-    """The local account's email, or "" if the local login is switched off.
-
-    Needs APP_ENV=development plus LOCAL_LOGIN_EMAIL and LOCAL_LOGIN_PASSWORD_HASH.
-    Only the computer the app runs on can use it.
-    """
-    if os.environ.get("APP_ENV") != "development":
-        return ""
-    if not os.environ.get("LOCAL_LOGIN_PASSWORD_HASH"):
-        return ""
-    return os.environ.get("LOCAL_LOGIN_EMAIL", "").strip().lower()
-
-
-def _local_user(request: Request, token: str) -> dict | None:
-    email = local_login_email()
-    expires = _local_sessions.get(security.hash_token(token))
-    if not email or not is_local(request) or expires is None:
-        return None
-    if expires <= datetime.now(timezone.utc):
-        return None
-    return {
-        "user_id": 0,
-        "email": email,
-        "display_name": "Demo Admin",
-        "role": "Admin",
-        "is_active": True,
-        "department_id": None,
-        "department_name": None,
-    }
-
-
 def current_user(request: Request) -> dict | None:
-    """The signed-in user.
-
-    - Other computers in demo mode are a read-only viewer (no cookies, no database).
-    - On this computer a real login wins over the dev shortcut.
-    - The dev shortcut never applies to another computer.
-    """
-    local = is_local(request)
-    if demo_mode() and not local:
-        return dict(DEMO_USER)
+    """The signed-in user, or None. Every request asks the database, so a deactivated
+    user is out on their next click. There is no shortcut around the login."""
     token = request.cookies.get(SESSION_COOKIE)
-    if token and token.startswith(LOCAL_PREFIX):
-        user = _local_user(request, token)  # never asks the database
-    else:
-        user = aq.get_user_by_session(security.hash_token(token)) if token else None
-    if user is None and local and dev_login_skipped():
-        return dict(DEV_USER)
-    return user
+    return aq.get_user_by_session(security.hash_token(token)) if token else None
 
 
 def is_signed_in(user: dict | None) -> bool:
-    """True for a real user. The dev shortcut user does not count as signed in."""
-    return user is not None and not user.get("is_dev")
+    """True when someone is signed in."""
+    return user is not None
 
 
 def _client_key(request: Request, email: str) -> str:
@@ -343,24 +240,6 @@ async def login(request: Request):
             status_code=429,
         )
 
-    if is_local(request) and email and email == local_login_email():
-        if not security.verify_password(
-            password, os.environ["LOCAL_LOGIN_PASSWORD_HASH"]
-        ):
-            throttle.record_failure(key)
-            return render(
-                request,
-                "login.html",
-                {"email": email, "error": "Invalid email or password."},
-                status_code=401,
-            )
-        throttle.reset(key)
-        token = LOCAL_PREFIX + secrets.token_urlsafe(32)
-        _local_sessions[security.hash_token(token)] = datetime.now(
-            timezone.utc
-        ) + timedelta(hours=SESSION_HOURS)
-        return _signed_in_response(token)
-
     user = aq.get_user_by_email(email)
     stored = (user or {}).get("password_hash") or security.dummy_hash()
     waiting = None
@@ -387,7 +266,7 @@ async def login(request: Request):
             "login.html",
             {
                 "email": email,
-                "error": "Your account is not active. Contact an Admin.",
+                "error": "Your account is not active. Contact a user admin.",
             },
             status_code=403,
         )
@@ -407,9 +286,7 @@ async def login(request: Request):
 async def logout(request: Request):
     await read_form(request)
     token = request.cookies.get(SESSION_COOKIE)
-    if token and token.startswith(LOCAL_PREFIX):
-        _local_sessions.pop(security.hash_token(token), None)
-    elif token:
+    if token:
         aq.delete_session(security.hash_token(token))
     response = RedirectResponse("/login", status_code=303)
     response.delete_cookie(SESSION_COOKIE, path="/")
@@ -420,7 +297,7 @@ async def logout(request: Request):
 
 
 def _require_admin(user: dict) -> None:
-    if user["role"] != "Admin":
+    if user["role"] != "User Admin":
         raise HTTPException(status_code=403)
 
 
@@ -473,7 +350,7 @@ async def approve(request: Request, request_id: int):
             if f"dept_{d['department_id']}" in form
             and d["department_id"] != found["department_id"]
         ]
-    keep_department = role in ("Employee", "Department Head", "VP")
+    keep_department = role in DEPARTMENT_ROLES
     if not found or not aq.approve_request(
         request_id, role, keep_department, extra, user["email"], note
     ):
@@ -562,12 +439,12 @@ async def add_user(request: Request):
         errors.append("Choose a role.")
     elif role == "VP" and not chosen:
         errors.append("Tick at least one department for a VP.")
-    elif role in ("Employee", "Department Head") and len(chosen) != 1:
+    elif role in ("Supervisor", "Manager") and len(chosen) != 1:
         errors.append("Tick exactly one department for this role.")
     if errors:
         return _users_page(request, user, errors, 400)
 
-    if role not in ("Employee", "Department Head", "VP"):
+    if role not in DEPARTMENT_ROLES:
         chosen = []  # these roles are not tied to a department
     if not aq.create_user(email, role, chosen, security.hash_password(password)):
         return _users_page(

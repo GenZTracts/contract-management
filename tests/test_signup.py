@@ -51,7 +51,7 @@ def test_development_seed_has_the_five_departments():
 
 
 def test_request_is_saved_as_pending_without_creating_a_user(client, fake_db):
-    r = send(client, role="Admin")  # a smuggled role is ignored
+    r = send(client, role="User Admin")  # a smuggled role is ignored
     assert r.status_code == 200
     message = "An admin will review your request and you can log in once you are approved"
     assert message in r.text

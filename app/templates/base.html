@@ -9,14 +9,40 @@
   <title>{% block title %}Gifford Contracts{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', path='css/bootstrap.min.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/banking.css') }}">
 </head>
 <body>
-  <nav class="navbar navbar-dark bg-dark">
-    <div class="container">
-      <a class="navbar-brand" href="/">Gifford Contracts</a>
+  <header class="app-header">
+    <div class="container app-header-inner">
+      <div class="app-brand-group">
+        <a class="app-logo" href="/"><img src="{{ url_for('static', path='img/gifford-logo-white.png') }}" alt="Gifford Health Care"></a>
+        <a class="app-brand" href="/">Hospital Contract Management</a>
+      </div>
+      {% if tabs %}
+      <nav class="app-nav" aria-label="Main">
+        {% for key, label, href in tabs %}
+        <a href="{{ href }}"{% if key == tab %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+      {% endif %}
+      <nav class="app-nav" aria-label="Account">
+        {% if user %}
+        <span class="bar-user">{{ user.display_name }} &middot; {{ role_labels.get(user.role, user.role) }}</span>
+        {% endif %}
+        {% if user and user.role == "User Admin" %}
+        <a href="/approvals">Account requests</a>
+        <a href="/admin/users">Manage users</a>
+        {% endif %}
+        {% if user %}
+        <form method="post" action="/logout" class="bar-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="bar-link">Sign out</button>
+        </form>
+        {% endif %}
+      </nav>
     </div>
-  </nav>
-  <main class="container py-4">
+  </header>
+  <main class="container app-main">
     {% block content %}{% endblock %}
   </main>
 </body>

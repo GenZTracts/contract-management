@@ -51,6 +51,12 @@ def _with_departments(cursor, user: dict) -> dict:
     if user["department_name"]:
         names.add(user["department_name"])
     user["department_names"] = sorted(names)
+    ids = {r.department_id for r in cursor.execute(
+        "SELECT department_id FROM user_departments WHERE user_id = ?", user["user_id"]
+    ).fetchall()}
+    if user.get("department_id") is not None:
+        ids.add(user["department_id"])
+    user["department_ids"] = sorted(ids)
     return user
 
 
@@ -135,7 +141,7 @@ def create_user(
     department_ids: list[int],
     password_hash: str,
 ) -> bool:
-    """An Admin adds a staff account directly.
+    """A user admin adds a staff account directly.
 
     False if the email already has an account or an open request.
     """
@@ -178,10 +184,10 @@ def list_users() -> list[dict]:
 
 
 def create_admin(email: str, display_name: str, password_hash: str) -> int | None:
-    """Used only by scripts/create_admin.py to create the first Admin."""
+    """Used only by scripts/create_admin.py to create the first User admin."""
     sql = (
         "INSERT INTO users (email, display_name, role, is_active, password_hash) "
-        "OUTPUT INSERTED.user_id VALUES (?, ?, 'Admin', 1, ?)"
+        "OUTPUT INSERTED.user_id VALUES (?, ?, 'User Admin', 1, ?)"
     )
     try:
         with get_connection() as conn:

@@ -1,13 +1,8 @@
 """All SQL for the application lives in the db folder.
 
-Department visibility rules will be written once, here, and nowhere else.
+Who may see which contracts, and what they may do with them, is written once, here.
 Every query is parameterized; never build SQL from user input.
 """
-
-import csv
-from datetime import date, timedelta
-from decimal import Decimal
-from pathlib import Path
 
 from db.connection import get_connection
 
@@ -22,343 +17,177 @@ def get_first_department() -> dict | None:
     return {"department_id": row.department_id, "name": row.name}
 
 
-# --- Contracts table page ----------------------------------------------------
-# Temporary stand-in: reads the synthetic answer key CSV. Replace the body with
-# a parameterized SQL Server query (ORDER BY end_date ASC, counterparty ASC) and
-# apply the department visibility rules here when the page moves to the database.
+# --- Roles: what each may do ------------------------------------------------
+# Any role not listed here may do nothing and sees nothing.
 
-ANSWER_KEY_CSV = (
-    Path(__file__).resolve().parent.parent / "sample_contracts" / "answer_key.csv"
+PERMISSIONS = {
+    "Supervisor": frozenset({"view", "upload"}),
+    "Manager": frozenset({"view", "upload", "approve", "edit"}),
+    "VP": frozenset({"view", "upload", "approve", "edit"}),
+    "Contract Admin": frozenset({"view", "upload", "approve", "edit"}),
+    "Legal": frozenset({"view"}),
+    "Finance": frozenset({"view"}),
+    # User Admin manages users only (app/auth.py); it has no contract permissions.
+}
+# A Contract Admin approves only contracts of this department.
+CONTRACT_ADMIN_APPROVES = "Facilities"
+# Roles that see every department.
+ALL_CONTRACT_ROLES = frozenset({"Contract Admin", "Legal", "Finance"})
+ACTIONS = ("view", "upload", "approve", "edit")
+
+# Contract fields that upload and edit accept besides the title. Only these names
+# ever reach the SQL text; the values are always parameters.
+# pdf_path must be set by the server when it stores a file, never taken from a form.
+DETAIL_COLUMNS = (
+    "counterparty",
+    "contract_type",
+    "services",
+    "start_date",
+    "end_date",
+    "auto_renew",
+    "notice_period_days",
+    "value",
+    "pdf_path",
 )
 
 
-# --- Department visibility (the one place this rule is written) ---------------
-# Legal, Finance and Admin see every department. Everyone else sees only their
-# own departments (a VP can have several), and sees nothing if they have none.
-
-ALL_DEPARTMENT_ROLES = frozenset({"Legal", "Finance", "Admin"})
+def can(user: dict | None, action: str) -> bool:
+    return action in PERMISSIONS.get((user or {}).get("role"), ())
 
 
-def visible_departments(user: dict) -> list[str] | None:
-    """Department names this user may see. None means every department."""
-    if user["role"] in ALL_DEPARTMENT_ROLES:
-        return None
-    name = user.get("department_name")
-    return list(user.get("department_names") or ([name] if name else []))
+def _require(user: dict | None, action: str) -> None:
+    if not can(user, action):
+        raise PermissionError(f"This role may not {action} contracts.")
 
 
-def _read_contracts(
-    csv_path: Path | None = None, departments: list[str] | None = None
-) -> list[dict]:
-    """Read the five table fields from the CSV, unsorted. Missing file -> [].
+# --- Visibility: which contracts each role sees -----------------------------
+#   Contract Admin, Legal, Finance   every contract
+#   Manager, VP                      contracts in their own department(s)
+#   Supervisor                       contracts they uploaded themselves
+#   User Admin                       none
 
-    `departments` limits the rows to those departments; None means no limit.
-    """
-    path = csv_path or ANSWER_KEY_CSV
-    try:
-        with open(path, newline="", encoding="utf-8") as f:
-            rows = list(csv.DictReader(f))
-    except FileNotFoundError:
-        return []
-    allowed = None if departments is None else set(departments)
+
+def department_ids(user: dict | None) -> list[int]:
+    """The departments a user belongs to (a VP may have several)."""
+    user = user or {}
+    ids = user.get("department_ids")
+    if ids is None:
+        ids = [user["department_id"]] if user.get("department_id") is not None else []
+    return list(ids)
+
+
+def visibility_clause(user: dict | None) -> tuple[str, list]:
+    """SQL condition on `contracts AS c` for what this user may see, and its values."""
+    if not can(user, "view"):
+        return "1 = 0", []
+    if user["role"] in ALL_CONTRACT_ROLES:
+        return "1 = 1", []
+    if user["role"] == "Supervisor":
+        if user.get("user_id") is None:
+            return "1 = 0", []
+        return "c.created_by = ?", [user["user_id"]]
+    ids = department_ids(user)
+    if not ids:
+        return "1 = 0", []
+    marks = ", ".join("?" * len(ids))
+    return f"c.department_id IN ({marks})", ids
+
+
+def _detail_values(details: dict | None) -> tuple[list[str], list]:
+    details = details or {}
+    unknown = set(details) - set(DETAIL_COLUMNS)
+    if unknown:
+        raise ValueError(f"Unknown contract fields: {sorted(unknown)}")
+    columns = [c for c in DETAIL_COLUMNS if c in details]
+    return columns, [details[c] for c in columns]
+
+
+def get_contracts(user: dict | None) -> list[dict]:
+    """The contracts this user may view."""
+    visible, params = visibility_clause(user)
+    sql = f"""
+        SELECT c.*, d.name AS department
+        FROM contracts AS c
+        JOIN departments AS d ON d.department_id = c.department_id
+        WHERE {visible}
+        ORDER BY c.title
+    """  # noqa: S608 - visible is a fixed fragment
+    with get_connection() as conn:
+        rows = conn.cursor().execute(sql, *params).fetchall()
     return [
         {
-            "id": r["filename"].rsplit(".", 1)[0],
-            "filename": r["filename"],
-            "services": r["services"],
-            "has_approval_page": r["has_approval_page"].strip().lower() == "yes",
-            "department": r["department"],
-            "contract_type": r["contract_type"],
-            "vendor": r["counterparty"],
-            "start_date": date.fromisoformat(r["start_date"]),
-            "end_date": date.fromisoformat(r["end_date"]),
-            "value": Decimal(r["value"]),
-            "auto_renew": r["auto_renew"].strip().lower() == "yes",
-            "notice_period_days": (
-                int(r["notice_period_days"])
-                if r["notice_period_days"].strip()
-                else None
-            ),
+            "contract_id": r.contract_id,
+            "title": r.title,
+            "status": r.status,
+            "department": r.department,
+            # Not every database has these columns yet.
+            **{name: getattr(r, name, None) for name in DETAIL_COLUMNS},
         }
         for r in rows
-        if allowed is None or r["department"] in allowed
     ]
 
 
-EXPIRING_WINDOW_DAYS = 30
+def get_contract(user: dict | None, contract_id: int) -> dict | None:
+    """One contract, or None if it does not exist OR this user may not view it."""
+    return next(
+        (c for c in get_contracts(user) if c["contract_id"] == contract_id), None
+    )
 
 
-def contract_status(end_date: date, today: date) -> str:
-    """Status label for an end date. The one place these cutoffs are defined.
+def upload_contract(
+    user: dict | None, title: str, department_id: int, details: dict | None = None
+) -> int:
+    """Add a contract as a Draft, waiting for approval. Returns its id.
 
-    Expired:  before today
-    Expiring: today through today + 30 days
-    Active:   more than 30 days after today
+    Everyone except a Contract Admin may upload only into their own department(s).
     """
-    if end_date < today:
-        return "Expired"
-    if end_date <= today + timedelta(days=EXPIRING_WINDOW_DAYS):
-        return "Expiring"
-    return "Active"
+    _require(user, "upload")
+    if user["role"] != "Contract Admin" and department_id not in department_ids(user):
+        raise PermissionError("You may upload only into your own department.")
+    columns, values = _detail_values(details)
+    columns = ["title", "department_id", "created_by", "status", *columns]
+    values = [title, department_id, user["user_id"], "Draft", *values]
+    sql = (
+        f"INSERT INTO contracts ({', '.join(columns)}) "  # noqa: S608 - fixed names
+        f"OUTPUT INSERTED.contract_id VALUES ({', '.join('?' * len(values))})"
+    )
+    with get_connection() as conn:
+        return conn.cursor().execute(sql, *values).fetchone().contract_id
 
 
-STATUS_RANK = {"Expired": 0, "Expiring": 1, "Active": 2}
-STATUS_FILTERS = ("active", "expiring", "expired")
+def _update_visible(
+    user: dict, contract_id: int, assignments: str, values: list, extra: str = ""
+) -> bool:
+    """Update one contract only if this user can see it. True if it changed."""
+    visible, params = visibility_clause(user)
+    sql = (
+        f"UPDATE contracts SET {assignments} WHERE contract_id = ?{extra} "  # noqa: S608
+        f"AND contract_id IN (SELECT c.contract_id FROM contracts AS c WHERE {visible})"
+    )
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(sql, *values, contract_id, *params)
+        return cursor.rowcount > 0
 
 
-def contract_status_counts(
-    csv_path: Path | None = None,
-    today: date | None = None,
-    departments: list[str] | None = None,
-) -> dict:
-    """Count contracts by status. The three groups never overlap.
-
-    expired:  end date before today
-    expiring: end date from today through today + 30 days
-    active:   end date more than 30 days after today
-    """
-    today = today or date.today()
-    counts = {"active": 0, "expiring": 0, "expired": 0}
-    for c in _read_contracts(csv_path, departments):
-        counts[contract_status(c["end_date"], today).lower()] += 1
-    return counts
+def edit_contract(
+    user: dict | None, contract_id: int, title: str, details: dict | None = None
+) -> bool:
+    """Change a contract. It goes back to Draft, so the change must be approved."""
+    _require(user, "edit")
+    columns, values = _detail_values(details)
+    assignments = ", ".join(f"{c} = ?" for c in ["title", *columns, "status"])
+    return _update_visible(user, contract_id, assignments, [title, *values, "Draft"])
 
 
-def spend_by_department(
-    csv_path: Path | None = None, departments: list[str] | None = None
-) -> list[dict]:
-    """Total contract value per department, largest first."""
-    totals: dict[str, Decimal] = {}
-    for c in _read_contracts(csv_path, departments):
-        totals[c["department"]] = totals.get(c["department"], Decimal(0)) + c["value"]
-    rows = [{"department": d, "total": t} for d, t in totals.items()]
-    rows.sort(key=lambda r: (-r["total"], r["department"].lower()))
-    return rows
-
-
-# --- Dashboard charts ---------------------------------------------------------
-# Each takes `departments` (see visible_departments) so every chart obeys the
-# same visibility rule as the table. When these move to SQL Server they become
-# GROUP BY / date queries here.
-
-
-def _sum_by(contracts: list[dict], key: str) -> list[dict]:
-    totals: dict[str, Decimal] = {}
-    for c in contracts:
-        totals[c[key]] = totals.get(c[key], Decimal(0)) + c["value"]
-    rows = [{"label": k, "total": t} for k, t in totals.items()]
-    rows.sort(key=lambda r: (-r["total"], r["label"].lower()))
-    return rows
-
-
-def spend_by_contract_type(
-    csv_path: Path | None = None, departments: list[str] | None = None
-) -> list[dict]:
-    """Total value per contract type, largest first."""
-    return _sum_by(_read_contracts(csv_path, departments), "contract_type")
-
-
-def top_vendors_by_spend(
-    csv_path: Path | None = None,
-    departments: list[str] | None = None,
-    limit: int = 5,
-) -> list[dict]:
-    """The `limit` vendors with the highest total contract value."""
-    return _sum_by(_read_contracts(csv_path, departments), "vendor")[:limit]
-
-
-def expirations_by_month(
-    csv_path: Path | None = None,
-    departments: list[str] | None = None,
-    today: date | None = None,
-    months: int = 12,
-) -> list[dict]:
-    """Contracts ending in each of the next `months` calendar months.
-
-    Starts with the current month. Every month appears, even with 0 contracts.
-    """
-    today = today or date.today()
-    slots = []
-    y, m = today.year, today.month
-    for _ in range(months):
-        slots.append({"year": y, "month": m, "count": 0, "value": Decimal(0)})
-        m += 1
-        if m == 13:
-            y, m = y + 1, 1
-    index = {(s["year"], s["month"]): s for s in slots}
-    for c in _read_contracts(csv_path, departments):
-        slot = index.get((c["end_date"].year, c["end_date"].month))
-        if slot and c["end_date"] >= today:
-            slot["count"] += 1
-            slot["value"] += c["value"]
-    for s in slots:
-        s["label"] = date(s["year"], s["month"], 1).strftime("%b %Y")
-    return slots
-
-
-# Upper edge (exclusive) of each size range, in dollars.
-VALUE_BIN_EDGES = (50_000, 100_000, 250_000, 500_000, 1_000_000)
-
-
-def _bin_label(i: int) -> str:
-    def k(n):
-        return f"${n // 1_000_000}M" if n >= 1_000_000 else f"${n // 1_000}K"
-
-    if i == 0:
-        return f"Under {k(VALUE_BIN_EDGES[0])}"
-    if i == len(VALUE_BIN_EDGES):
-        return f"{k(VALUE_BIN_EDGES[-1])}+"
-    return f"{k(VALUE_BIN_EDGES[i - 1])} to {k(VALUE_BIN_EDGES[i])}"
-
-
-def value_histogram(
-    csv_path: Path | None = None, departments: list[str] | None = None
-) -> list[dict]:
-    """How many contracts fall in each size range. Every range appears."""
-    counts = [0] * (len(VALUE_BIN_EDGES) + 1)
-    for c in _read_contracts(csv_path, departments):
-        i = sum(1 for edge in VALUE_BIN_EDGES if c["value"] >= edge)
-        counts[i] += 1
-    return [{"label": _bin_label(i), "count": n} for i, n in enumerate(counts)]
-
-
-def scatter_points(
-    csv_path: Path | None = None,
-    departments: list[str] | None = None,
-    today: date | None = None,
-) -> list[dict]:
-    """One point per contract: days until it ends (negative = already ended) vs value."""
-    today = today or date.today()
-    return [
-        {
-            "vendor": c["vendor"],
-            "department": c["department"],
-            "value": c["value"],
-            "days": (c["end_date"] - today).days,
-            "status": contract_status(c["end_date"], today),
-        }
-        for c in _read_contracts(csv_path, departments)
-    ]
-
-
-def notice_alerts(
-    csv_path: Path | None = None,
-    departments: list[str] | None = None,
-    today: date | None = None,
-    within_days: int = 90,
-) -> list[dict]:
-    """Auto-renewing contracts whose cancel-by date is near or already missed.
-
-    cancel_by = end date minus the notice period. Only contracts that have not
-    ended yet are listed. days_left is negative when the deadline has passed
-    (the contract will renew unless it was cancelled in time). Soonest first.
-    """
-    today = today or date.today()
-    horizon = today + timedelta(days=within_days)
-    alerts = []
-    for c in _read_contracts(csv_path, departments):
-        if not c["auto_renew"] or c["notice_period_days"] is None:
-            continue
-        if c["end_date"] < today:
-            continue
-        cancel_by = c["end_date"] - timedelta(days=c["notice_period_days"])
-        if cancel_by <= horizon:
-            alerts.append(
-                {
-                    "vendor": c["vendor"],
-                    "department": c["department"],
-                    "value": c["value"],
-                    "end_date": c["end_date"],
-                    "cancel_by": cancel_by,
-                    "days_left": (cancel_by - today).days,
-                }
-            )
-    alerts.sort(key=lambda a: (a["cancel_by"], a["vendor"].lower()))
-    return alerts
-
-
-def get_contract(
-    contract_id: str,
-    csv_path: Path | None = None,
-    departments: list[str] | None = None,
-    today: date | None = None,
-) -> dict | None:
-    """Everything about one contract, or None if it does not exist.
-
-    A contract outside the caller's `departments` is treated exactly like a
-    missing one, so its existence is not revealed.
-    """
-    today = today or date.today()
-    visible = _read_contracts(csv_path, departments)
-    c = next((x for x in visible if x["id"] == contract_id), None)
-    if c is None:
-        return None
-    term_days = max((c["end_date"] - c["start_date"]).days, 1)
-    elapsed = (today - c["start_date"]).days
-    dept_total = sum(x["value"] for x in visible if x["department"] == c["department"])
-    grand_total = sum(x["value"] for x in visible)
-    cancel_by = notice_left = None
-    if c["auto_renew"] and c["notice_period_days"] is not None:
-        cancel_by = c["end_date"] - timedelta(days=c["notice_period_days"])
-        notice_left = (cancel_by - today).days
-    return {
-        **c,
-        "status": contract_status(c["end_date"], today),
-        "term_days": term_days,
-        "term_months": round(term_days / 30.4375),
-        "days_remaining": (c["end_date"] - today).days,
-        "days_until_start": (c["start_date"] - today).days,
-        "progress_pct": min(max(elapsed / term_days * 100, 0.0), 100.0),
-        "annual_value": c["value"] / Decimal(term_days) * Decimal("365.25"),
-        "dept_share_pct": float(c["value"] / dept_total * 100) if dept_total else 0.0,
-        "total_share_pct": float(c["value"] / grand_total * 100)
-        if grand_total
-        else 0.0,
-        "cancel_by": cancel_by,
-        "notice_days_left": notice_left,
-    }
-
-
-SORT_COLUMNS = ("department", "contract_type", "vendor", "end_date", "status", "value")
-DEFAULT_SORT = "end_date"
-DEFAULT_ORDER = "asc"
-
-
-def list_contracts_for_table(
-    csv_path: Path | None = None,
-    sort: str = DEFAULT_SORT,
-    order: str = DEFAULT_ORDER,
-    departments: list[str] | None = None,
-    today: date | None = None,
-    status: str | None = None,
-) -> list[dict]:
-    """Return department, contract type, vendor, end date, status and value.
-
-    `sort` must be one of SORT_COLUMNS and `order` "asc" or "desc"; anything else
-    falls back to the defaults (end date, soonest first). Ties are ordered by
-    vendor name, then end date. `status` ("active", "expiring" or "expired",
-    any case) keeps only that category; anything else keeps all contracts.
-    Returns an empty list if the file is missing.
-    """
-    if sort not in SORT_COLUMNS:
-        sort = DEFAULT_SORT
-    if order not in ("asc", "desc"):
-        order = DEFAULT_ORDER
-    contracts = _read_contracts(csv_path, departments)
-    today = today or date.today()
-    for c in contracts:
-        c["status"] = contract_status(c["end_date"], today)
-    wanted = (status or "").strip().lower()
-    if wanted in STATUS_FILTERS:
-        contracts = [c for c in contracts if c["status"].lower() == wanted]
-
-    def key(c):
-        if sort == "status":  # Expired, then Expiring, then Active
-            return STATUS_RANK[c["status"]]
-        v = c[sort]
-        return v.lower() if isinstance(v, str) else v
-
-    # Two passes keep the tie-break (vendor, end date) ascending in both directions.
-    contracts.sort(key=lambda c: (c["vendor"].lower(), c["end_date"]))
-    contracts.sort(key=key, reverse=(order == "desc"))
-    return contracts
+def approve_contract(user: dict | None, contract_id: int) -> bool:
+    """Move a Draft contract to Approved."""
+    _require(user, "approve")
+    extra = " AND status = 'Draft'"
+    if user["role"] == "Contract Admin":
+        # Only Facilities contracts. The name is a fixed constant, never user input.
+        extra += (
+            " AND department_id IN (SELECT department_id FROM departments "
+            f"WHERE name = '{CONTRACT_ADMIN_APPROVES}')"
+        )
+    return _update_visible(user, contract_id, "status = 'Approved'", [], extra)

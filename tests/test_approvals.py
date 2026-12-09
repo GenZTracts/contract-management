@@ -4,15 +4,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import main
-from db.queries import visible_departments
 from tests.conftest import PASSWORD, PASSWORD_HASH
 from tests.test_auth_flow import post
 
 EMAIL = "new.user@example.test"
 CARDIO, RADIO = "Synthetic Cardiology", "Synthetic Radiology"
 NOT_ADMIN = [
-    "Employee",
-    "Department Head",
+    "Supervisor",
+    "Manager",
     "VP",
     "Legal",
     "Finance",
@@ -44,13 +43,13 @@ def signed_in(db, role, department=CARDIO, departments=None):
     return client
 
 
-def decide(client, action="approve", note="", role="Employee", **extra):
+def decide(client, action="approve", note="", role="Supervisor", **extra):
     data = {"note": note, "role": role, **extra}
     return post(client, f"/approvals/1/{action}", data, page="/contracts")
 
 
 def admin_client(db):
-    return signed_in(db, "Admin", None)
+    return signed_in(db, "User Admin", None)
 
 
 def log_in(password=PASSWORD):
@@ -62,7 +61,7 @@ def test_super_admin_approval_creates_the_account(fake_db):
     ask_for_account()
     assert decide(admin_client(fake_db)).status_code == 303
     user = fake_db.get_user_by_email(EMAIL)
-    assert user["role"] == "Employee" and user["department_names"] == [CARDIO]
+    assert user["role"] == "Supervisor" and user["department_names"] == [CARDIO]
     assert fake_db.requests[1]["status"] == "Approved"
     assert fake_db.requests[1]["password_hash"] is None
 
@@ -75,7 +74,7 @@ def test_a_vp_can_be_given_more_departments(fake_db):
 
 def test_extra_departments_are_ignored_for_other_roles(fake_db):
     ask_for_account()
-    decide(admin_client(fake_db), role="Department Head", dept_2="1")
+    decide(admin_client(fake_db), role="Manager", dept_2="1")
     assert fake_db.get_user_by_email(EMAIL)["department_names"] == [CARDIO]
 
 
@@ -115,21 +114,16 @@ def test_requester_is_told_waiting_then_approved_once(fake_db):
     assert r.status_code == 403 and "waiting for approval" in r.text
     decide(admin_client(fake_db))
     client, first = log_in()
-    assert first.headers["location"] == "/about?approved=1"
+    assert first.headers["location"] == "/?approved=1"
     assert "request was approved" in client.get(first.headers["location"]).text
     _, second = log_in()
-    assert second.headers["location"] == "/about"
+    assert second.headers["location"] == "/"
 
 
 def test_unknown_role_is_refused(fake_db):
     ask_for_account()
     assert decide(admin_client(fake_db), role="Owner").status_code == 400
     assert fake_db.requests[1]["status"] == "Pending"
-
-
-def test_vp_sees_contracts_of_all_assigned_departments_only():
-    user = {"role": "VP", "department_name": CARDIO, "department_names": [CARDIO, RADIO]}
-    assert visible_departments(user) == [CARDIO, RADIO]
 
 
 def test_signed_out_visitors_are_sent_to_log_in(fake_db):
@@ -148,7 +142,7 @@ def add(client, role, *departments, email="staff@example.test", password=PASSWOR
 
 
 def test_super_admin_adds_a_vp_with_two_departments(fake_db):
-    admin = signed_in(fake_db, "Admin", None)
+    admin = signed_in(fake_db, "User Admin", None)
     assert add(admin, "VP", 1, 2).status_code == 303
     assert fake_db.get_user_by_email("staff@example.test")["department_names"] == [
         CARDIO,
@@ -157,7 +151,7 @@ def test_super_admin_adds_a_vp_with_two_departments(fake_db):
 
 
 def test_legal_gets_no_department(fake_db):
-    admin = signed_in(fake_db, "Admin", None)
+    admin = signed_in(fake_db, "User Admin", None)
     assert add(admin, "Legal", 1).status_code == 303
     assert fake_db.get_user_by_email("staff@example.test")["department_names"] == []
 
@@ -166,28 +160,28 @@ def test_legal_gets_no_department(fake_db):
     "role,departments",
     [
         ("VP", ()),
-        ("Department Head", ()),
-        ("Employee", (1, 2)),
+        ("Manager", ()),
+        ("Supervisor", (1, 2)),
         ("Owner", (1,)),
         ("Biomed", ()),  # not an account role
     ],
 )
 def test_bad_role_or_department_choices_are_refused(fake_db, role, departments):
-    admin = signed_in(fake_db, "Admin", None)
+    admin = signed_in(fake_db, "User Admin", None)
     assert add(admin, role, *departments).status_code == 400
     assert fake_db.get_user_by_email("staff@example.test") is None
 
 
 def test_cannot_add_over_a_pending_request(fake_db):
     ask_for_account()
-    admin = signed_in(fake_db, "Admin", None)
+    admin = signed_in(fake_db, "User Admin", None)
     assert add(admin, "Legal", email=EMAIL).status_code == 409
 
 
-@pytest.mark.parametrize("role", ["Employee", "Department Head", "VP", "IT"])
+@pytest.mark.parametrize("role", ["Supervisor", "Manager", "VP", "IT"])
 def test_only_super_admin_manages_users(fake_db, role):
     fake_db.add_user("a@example.test", password_hash=PASSWORD_HASH)
     client = signed_in(fake_db, role)
     assert client.get("/admin/users").status_code == 403
-    r = post(client, "/admin/users", {"role": "Admin"}, page="/contracts")
+    r = post(client, "/admin/users", {"role": "User Admin"}, page="/contracts")
     assert r.status_code == 403

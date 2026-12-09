@@ -24,4 +24,9 @@ def _env(monkeypatch):
 
 @pytest.fixture
 def fake_db(monkeypatch):
+    # The contract pages read the database; these tests are about signing in, so they get none.
+    from app import main
+
+    monkeypatch.setattr(main, "get_first_department", lambda: None)
+    monkeypatch.setattr(main, "get_contracts", lambda user: [])
     return install(monkeypatch)

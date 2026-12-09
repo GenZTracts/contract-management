@@ -31,7 +31,7 @@ def test_login_success_sets_hardened_cookie_and_stores_only_the_hash(client, fak
     fake_db.add_user("a@example.test", "Synthetic Alice", PASSWORD_HASH)
     r = post(client, "/login", {"email": "A@Example.test", "password": PASSWORD})
     assert (
-        r.status_code == 303 and r.headers["location"] == "/about"
+        r.status_code == 303 and r.headers["location"] == "/"
     )  # the landing page
     cookie = r.headers["set-cookie"]
     assert "session=" in cookie and "HttpOnly" in cookie and "SameSite=lax" in cookie
@@ -162,7 +162,7 @@ def test_create_admin_script(fake_db, monkeypatch, capsys):
     )
     assert code == 0
     user = fake_db.get_user_by_email("boss@example.test")
-    assert user["role"] == "Admin" and user["is_active"]
+    assert user["role"] == "User Admin" and user["is_active"]
     assert user["password_hash"].startswith("scrypt$")
 
 
