@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Log in - Contract Management{% endblock %}
+{% block content %}
+<div class="login-wrap">
+  <img class="login-logo" src="{{ url_for('static', path='img/gifford-logo.png') }}" alt="Gifford Health Care" width="293" height="52">
+  <h1 class="page-title">Log in</h1>
+
+  {% if message %}
+    <div class="info-panel" role="status">{{ message }}</div>
+  {% endif %}
+  {% if error %}
+    <div class="error-panel" role="alert">{{ error }}</div>
+  {% endif %}
+
+  <div class="card app-card"><div class="card-body">
+    <form method="post" action="/login">
+      <input type="hidden" name="csrf" value="{{ csrf_token(request) }}">
+      <div class="mb-3">
+        <label class="form-label" for="email">Email</label>
+        <input class="form-control" type="email" id="email" name="email"
+               value="{{ email }}" autocomplete="username" required autofocus>
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="password">Password</label>
+        <input class="form-control" type="password" id="password" name="password"
+               autocomplete="current-password" required>
+      </div>
+      <button class="btn btn-primary w-100" type="submit">Log in</button>
+    </form>
+  </div></div>
+
+  <p class="text-center text-muted mt-3 mb-0">
+    Don't have access?
+    <a class="btn btn-sm btn-outline-primary ms-1" href="/request-access">Request access</a>
+  </p>
+</div>
+{% endblock %}

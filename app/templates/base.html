@@ -3,21 +3,38 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="{{ url_for('static', path='img/favicon.ico') }}" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', path='img/favicon-32x32.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', path='img/apple-touch-icon.png') }}">
   <title>{% block title %}Contract Management{% endblock %}</title>
+  <meta name="theme-color" content="#005f2f">
   <link rel="stylesheet" href="{{ url_for('static', path='css/bootstrap.min.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}">
 </head>
 <body>
-  <nav class="navbar navbar-dark bg-dark">
-    <div class="container">
-      <a class="navbar-brand" href="/">Hospital Contract Management</a>
-      <div class="d-flex gap-4 ms-auto">
-        <a class="nav-link text-white" href="/contracts">Contracts</a>
-        <a class="nav-link text-white" href="/stats">Statistics</a>
+  <header class="app-header">
+    <div class="container app-header-inner">
+      <div class="app-brand-group">
+        <a class="app-logo" href="/" tabindex="-1" aria-hidden="true"><img src="{{ url_for('static', path='img/gifford-logo-white.png') }}" alt="" width="225" height="40"></a>
+        <a class="app-brand" href="/">Contract Management</a>
       </div>
+      {% if user %}
+      <nav class="app-nav" aria-label="Main">
+        <a href="/contracts">Contracts</a>
+        <a href="/stats">Statistics</a>
+      </nav>
+      <div class="app-user">
+        <span class="app-user-name">Hello, {{ user.display_name }}</span>
+        <span class="app-user-role">{{ user.role }}</span>
+        <form method="post" action="/logout" class="app-logout">
+          <input type="hidden" name="csrf" value="{{ csrf_token(request) }}">
+          <button type="submit" class="btn btn-sm btn-outline-light">Log out</button>
+        </form>
+      </div>
+      {% endif %}
     </div>
-  </nav>
-  <main class="container py-4">
+  </header>
+  <main class="container app-main">
     {% block content %}{% endblock %}
   </main>
 </body>

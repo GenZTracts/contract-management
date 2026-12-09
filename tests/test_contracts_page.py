@@ -1,9 +1,16 @@
 from datetime import date
 from decimal import Decimal
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app import contracts_view, main
+
+
+@pytest.fixture(autouse=True)
+def _as_logged_in_user(logged_in_client):
+    """These tests are about the page, not login (see tests/test_login.py)."""
+
 
 TODAY = date(2026, 12, 5)
 
