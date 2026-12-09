@@ -135,7 +135,7 @@ def create_user(
     department_ids: list[int],
     password_hash: str,
 ) -> bool:
-    """A Super Admin adds a staff account directly.
+    """An Admin adds a staff account directly.
 
     False if the email already has an account or an open request.
     """

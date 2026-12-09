@@ -35,7 +35,7 @@ the mentor says otherwise.
 
 4. **Apply the database migrations:** `python -m db.migrate`. Do **not** run
    `--seed-dev` in production; it refuses unless `APP_ENV=development`.
-5. **Create the first Super Admin** (nobody exists yet to approve accounts):
+5. **Create the first Admin** (nobody exists yet to approve accounts):
    `python -m scripts.create_admin --email <address> --name "<name>"`. The password is
    typed at a prompt. Make sure the `departments` table holds the hospital's departments.
 6. **Run the app as a Windows service** so it starts with the server and restarts after a
@@ -52,7 +52,7 @@ the mentor says otherwise.
 9. **Check it works.** Open `/health` (it reads one department row, so it proves the
    database connection). Set `ACCESS_EMAIL_DOMAINS` to the hospital's email domain, and
    keep the site reachable only from the hospital network (the sign-up page is open to
-   people not logged in). Then sign up as a test user, approve it as the Super Admin
+   people not logged in). Then sign up as a test user, approve it as the Admin
    (`/approvals`), log in as the test user and confirm they see only their own department.
 
 ## Things the mentor should know before go-live
@@ -72,7 +72,7 @@ the mentor says otherwise.
 - **A declined request keeps its password hash**, so the person can log in to read the
   reason. Decide how long to keep it.
 - **Users cannot be edited or deactivated on screen**, and temporary passwords set by a
-  Super Admin cannot be changed by the user.
+  Admin cannot be changed by the user.
 - **No password reset or change yet.**
 - **Failed-login limit is per process and resets on restart.**
 - **Backups and logs** are the hospital's to set up: database backups, and capturing the

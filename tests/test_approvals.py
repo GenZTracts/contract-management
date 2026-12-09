@@ -1,4 +1,4 @@
-"""Only a Super Admin approves or declines account requests."""
+"""Only an Admin approves or declines account requests."""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -138,7 +138,7 @@ def test_signed_out_visitors_are_sent_to_log_in(fake_db):
     assert new_client().post("/approvals/1/approve").status_code == 303
 
 
-# --- Super Admin adds users ---------------------------------------------------
+# --- Admin adds users ---------------------------------------------------
 
 
 def add(client, role, *departments, email="staff@example.test", password=PASSWORD):

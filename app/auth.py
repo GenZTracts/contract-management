@@ -38,7 +38,7 @@ ROLE_LABELS = {
     "Department Head": "Manager",
     "VP": "VP",
     "Legal": "Legal",
-    "Admin": "Super Admin",
+    "Admin": "Admin",
 }
 templates.env.globals["role_labels"] = ROLE_LABELS
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -416,7 +416,7 @@ async def logout(request: Request):
     return response
 
 
-# --- Super Admin: decide on account requests --------------------------------
+# --- Admin: decide on account requests --------------------------------
 
 
 def _require_admin(user: dict) -> None:
@@ -507,7 +507,7 @@ async def decline(request: Request, request_id: int):
     return RedirectResponse("/approvals", status_code=303)
 
 
-# --- Super Admin: users -------------------------------------------------------
+# --- Admin: users -------------------------------------------------------
 
 
 def _users_page(

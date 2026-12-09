@@ -16,12 +16,12 @@ on a contract that renews by itself?
 | Contracts | `/contracts` | The contract table: click a column heading to sort, filter by Active / Expiring / Expired, and choose 5, 10, 25, 50 or 100 contracts per page. |
 | Contract detail | `/contracts/<id>` | One contract: overview, term and timeline, financials, renewal and notice, document. |
 | About | `/about` | What the app is for, the statuses, who can see what, how to get access. Open to everyone, and the first page people see. |
-| Log in, Sign up | `/login`, `/signup` | Sign up needs a username (work email, domain in `ACCESS_EMAIL_DOMAINS`), password and department. The person can log in once a Super Admin approves; until then, logging in shows where the request stands or why it was declined. |
-| Account requests | `/approvals` | Only a Super Admin approves (choosing the role) or declines (with a reason). |
-| Manage users | `/admin/users` | A Super Admin adds users directly. A VP can have several departments. |
+| Log in, Sign up | `/login`, `/signup` | Sign up needs a username (work email, domain in `ACCESS_EMAIL_DOMAINS`), password and department. The person can log in once an Admin approves; until then, logging in shows where the request stands or why it was declined. |
+| Account requests | `/approvals` | Only an Admin approves (choosing the role) or declines (with a reason). |
+| Manage users | `/admin/users` | An Admin adds users directly. A VP can have several departments. |
 
 **Roles.** The name on screen, then the value stored in `users.role` where it differs:
-Supervisor (`Employee`), Manager (`Department Head`), VP, Legal and Super Admin (`Admin`).
+Supervisor (`Employee`), Manager (`Department Head`), VP, Legal and Admin.
 Legal, Admin and the older `Finance` role see every department's contracts. Everyone else sees only their own departments (a VP can
 have several), and a user with no department sees nothing. The rule is written once in
 `visible_departments()` in `db/queries.py` and applies to every page and chart.
@@ -51,7 +51,7 @@ The charts are drawn on the server with HTML, CSS and SVG, so the app uses no Ja
    ```
    `--seed-dev` runs `db/seed_dev.sql` and only works when `APP_ENV=development`.
    Plain `python -m db.migrate` (production) never touches it.
-6. Create the first Super Admin. The password is typed at a prompt:
+6. Create the first Admin. The password is typed at a prompt:
    ```
    python -m scripts.create_admin --email admin@example.test --name "Synthetic Admin"
    ```
