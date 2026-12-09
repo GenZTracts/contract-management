@@ -40,7 +40,7 @@ ACTIONS = ("view", "upload", "approve", "edit")
 # ever reach the SQL text; the values are always parameters.
 # pdf_path must be set by the server when it stores a file, never taken from a form.
 DETAIL_COLUMNS = (
-    "counterparty",
+    "vendor",
     "contract_type",
     "services",
     "start_date",
@@ -233,7 +233,7 @@ def insert_contract(
     department_id,
     created_by,
     status,
-    counterparty,
+    vendor,
     contract_type,
     services,
     start_date,
@@ -245,7 +245,7 @@ def insert_contract(
 ) -> None:
     sql = """
         INSERT INTO contracts (
-            title, department_id, created_by, status, counterparty,
+            title, department_id, created_by, status, vendor,
             contract_type, services, start_date, end_date, auto_renew,
             notice_period_days, value, pdf_path
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -256,7 +256,7 @@ def insert_contract(
         department_id,
         created_by,
         status,
-        counterparty,
+        vendor,
         contract_type,
         services,
         start_date,

@@ -40,6 +40,38 @@
     </a>
     {% endfor %}
   </div>
+  <div class="row g-3 mb-3">
+    <div class="col-md-6">
+      <article class="app-card p-4 h-100" id="next-to-expire">
+        <h2 class="section-title">Next contracts to expire</h2>
+        {% if upcoming %}
+        <ul class="attention-list">
+          {% for c in upcoming %}
+          <li>
+            <span><a href="{{ link('/contracts/' ~ c.contract_id ~ '/pdf') }}">{{ c.vendor }}</a><br>
+              <small class="text-muted">{{ c.end_date }}</small></span>
+            <span class="status-badge status-{{ 'coming-due' if c.state.level == 'soon' else 'active' }}">{{ c.state.headline }}</span>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}<p class="text-muted mb-0">No contracts are waiting to expire.</p>{% endif %}
+      </article>
+    </div>
+    <div class="col-md-6">
+      <article class="app-card p-4 h-100" id="pending-approval">
+        <h2 class="section-title">Pending approval</h2>
+        <div class="display-6 mb-2">{{ pending|length }}</div>
+        {% if pending %}
+        <ul class="attention-list">
+          {% for c in pending %}
+          <li><span>{{ c.vendor or c.title }}<br><small class="text-muted">Ends {{ c.end_date or "not set" }}</small></span>
+            <span class="status-badge status-needs-review">{{ c.contract_type or "Draft" }}</span></li>
+          {% endfor %}
+        </ul>
+        {% else %}<p class="text-muted mb-0">Nothing is waiting for approval right now.</p>{% endif %}
+      </article>
+    </div>
+  </div>
   <div class="row g-3">
     <div class="col-md-6">
       <article class="app-card p-4 h-100">
@@ -64,7 +96,7 @@
     <div class="search-row">
       <label class="visually-hidden" for="q">Search contracts</label>
       <input id="q" type="search" name="q" value="{{ filters.q }}" maxlength="100"
-             placeholder="Search counterparty, type, department or services">
+             placeholder="Search vendor, type, department or services">
       <button type="submit">Search</button>
     </div>
     <div class="filter-row">
@@ -116,7 +148,7 @@
         <tbody>
           {% for c in contracts %}
           <tr>
-            <td class="strong">{{ c.counterparty or c.title }}
+            <td class="strong">{{ c.vendor or c.title }}
               {% if c.pdf_path %}
               <a class="pdf-link" href="{{ link('/contracts/' ~ c.contract_id ~ '/pdf') }}" target="_blank"
                  aria-label="View PDF of {{ c.title }}">View PDF</a>
@@ -293,15 +325,15 @@
     <ul class="rank-bars">
       {% for r in dash.top %}
       <li>
-        <span class="rank-name"><strong>{{ r.counterparty }}</strong><small>{{ r.department }}</small></span>
+        <span class="rank-name"><strong>{{ r.vendor }}</strong><small>{{ r.department }}</small></span>
         <span class="bar-track"><span class="bar-seg rank-fill" style="width: {{ r.width }}%"></span></span>
         <span class="bar-value">${{ "{:,.0f}".format(r.value) }}</span>
       </li>
       {% endfor %}
     </ul>
     <details class="table-view"><summary>View as table</summary>
-      <table><thead><tr><th>Counterparty</th><th>Department</th><th>Status</th><th class="num">Value</th></tr></thead><tbody>
-      {% for r in dash.top %}<tr><td>{{ r.counterparty }}</td><td>{{ r.department }}</td><td>{{ r.label }}</td><td class="num">${{ "{:,.0f}".format(r.value) }}</td></tr>{% endfor %}
+      <table><thead><tr><th>Vendor</th><th>Department</th><th>Status</th><th class="num">Value</th></tr></thead><tbody>
+      {% for r in dash.top %}<tr><td>{{ r.vendor }}</td><td>{{ r.department }}</td><td>{{ r.label }}</td><td class="num">${{ "{:,.0f}".format(r.value) }}</td></tr>{% endfor %}
       </tbody></table>
     </details>
     {% endcall %}

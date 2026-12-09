@@ -23,3 +23,22 @@ Rural hospital contract management. Built by students with mentor review. Produc
 9. Every feature needs tests. The department visibility rules need the most.
 
 ## Roles
+
+Seven roles. A person has exactly one. The role is set by a User admin, never by the person.
+
+| Role | Sees | Upload | Approve | Edit | Manage users |
+|---|---|---|---|---|---|
+| Supervisor | contracts they uploaded | yes | no | no | no |
+| Manager (department head) | their department | yes | yes | yes | no |
+| VP | their department(s) | yes | yes | yes | no |
+| Contract admin | every contract | yes | Facilities only | yes | no |
+| User admin | no contracts | no | no | no | yes |
+| Legal | every contract | no | no | no | no |
+| Finance | every contract | no | no | no | no |
+
+- Contract admin approves only contracts of the Facilities department.
+- Upload is limited to the person's own department(s); a Contract admin may upload to any.
+- Who sees what is decided in one place: `visibility_clause` in `db/queries.py`. A contract
+  outside a person's scope is a 404 (the PDF too), the same as one that does not exist.
+- User admin approves sign-ups and assigns the role and departments (`app/auth.py`).
+- A new contract waits as a Draft until it is approved; an edit sends it back to Draft.

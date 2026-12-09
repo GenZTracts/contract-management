@@ -33,7 +33,7 @@ def convert_row(row: dict) -> dict:
         "title": f"{row['counterparty']}, {row['contract_type']}",
         "department": row["department"],
         "status": STATUS,
-        "counterparty": row["counterparty"],
+        "vendor": row["counterparty"],  # the CSV answer key calls this column counterparty
         "contract_type": row["contract_type"],
         "services": row["services"],
         "start_date": date.fromisoformat(row["start_date"]),

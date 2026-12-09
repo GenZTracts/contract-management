@@ -70,8 +70,9 @@ def contract_pdf(request: Request, contract_id: int):
 # only ever narrow what that user is allowed to see.
 
 COMING_DUE_DAYS = 30
+UPCOMING_LIMIT = 5  # rows in the Home tab's lists
 COLUMNS = [
-    ("counterparty", "Counterparty"),
+    ("vendor", "Vendor"),
     ("contract_type", "Contract type"),
     ("end_date", "End date"),
     ("state", "Status"),
@@ -79,7 +80,7 @@ COLUMNS = [
     ("value", "Value"),
     ("department", "Department"),
 ]
-SEARCHED = ("title", "counterparty", "contract_type", "department", "services")
+SEARCHED = ("title", "vendor", "contract_type", "department", "services")
 
 
 def today() -> date:
@@ -550,7 +551,7 @@ def scatter(contracts: list[dict]) -> dict:
                 "level": status["level"],
                 "shape": STATUS_SHAPES[status["level"]],
                 "title": (
-                    f"{c['counterparty']} ({c['department']}): {status['label']}, "
+                    f"{c['vendor']} ({c['department']}): {status['label']}, "
                     f"{status['headline']}, ${v:,.0f}"
                 ),
             }
@@ -633,7 +634,7 @@ def top_counterparties(contracts: list[dict], n: int = 5) -> list[dict]:
     biggest = float(ranked[0]["value"])
     return [
         {
-            "counterparty": c["counterparty"],
+            "vendor": c["vendor"],
             "department": c["department"],
             "value": float(c["value"]),
             "width": round(float(c["value"]) / biggest * 100, 1),
@@ -717,6 +718,17 @@ def show_tab(request: Request, tab: str):
     complete = [c for c in contracts if c["state"] and c["value"] is not None]
     context["counts"] = Counter(c["state"]["level"] for c in complete)
 
+    if tab == "home":
+        # The next five contracts that end, and the ones still waiting for approval (Draft).
+        context["upcoming"] = sorted(
+            (c for c in complete if c["state"]["level"] != "expired"),
+            key=lambda c: c["end_date"],
+        )[:UPCOMING_LIMIT]
+        context["pending"] = sorted(
+            (c for c in contracts if c["status"] == "Draft"),
+            key=lambda c: c["end_date"] or date.max,
+        )[:UPCOMING_LIMIT]
+
     if tab == "contracts":
         asked = request.query_params
         filters = {
@@ -740,7 +752,7 @@ def show_tab(request: Request, tab: str):
             ),
         )
     if tab == "dashboard":
-        usable = [c for c in complete if c["value"] > 0 and c["counterparty"]]
+        usable = [c for c in complete if c["value"] > 0 and c["vendor"]]
         context["dash"] = build_dashboard(usable, today())
         context["chart"] = value_by_department(usable)
 

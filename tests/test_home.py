@@ -337,7 +337,7 @@ VENDORS = "Pinewood|Quartz|Rosewood"
 @pytest.fixture
 def detailed(db, monkeypatch):
     """The three contracts with the details the list and charts use."""
-    for column in ("counterparty", "contract_type", "start_date", "end_date"):
+    for column in ("vendor", "contract_type", "start_date", "end_date"):
         db.execute(f"ALTER TABLE contracts ADD COLUMN {column} TEXT")
     rows = [
         (1, "Pinewood Co", "supplies", "2025-01-01", "2026-01-31", 100),
@@ -346,7 +346,7 @@ def detailed(db, monkeypatch):
     ]
     for contract_id, *values in rows:
         db.execute(
-            "UPDATE contracts SET counterparty = ?, contract_type = ?,"
+            "UPDATE contracts SET vendor = ?, contract_type = ?,"
             " start_date = ?, end_date = ?, value = ? WHERE contract_id = ?",
             (*values, contract_id),
         )
@@ -441,3 +441,16 @@ def test_dashboard_copes_with_one_contract_or_none(detailed, monkeypatch):
     assert "Biggest contracts" in open_page(monkeypatch, VP, "/dashboard")
     nobody = {**SUPERVISOR, "user_id": 555}
     assert "nothing to chart" in open_page(monkeypatch, nobody, "/dashboard")
+
+
+def test_home_tab_lists_the_next_contracts_to_expire_and_those_pending_approval(
+    detailed, monkeypatch
+):
+    detailed.execute("UPDATE contracts SET status = 'Approved' WHERE contract_id != 2")
+    page = open_page(monkeypatch, CONTRACT_ADMIN, "/")
+    soon = page.split('id="next-to-expire"')[1].split('id="pending-approval"')[0]
+    waiting = page.split('id="pending-approval"')[1]
+    # Pinewood ended before today (2026-12-08), so only the other two are "next to expire", soonest first.
+    assert "Pinewood" not in soon
+    assert soon.index("Quartz") < soon.index("Rosewood")
+    assert "Quartz" in waiting and "Rosewood" not in waiting  # only Quartz is still a Draft
