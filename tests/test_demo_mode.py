@@ -49,7 +49,7 @@ def test_visitor_sees_every_department_labelled_as_a_read_only_demo(demo, monkey
         "Approve users",
         "Sign out",
         'href="/login"',
-        'href="/request-access"',
+        'href="/signup"',
         "Dev mode",
     ):
         assert hidden not in text
@@ -62,7 +62,7 @@ def test_visitor_sees_every_department_labelled_as_a_read_only_demo(demo, monkey
     "path",
     [
         "/login",
-        "/request-access",
+        "/signup",
         "/admin/users",
         "/health",
         "/logout",
@@ -79,7 +79,7 @@ def test_everything_else_is_refused_for_visitors(demo, monkeypatch, path):
     "method,path",
     [
         ("post", "/login"),
-        ("post", "/request-access"),
+        ("post", "/signup"),
         ("post", "/logout"),
         ("post", "/admin/users/1/approve"),
         ("post", "/contracts"),
@@ -104,7 +104,7 @@ def test_nothing_is_written_or_read_from_the_database(demo, monkeypatch):
         "/dashboard",
         "/contracts",
         "/admin/users",
-        "/request-access",
+        "/signup",
     ):
         c.get(path)
     c.post("/admin/users/1/approve", data={"role": "Admin"})
@@ -142,7 +142,7 @@ def test_the_laptop_keeps_full_access_in_demo_mode(demo, monkeypatch):
     for host in ("127.0.0.1", "::1", "localhost"):
         monkeypatch.setattr(auth, "client_host", lambda request, h=host: h)
         assert c.get("/admin/users").status_code == 200
-        assert c.get("/request-access").status_code == 200
+        assert c.get("/signup").status_code == 200
     text = c.get("/contracts").text
     assert "Read-only demo" not in text and "Approve users" in text
 

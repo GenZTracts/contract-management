@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -5,12 +7,10 @@ from app import main
 from tests.conftest import PASSWORD, PASSWORD_HASH
 from tests.test_auth_flow import csrf, post
 
-PAGE = "/request-access"
+PAGE = "/signup"
 FORM = {
-    "display_name": "Synthetic Newcomer",
     "email": "New.User@Example.test",
     "department_id": "1",
-    "reason": "I track synthetic equipment leases.",
     "password": PASSWORD,
     "password_confirm": PASSWORD,
 }
@@ -42,19 +42,28 @@ def log_in():
 
 def test_page_has_the_fields_and_no_role_choice_or_javascript(client, fake_db):
     html = client.get(PAGE).text
-    for name in ("display_name", "email", "department_id", "reason", "password"):
+    for name in ("email", "password", "password_confirm", "department_id"):
         assert f'name="{name}"' in html
     assert 'name="role"' not in html and "<script" not in html.lower()
+    assert 'name="display_name"' not in html and 'name="reason"' not in html
 
 
-def test_old_signup_address_redirects(client, fake_db):
-    r = client.get("/signup")
+def test_old_request_address_redirects(client, fake_db):
+    r = client.get("/request-access")
     assert r.status_code == 303 and r.headers["location"] == PAGE
+
+
+def test_development_seed_has_the_five_departments():
+    seed = (Path(__file__).parent.parent / "db" / "seed_dev.sql").read_text()
+    for name in ("Cardiology", "Emergency", "Laboratory", "Pharmacy", "Radiology"):
+        assert f"VALUES (N'Synthetic {name}')" in seed
 
 
 def test_request_is_saved_as_pending_without_creating_a_user(client, fake_db):
     r = send(client, role="Admin")  # a smuggled role is ignored
-    assert r.status_code == 200 and "waiting for Admin approval" in r.text
+    assert r.status_code == 200
+    message = "An admin will review your request and you can log in once you are approved"
+    assert message in r.text
     saved = fake_db.requests[1]
     assert saved["email"] == EMAIL and saved["status"] == "Pending"
     assert saved["password_hash"].startswith("scrypt$") and "role" not in saved
@@ -67,11 +76,8 @@ def test_request_is_saved_as_pending_without_creating_a_user(client, fake_db):
         {"email": "not-an-email"},
         {"email": "someone@elsewhere.test"},
         {"email": "someone@example.test.elsewhere.test"},
-        {"display_name": "   "},
         {"department_id": "99"},
         {"department_id": ""},
-        {"reason": "  "},
-        {"reason": "x" * 501},
         {"password": "short", "password_confirm": "short"},
         {"password_confirm": "something else entirely"},
     ],
@@ -105,7 +111,7 @@ def test_sixth_request_in_an_hour_is_blocked(client, fake_db):
 
 def test_typos_do_not_count_toward_the_limit(client, fake_db):
     for _ in range(8):
-        send(client, reason="")
+        send(client, department_id="")
     assert send(client).status_code == 200
 
 
@@ -127,7 +133,7 @@ def test_admin_approves_with_a_role_and_it_is_recorded(client, fake_db):
     send(client)
     sign_in_as(client, fake_db)
     page = client.get("/admin/users").text
-    assert "Synthetic Newcomer" in page and FORM["reason"] in page
+    assert EMAIL in page and "Synthetic Cardiology" in page
     assert decide(client, "approve", role="Finance", note="").status_code == 303
     user = fake_db.get_user_by_email(EMAIL)
     assert user["role"] == "Finance" and user["is_active"]

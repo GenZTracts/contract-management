@@ -80,7 +80,7 @@ def test_dashboard_needs_login_and_signed_out_pages_have_no_tabs(fake_db):
     anon = TestClient(main.app, follow_redirects=False)
     r = anon.get("/dashboard")
     assert r.status_code == 303 and r.headers["location"] == "/login"
-    for path in ("/login", "/request-access"):
+    for path in ("/login", "/signup"):
         assert 'class="tabs"' not in anon.get(path).text
 
 

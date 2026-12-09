@@ -125,7 +125,7 @@ def test_sign_out_needs_csrf_token(client, fake_db):
 
 
 def test_site_title_is_gifford_contracts(client, fake_db):
-    for path in ("/login", "/request-access"):
+    for path in ("/login", "/signup"):
         text = client.get(path).text
         assert "<title>" in text and "Gifford Contracts</title>" in text
         assert 'alt="Gifford Health Care"' in text
@@ -137,7 +137,7 @@ def test_site_title_is_gifford_contracts(client, fake_db):
 
 def test_header_links_follow_sign_in_state(client, fake_db):
     anon = client.get("/login").text
-    assert "/request-access" in anon and "Sign out" not in anon
+    assert "/signup" in anon and "Sign out" not in anon
     uid = fake_db.add_user("a@example.test", "Synthetic Alice")
     client.cookies.set("session", fake_db.start_session(uid))
     signed = client.get("/contracts").text
@@ -145,7 +145,7 @@ def test_header_links_follow_sign_in_state(client, fake_db):
 
 
 def test_auth_pages_have_no_javascript(client, fake_db):
-    for path in ("/login", "/request-access"):
+    for path in ("/login", "/signup"):
         assert "<script" not in client.get(path).text.lower()
 
 

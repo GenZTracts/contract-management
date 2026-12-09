@@ -30,7 +30,7 @@
         {% if user and user.is_demo %}<span class="bar-user">Read-only demo</span>{% endif %}
         {% if not user or (user.is_dev and not user.is_demo) %}
         <a href="/login">Log in</a>
-        <a href="/request-access">Request access</a>
+        <a href="/signup">Sign up</a>
         {% endif %}
       </nav>
     </div>

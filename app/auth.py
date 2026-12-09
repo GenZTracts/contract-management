@@ -1,4 +1,4 @@
-"""Request access, log in, sign out, and Admin decisions on access requests.
+"""Sign up, log in, sign out, and Admin decisions on access requests.
 
 Plain HTML forms only (no JavaScript). Every POST checks a CSRF token.
 """
@@ -19,13 +19,13 @@ from db import auth_queries as aq
 LANDING_PAGE = "/about"  # where people go first, and after logging in
 router = APIRouter()
 throttle = security.LoginThrottle()
-# Access requests are open to people who are not logged in: 5 an hour per computer.
+# Sign up is open to people who are not logged in: 5 an hour per computer.
 request_throttle = security.LoginThrottle(max_failures=5, window_seconds=3600)
 
 SESSION_HOURS = 8
 MIN_PASSWORD = 12
 MAX_PASSWORD = 128
-MAX_TEXT = 500  # reason for a request, and note on a decision
+MAX_TEXT = 500  # note on a decision
 ROLES = ("Employee", "Department Head", "Legal", "Finance", "Admin")
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -176,13 +176,13 @@ def _client_key(request: Request, email: str) -> str:
     return f"{email}|{host}"
 
 
-# --- Request access ---------------------------------------------------------
+# --- Sign up ----------------------------------------------------------------
 
 
 def allowed_domains() -> list[str]:
-    """Email domains that may request access, from ACCESS_EMAIL_DOMAINS.
+    """Email domains that may sign up, from ACCESS_EMAIL_DOMAINS.
 
-    Comma separated. If it is not set, nobody can submit a request.
+    Comma separated. If it is not set, nobody can sign up.
     """
     raw = os.environ.get("ACCESS_EMAIL_DOMAINS", "")
     return [d.strip().lower().lstrip("@") for d in raw.split(",") if d.strip()]
@@ -192,7 +192,7 @@ def _text(form: dict[str, str], name: str) -> str:
     return form.get(name, "").replace("\r\n", "\n").strip()
 
 
-def _request_page(
+def _signup_page(
     request: Request,
     departments: list[dict],
     form: dict,
@@ -201,7 +201,7 @@ def _request_page(
 ):
     return render(
         request,
-        "request_access.html",
+        "signup.html",
         {
             "departments": departments,
             "form": form,
@@ -212,25 +212,23 @@ def _request_page(
     )
 
 
-@router.get("/signup")
-def old_signup_address():
-    return RedirectResponse("/request-access", status_code=303)
-
-
 @router.get("/request-access")
-def request_access_form(request: Request):
+def old_request_address():
+    return RedirectResponse("/signup", status_code=303)
+
+
+@router.get("/signup")
+def signup_form(request: Request):
     if is_signed_in(current_user(request)):
         return RedirectResponse(LANDING_PAGE, status_code=303)
-    return _request_page(request, aq.list_departments(), {})
+    return _signup_page(request, aq.list_departments(), {})
 
 
-@router.post("/request-access")
-async def request_access(request: Request):
+@router.post("/signup")
+async def signup(request: Request):
     form = await read_form(request)
     departments = aq.list_departments()
     email = form.get("email", "").strip().lower()
-    name = form.get("display_name", "").strip()
-    reason = _text(form, "reason")
     password = form.get("password", "")
     dept_ids = {str(d["department_id"]) for d in departments}
     domains = allowed_domains()
@@ -240,12 +238,8 @@ async def request_access(request: Request):
         errors.append("Enter a valid email address.")
     elif email.rsplit("@", 1)[1] not in domains:
         errors.append("Use your hospital email address.")
-    if not 1 <= len(name) <= 100:
-        errors.append("Enter your name (up to 100 characters).")
     if form.get("department_id") not in dept_ids:
         errors.append("Choose your department.")
-    if not 1 <= len(reason) <= MAX_TEXT:
-        errors.append(f"Say why you need access (up to {MAX_TEXT} characters).")
     if not MIN_PASSWORD <= len(password) <= MAX_PASSWORD:
         errors.append(
             f"Password must be {MIN_PASSWORD} to {MAX_PASSWORD} characters long."
@@ -255,16 +249,14 @@ async def request_access(request: Request):
 
     shown = {
         "email": form.get("email", ""),
-        "display_name": name,
         "department_id": form.get("department_id", ""),
-        "reason": reason,
     }
     if errors:
-        return _request_page(request, departments, shown, errors, 400)
+        return _signup_page(request, departments, shown, errors, 400)
 
     key = client_host(request)
     if request_throttle.blocked(key):
-        return _request_page(
+        return _signup_page(
             request,
             departments,
             shown,
@@ -277,12 +269,12 @@ async def request_access(request: Request):
     # so neither reveals which emails already have an account or a request.
     aq.create_access_request(
         email,
-        name,
+        email[:100],  # the username doubles as the display name
         int(form["department_id"]),
-        reason,
+        "",  # sign up does not ask for a reason
         security.hash_password(password),
     )
-    return render(request, "request_received.html")
+    return render(request, "signup_done.html")
 
 
 # --- Log in / sign out ------------------------------------------------------

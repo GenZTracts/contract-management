@@ -73,7 +73,7 @@ def test_about_shows_no_contract_data_to_visitors(signed_out):
 
 def test_about_links_to_the_other_pages(signed_out):
     text = signed_out.get("/about").text
-    for href in ("/dashboard", "/contracts", "/request-access", "/login"):
+    for href in ("/dashboard", "/contracts", "/signup", "/login"):
         assert f'href="{href}"' in text
 
 
@@ -111,7 +111,7 @@ def test_the_address_sends_everyone_to_about(signed_out):
 
 
 def test_signed_in_users_are_sent_to_about_from_login_and_signup(signed_in):
-    for path in ("/login", "/request-access"):
+    for path in ("/login", "/signup"):
         r = signed_in.get(path)
         assert r.status_code == 303 and r.headers["location"] == "/about"
 

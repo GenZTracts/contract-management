@@ -16,7 +16,7 @@ on a contract that renews by itself?
 | Contracts | `/contracts` | The contract table: click a column heading to sort, filter by Active / Expiring / Expired, and choose 5, 10, 25, 50 or 100 contracts per page. |
 | Contract detail | `/contracts/<id>` | One contract: overview, term and timeline, financials, renewal and notice, document. |
 | About | `/about` | What the app is for, the statuses, who can see what, how to get access. Open to everyone, and the first page people see. |
-| Log in, Request access | `/login`, `/request-access` | A request needs a name, work email (domain in `ACCESS_EMAIL_DOMAINS`), department, reason and password. |
+| Log in, Sign up | `/login`, `/signup` | Sign up needs a username (work email, domain in `ACCESS_EMAIL_DOMAINS`), password and department. An Admin approves before login. |
 | Approve users | `/admin/users` | An Admin approves (and chooses the role) or denies (with a reason). Decisions are recorded. |
 
 **Roles.** Employee, Department Head, Legal, Finance and Admin. Legal, Finance and Admin

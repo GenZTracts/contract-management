@@ -7,22 +7,21 @@
 <div class="bank-card">
   {% if pending %}
   <table class="bank-table">
-    <thead><tr><th>Requester</th><th>Department</th><th>Reason</th><th>Submitted (UTC)</th><th>Decision</th></tr></thead>
+    <thead><tr><th>Requester</th><th>Department</th><th>Submitted (UTC)</th><th>Decision</th></tr></thead>
     <tbody>
       {% for p in pending %}
       <tr>
-        <td>{{ p.display_name }}<br>{{ p.email }}</td>
+        <td>{{ p.email }}</td>
         <td>{{ p.department_name }}</td>
-        <td>{{ p.reason }}</td>
         <td>{{ p.submitted_at.strftime("%Y-%m-%d %H:%M") }}</td>
         <td>
           <form method="post" action="/admin/users/{{ p.request_id }}/approve" class="approve-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <label for="role-{{ p.request_id }}" class="visually-hidden">Role for {{ p.display_name }}</label>
+            <label for="role-{{ p.request_id }}" class="visually-hidden">Role for {{ p.email }}</label>
             <select id="role-{{ p.request_id }}" name="role">
               {% for r in roles %}<option value="{{ r }}"{% if r == "Employee" %} selected{% endif %}>{{ r }}</option>{% endfor %}
             </select>
-            <label for="note-{{ p.request_id }}" class="visually-hidden">Note for {{ p.display_name }}</label>
+            <label for="note-{{ p.request_id }}" class="visually-hidden">Note for {{ p.email }}</label>
             <input id="note-{{ p.request_id }}" name="note" type="text" maxlength="500" placeholder="Note or reason">
             <button type="submit" class="auth-button">Approve</button>
             <button type="submit" class="auth-button" formaction="/admin/users/{{ p.request_id }}/deny">Deny</button>
@@ -44,7 +43,7 @@
     <tbody>
       {% for d in decided %}
       <tr>
-        <td>{{ d.display_name }}<br>{{ d.email }}</td>
+        <td>{{ d.email }}</td>
         <td>{{ d.status }}</td>
         <td>{{ d.decided_by }}</td>
         <td>{{ d.decided_at.strftime("%Y-%m-%d %H:%M") }}</td>
