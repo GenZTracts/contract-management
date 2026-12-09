@@ -30,8 +30,8 @@ it: write your own and make the tests pass.
 - A `/forgot` page that tells people to ask a User admin.
 
 ## 2. User management
-- Edit an existing user: change role, departments, or turn the account off. A Supervisor,
-  Manager has one department, a VP one or more, the other roles none.
+- Edit an existing user: change role, departments, or turn the account off. A Supervisor or
+  Manager has one department, a VP one or more, and the other roles none.
 - Keep a history of access changes (who changed whose access, and when).
 - A User admin cannot remove their own access.
 - A turned-off account cannot sign in on its next click.
