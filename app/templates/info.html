@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ "Request Access" if page == "request_access" else "Logged out" }} - Contract Management{% endblock %}
+{% block content %}
+{% if page == "request_access" %}
+  <h1 class="page-title">Request Access</h1>
+  <div class="card app-card"><div class="card-body">
+    <p>Access requests are not set up yet. Sign-in and roles are still being decided,
+       so for now there is no form to fill in.</p>
+    <p class="mb-0">Once roles are in place, each person will see only the contracts for their own
+       department. Until then, please ask your administrator for access.</p>
+  </div></div>
+{% elif page == "contract" %}
+  <h1 class="page-title">Contract {{ contract_id }}</h1>
+  <div class="card app-card"><div class="card-body">
+    <p class="mb-0">Contract details are not built yet. This is a placeholder for the page that will
+       show the full information for this contract.</p>
+  </div></div>
+{% else %}
+  <h1 class="page-title">You are logged out</h1>
+  <div class="card app-card"><div class="card-body">
+    <p class="mb-0">Sign-in is not set up yet, so there was no session to end. When sign-in is added,
+       this button will end your session.</p>
+  </div></div>
+{% endif %}
+<p class="mt-3"><a href="{{ nav_home_url }}">Back to home &raquo;</a></p>
+{% endblock %}

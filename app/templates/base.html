@@ -8,15 +8,48 @@
   <link rel="apple-touch-icon" href="{{ url_for('static', path='img/apple-touch-icon.png') }}">
   <title>{% block title %}Contract Management{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', path='css/bootstrap.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}">
 </head>
 <body>
-  <nav class="navbar navbar-dark bg-dark">
-    <div class="container">
-      <a class="navbar-brand" href="/">Hospital Contract Management</a>
+  <header class="app-header">
+    <div class="container app-header-inner">
+      <div class="app-brand-group">
+        <a class="app-logo" href="{{ nav_home_url }}" aria-label="Gifford Health Care - home">
+          <img src="{{ url_for('static', path='img/gifford-logo-white.png') }}" alt="Gifford Health Care" width="225" height="40">
+        </a>
+      </div>
+      <nav class="app-nav" aria-label="Main">
+        {% for label, url in [("Dashboard", nav_dashboard_url), ("Contracts", nav_table_url), ("Request Access", nav_request_access_url), ("Uploads", nav_uploads_url)] %}
+          <a href="{{ url }}" {% if request.url.path == url %}class="fw-bold" aria-current="page"{% endif %}>{{ label }}
+            {% if label == "Request Access" %}
+              {% set n = new_access_requests() %}
+              <span class="{{ 'due-badge due-30' if n else 'dept-count' }}" title="New access requests: {{ n }}">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="5" width="18" height="14" rx="2"/><polyline points="3 7 12 13 21 7"/>
+                </svg>
+                <span class="visually-hidden">New access requests:</span> {{ n }}
+              </span>
+            {% endif %}
+          </a>
+        {% endfor %}
+      </nav>
+      <div class="app-user">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M6.2 18.5c1.2-2.2 3.3-3.5 5.8-3.5s4.6 1.3 5.8 3.5"/>
+        </svg>
+        <form class="app-logout" method="post" action="{{ nav_logout_url }}">
+          <button type="submit" class="btn btn-outline-light btn-sm">Log out</button>
+        </form>
+      </div>
     </div>
-  </nav>
-  <main class="container py-4">
+  </header>
+  <main class="container app-main">
     {% block content %}{% endblock %}
   </main>
+  <footer class="container pb-4 text-muted small">
+    Gifford Health Care &middot; Contract Management &middot; <a href="{{ nav_home_url }}">Home</a>
+  </footer>
 </body>
 </html>
