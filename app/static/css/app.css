@@ -113,6 +113,7 @@ strong, b { font-weight: 600; }
   border-left: 1px solid rgba(255, 255, 255, 0.35);
 }
 .app-brand:hover { color: #fff; text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 4px; }
+.app-header-right { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.25rem 1.75rem; }
 .app-nav { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; min-width: 0; }
 .app-nav a {
   color: #fff;

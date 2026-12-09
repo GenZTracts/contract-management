@@ -18,6 +18,7 @@
         <a class="app-logo" href="/"><img src="{{ url_for('static', path='img/gifford-logo-white.png') }}" alt="Gifford Health Care"></a>
         <a class="app-brand" href="/">Hospital Contract Management</a>
       </div>
+      <div class="app-header-right">
       {% if tabs %}
       <nav class="app-nav" aria-label="Main">
         {% for key, label, href in tabs %}
@@ -40,6 +41,7 @@
         </form>
         {% endif %}
       </nav>
+      </div>
     </div>
   </header>
   <main class="container app-main">

@@ -693,14 +693,15 @@ def show_tab(request: Request, tab: str):
         query = urlencode(params, quote_via=quote)
         return f"{path}?{query}" if query else path
 
+    allowed_actions = [a for a in ACTIONS if can(user, a)]
     context = {
         "tab": tab,
-        "tabs": [(key, label, link(path)) for key, label, path in TABS],
+        "tabs": [(key, label, link(path)) for key, label, path in TABS if allowed_actions],
         "link": link,
         "just_approved": request.query_params.get("approved") == "1",
         "db_ok": True,
         "user": user,
-        "allowed": [a for a in ACTIONS if can(user, a)],
+        "allowed": allowed_actions,
         "contracts": [],
     }
     status_code = 200
