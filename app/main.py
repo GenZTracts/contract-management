@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from app import auth
 from app.auth import current_user
 from app.dashboard import build_dashboard as build_role_dashboard
+from app.home_summary import build_summary
 from app.templating import render
 from db.queries import (
     ACTIONS,
@@ -72,7 +73,6 @@ def contract_pdf(request: Request, contract_id: int):
 # only ever narrow what that user is allowed to see.
 
 COMING_DUE_DAYS = 30
-UPCOMING_LIMIT = 5  # rows in the Home tab's lists
 COLUMNS = [
     ("vendor", "Vendor"),
     ("contract_type", "Contract type"),
@@ -722,15 +722,16 @@ def show_tab(request: Request, tab: str):
     context["counts"] = Counter(c["state"]["level"] for c in complete)
 
     if tab == "home":
-        # The next five contracts that end, and the ones still waiting for approval (Draft).
-        context["upcoming"] = sorted(
-            (c for c in complete if c["state"]["level"] != "expired"),
-            key=lambda c: c["end_date"],
-        )[:UPCOMING_LIMIT]
-        context["pending"] = sorted(
-            (c for c in contracts if c["status"] == "Draft"),
-            key=lambda c: c["end_date"] or date.max,
-        )[:UPCOMING_LIMIT]
+        # Aditi's department filter: repeat ?department=Name. Names that do not exist are
+        # ignored, and every box ticked means no filter.
+        names = sorted({c["department"] for c in contracts})
+        chosen = [n for n in names if n in request.query_params.getlist("department")]
+        if len(chosen) == len(names):
+            chosen = []
+        shown = [c for c in contracts if not chosen or c["department"] in chosen]
+        context["summary"] = build_summary(shown)
+        context["home_departments"] = names
+        context["selected_departments"] = chosen
 
     if tab == "contracts":
         asked = request.query_params

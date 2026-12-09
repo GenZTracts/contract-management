@@ -491,3 +491,60 @@ def test_the_department_filter_is_only_for_roles_that_see_several_departments(de
     # a department the person cannot see is ignored, never an error or a leak
     page = open_page(monkeypatch, VP, "/dashboard?department=Cardiology+Test")
     assert "showing Cardiology Test" not in page
+
+
+# --- Aditi's Home tab: value cards, welcome and the department filter --------------
+
+
+def test_home_cards_show_counts_and_the_dollar_value_of_each_status(detailed, monkeypatch):
+    page = open_page(monkeypatch, CONTRACT_ADMIN, "/")
+    assert "Welcome, " in page
+    assert "$600 in total value" in page  # 100 + 200 + 300
+    assert "$100 ended before today" in page  # Pinewood
+    assert "$200 ends within 30 days" in page  # Quartz
+    assert "$300 ends later than that" in page  # Rosewood
+
+
+def test_home_cards_link_to_the_matching_contract_list(detailed, monkeypatch):
+    page = open_page(monkeypatch, CONTRACT_ADMIN, "/")
+    for href in ('href="/contracts"', 'href="/contracts?status=expired"',
+                 'href="/contracts?status=soon"', 'href="/contracts?status=ok"'):
+        assert href in page
+
+
+def test_home_department_filter_narrows_the_numbers(detailed, monkeypatch):
+    all_depts = open_page(monkeypatch, CONTRACT_ADMIN, "/")
+    assert 'name="department"' in all_depts and "Departments:" in all_depts and "All" in all_depts
+    page = open_page(monkeypatch, CONTRACT_ADMIN, "/?department=Radiology+Test")
+    assert "$300 in total value" in page  # only Rosewood is in Radiology
+    assert "Departments:\n        Radiology Test" in page
+
+
+def test_every_box_ticked_is_no_filter_and_unknown_names_are_ignored(detailed, monkeypatch):
+    both = "/?department=Cardiology+Test&department=Radiology+Test"
+    assert "$600 in total value" in open_page(monkeypatch, CONTRACT_ADMIN, both)
+    assert "$600 in total value" in open_page(monkeypatch, CONTRACT_ADMIN, "/?department=Nope")
+
+
+def test_the_department_filter_is_hidden_with_one_department(detailed, monkeypatch):
+    page = open_page(monkeypatch, VP, "/")  # the VP sees Radiology only
+    assert 'name="department"' not in page
+    assert "$300 in total value" in page
+
+
+def test_home_summary_functions():
+    from app.home_summary import build_summary, pending_approval
+
+    def row(label, headline, value, status="Approved", end=date(2027, 1, 1)):
+        return {"contract_id": 1, "vendor": "V", "title": "T", "contract_type": "x", "status": status,
+                "value": value, "start_date": date(2026, 1, 1), "end_date": end,
+                "state": {"label": label, "headline": headline}}
+
+    rows = [row("Expired", "Expired 3 days ago", 10, end=date(2026, 1, 2)),
+            row("Active", "100 days left", 20, status="Draft"), row("Coming due", "5 days left", 30, end=date(2026, 12, 10))]
+    summary = build_summary(rows)
+    assert summary["total"] == 3 and summary["total_value"] == "$60"
+    assert summary["status_counts"] == {"Expired": 1, "Coming due": 1, "Active": 1}
+    assert [u["status"] for u in summary["upcoming"]] == ["Coming due", "Active"]  # soonest first, none expired
+    assert pending_approval(rows)["count"] == 1
+    assert build_summary([])["total_value"] == "$0"

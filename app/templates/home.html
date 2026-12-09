@@ -46,63 +46,104 @@
     Contracts visible: <strong>{{ total }}</strong>.</p>
 
   {% if tab == "home" %}
-  <div class="kpis">
-    {% for level, label in [("ok", "Active"), ("soon", "Coming due"), ("expired", "Expired")] %}
-    <a class="kpi kpi-link" href="{{ link('/contracts', status=level) }}">
-      <span class="kpi-label">{{ label }}</span>
-      <span class="kpi-value">{{ counts[level] }}</span>
-      <span class="kpi-sub">View these contracts &raquo;</span>
+  {# The Home tab below is Aditi's: welcome, department filter, value cards, next to expire, pending approval. #}
+  {% macro stat_card(label, count, text, tone, href) %}
+  <div class="col-sm-6 col-lg-3">
+    <a class="stat-link text-decoration-none" href="{{ href }}">
+      <div class="card app-card stat-card {{ tone }} h-100">
+        <div class="card-body py-2">
+          <div class="stat-label">{{ label }}</div>
+          <div class="display-6">{{ count }}</div>
+          <div class="kpi-sub">{{ text }}</div>
+        </div>
+      </div>
     </a>
-    {% endfor %}
   </div>
-  <div class="row g-3 mb-3">
+  {% endmacro %}
+  {% set s = summary %}
+
+  <form class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4"
+        method="get" action="/">
+    <h2 class="page-title mb-0">Welcome, {{ user.display_name }}</h2>
+    {% if home_departments | length > 1 %}
+    <details class="position-relative">
+      <summary class="btn btn-outline-primary">
+        Departments:
+        {% if not selected_departments %}All
+        {% elif selected_departments|length == 1 %}{{ selected_departments[0] }}
+        {% else %}{{ selected_departments|length }} selected{% endif %}
+      </summary>
+      <div class="card app-card position-absolute end-0 mt-2 p-3 text-nowrap z-3">
+        <p class="form-text mt-0">Uncheck a department to hide it, then press Apply.</p>
+        {% for name in home_departments %}
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="department" value="{{ name }}"
+                 id="dept-{{ loop.index }}"
+                 {% if not selected_departments or name in selected_departments %}checked{% endif %}>
+          <label class="form-check-label" for="dept-{{ loop.index }}">{{ name }}</label>
+        </div>
+        {% endfor %}
+        <div class="d-flex align-items-center gap-3 mt-3">
+          <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+          <a href="/">Clear</a>
+        </div>
+      </div>
+    </details>
+    {% endif %}
+  </form>
+
+  <section class="row g-3 mb-4" aria-label="Contracts at a glance">
+    {{ stat_card("All contracts", s.total, s.total_value ~ " in total value", "", link('/contracts')) }}
+    {{ stat_card("Expired", s.status_counts["Expired"], s.status_values["Expired"] ~ " ended before today", "stat-expired", link('/contracts', status='expired')) }}
+    {{ stat_card("Coming due", s.status_counts["Coming due"], s.status_values["Coming due"] ~ " ends within 30 days", "stat-due", link('/contracts', status='soon')) }}
+    {{ stat_card("Active", s.status_counts["Active"], s.status_values["Active"] ~ " ends later than that", "stat-active", link('/contracts', status='ok')) }}
+  </section>
+
+  <section class="row g-3">
     <div class="col-md-6">
-      <article class="app-card p-4 h-100" id="next-to-expire">
-        <h2 class="section-title">Next contracts to expire</h2>
-        {% if upcoming %}
-        <ul class="attention-list">
-          {% for c in upcoming %}
-          <li>
-            <span><a href="{{ link('/contracts/' ~ c.contract_id ~ '/pdf') }}">{{ c.vendor }}</a><br>
-              <small class="text-muted">{{ c.end_date }}</small></span>
-            <span class="status-badge status-{{ 'coming-due' if c.state.level == 'soon' else 'active' }}">{{ c.state.headline }}</span>
-          </li>
-          {% endfor %}
-        </ul>
-        {% else %}<p class="text-muted mb-0">No contracts are waiting to expire.</p>{% endif %}
-      </article>
+      <div class="card app-card h-100" id="next-to-expire">
+        <div class="card-body">
+          <h2 class="section-title">Next contracts to expire</h2>
+          {% if s.upcoming %}
+          <ul class="attention-list">
+            {% for u in s.upcoming %}
+            <li>
+              <span>
+                <a href="{{ link('/contracts/' ~ u.contract_id ~ '/pdf') }}">{{ u.vendor }}</a><br>
+                <small class="text-muted">{{ u.end_date }}</small>
+              </span>
+              <span class="status-badge {{ 'status-coming-due' if u.status == 'Coming due' else 'status-active' }}">{{ u.days_label }}</span>
+            </li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          <div class="info-panel">No contracts are waiting to expire.</div>
+          {% endif %}
+        </div>
+      </div>
     </div>
+
     <div class="col-md-6">
-      <article class="app-card p-4 h-100" id="pending-approval">
-        <h2 class="section-title">Pending approval</h2>
-        <div class="display-6 mb-2">{{ pending|length }}</div>
-        {% if pending %}
-        <ul class="attention-list">
-          {% for c in pending %}
-          <li><span>{{ c.vendor or c.title }}<br><small class="text-muted">Ends {{ c.end_date or "not set" }}</small></span>
-            <span class="status-badge status-needs-review">{{ c.contract_type or "Draft" }}</span></li>
-          {% endfor %}
-        </ul>
-        {% else %}<p class="text-muted mb-0">Nothing is waiting for approval right now.</p>{% endif %}
-      </article>
+      <div class="card app-card h-100" id="pending-approval">
+        <div class="card-body">
+          <h2 class="section-title">Pending approval</h2>
+          <div class="display-6 mb-2">{{ s.pending.count }}</div>
+          {% if s.pending.rows %}
+          <ul class="attention-list">
+            {% for p in s.pending.rows %}
+            <li>
+              <span>{{ p.vendor }}<br><small class="text-muted">Ends {{ p.end_date }}</small></span>
+              <span class="status-badge status-needs-review">{{ p.contract_type }}</span>
+            </li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          <div class="info-panel">Nothing is waiting for approval right now.</div>
+          {% endif %}
+        </div>
+      </div>
     </div>
-  </div>
-  <div class="row g-3">
-    <div class="col-md-6">
-      <article class="app-card p-4 h-100">
-        <h2 class="section-title">Browse your contracts</h2>
-        <p>Search by name or type, filter by department or status, and open the PDF.</p>
-        <a href="{{ link('/contracts') }}">Go to contracts &raquo;</a>
-      </article>
-    </div>
-    <div class="col-md-6">
-      <article class="app-card p-4 h-100">
-        <h2 class="section-title">See the charts</h2>
-        <p>Status, value, end dates and where the money sits.</p>
-        <a href="{{ link('/dashboard') }}">Go to dashboard &raquo;</a>
-      </article>
-    </div>
-  </div>
+  </section>
 
   {% elif tab == "contracts" %}
   <form class="search-panel" method="get" action="/contracts" role="search">
