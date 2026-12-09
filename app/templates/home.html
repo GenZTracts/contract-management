@@ -185,8 +185,12 @@
   {% endif %}
 
   {% else %}
+  {% if role_dashboard %}
+  {% with rd = role_dashboard %}{% include "_role_dashboard.html" %}{% endwith %}
+  {% if dash %}<h2 class="page-title mt-5 mb-3">More charts</h2>{% endif %}
+  {% endif %}
   {% if not dash %}
-  <p class="warn-panel p-3">There is nothing to chart yet.</p>
+  {% if not role_dashboard %}<p class="warn-panel p-3">There is nothing to chart yet.</p>{% endif %}
   {% else %}
 {# Dashboard: headline numbers plus one chart per form. Plain SVG/HTML, no JavaScript. #}
 {% macro card(title, note, extra="") %}

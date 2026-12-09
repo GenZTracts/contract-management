@@ -107,9 +107,10 @@ def get_contracts(user: dict | None) -> list[dict]:
     """The contracts this user may view."""
     visible, params = visibility_clause(user)
     sql = f"""
-        SELECT c.*, d.name AS department
+        SELECT c.*, d.name AS department, u.display_name AS loaded_by
         FROM contracts AS c
         JOIN departments AS d ON d.department_id = c.department_id
+        LEFT JOIN users AS u ON u.user_id = c.created_by
         WHERE {visible}
         ORDER BY c.title
     """  # noqa: S608 - visible is a fixed fragment
@@ -121,6 +122,7 @@ def get_contracts(user: dict | None) -> list[dict]:
             "title": r.title,
             "status": r.status,
             "department": r.department,
+            "loaded_by": r.loaded_by,  # who uploaded it (the Manager dashboard groups by this)
             # Not every database has these columns yet.
             **{name: getattr(r, name, None) for name in DETAIL_COLUMNS},
         }

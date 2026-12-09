@@ -115,6 +115,8 @@ def db(monkeypatch):
     db = sqlite3.connect(":memory:", check_same_thread=False)
     db.executescript("""
         CREATE TABLE departments (department_id INTEGER PRIMARY KEY, name TEXT);
+        CREATE TABLE users (user_id INTEGER PRIMARY KEY, display_name TEXT);
+        INSERT INTO users VALUES (10, 'Sam Supervisor'), (99, 'Pat Other');
         CREATE TABLE contracts (contract_id INTEGER PRIMARY KEY, title TEXT,
             department_id INTEGER, created_by INTEGER, status TEXT, value REAL);
         INSERT INTO departments VALUES (1, 'Cardiology Test'), (2, 'Radiology Test'), (3, 'Facilities');
@@ -443,7 +445,8 @@ def test_dashboard_draws_the_charts(detailed, monkeypatch):
 def test_dashboard_copes_with_one_contract_or_none(detailed, monkeypatch):
     assert "Biggest contracts" in open_page(monkeypatch, VP, "/dashboard")
     nobody = {**SUPERVISOR, "user_id": 555}
-    assert "nothing to chart" in open_page(monkeypatch, nobody, "/dashboard")
+    page = open_page(monkeypatch, nobody, "/dashboard")
+    assert "My contracts" in page and "No spend data" in page  # an empty dashboard, not an error
 
 
 def test_home_tab_lists_the_next_contracts_to_expire_and_those_pending_approval(
@@ -457,3 +460,34 @@ def test_home_tab_lists_the_next_contracts_to_expire_and_those_pending_approval(
     assert "Pinewood" not in soon
     assert soon.index("Quartz") < soon.index("Rosewood")
     assert "Quartz" in waiting and "Rosewood" not in waiting  # only Quartz is still a Draft
+
+
+@pytest.mark.parametrize(
+    "user,heading,breakdown",
+    [
+        (SUPERVISOR, "My contracts", "Spending by contract type"),
+        (MANAGER, "My department&#39;s contracts", "Spending by supervisor"),
+        (VP, "My departments&#39; contracts", "Spending by department"),
+        (CONTRACT_ADMIN, "All contracts", "Spending by department"),
+        (LEGAL, "All contracts", "Spending by department"),
+        (FINANCE, "All contracts", "Spending by department"),
+    ],
+)
+def test_each_role_gets_its_own_dashboard_view(detailed, monkeypatch, user, heading, breakdown):
+    page = open_page(monkeypatch, user, "/dashboard")
+    assert heading in page and breakdown in page
+    assert "Total contract value" in page and "Coming due within 30 days" in page
+
+
+def test_manager_dashboard_groups_spending_by_who_loaded_it(detailed, monkeypatch):
+    page = open_page(monkeypatch, MANAGER, "/dashboard")
+    assert "Sam Supervisor" in page and "Pat Other" in page  # Alpha by user 10, Bravo by user 99
+
+
+def test_the_department_filter_is_only_for_roles_that_see_several_departments(detailed, monkeypatch):
+    assert 'name="department"' not in open_page(monkeypatch, SUPERVISOR, "/dashboard").split("More charts")[0]
+    page = open_page(monkeypatch, CONTRACT_ADMIN, "/dashboard?department=Cardiology+Test")
+    assert "(showing Cardiology Test only)" in page
+    # a department the person cannot see is ignored, never an error or a leak
+    page = open_page(monkeypatch, VP, "/dashboard?department=Cardiology+Test")
+    assert "showing Cardiology Test" not in page

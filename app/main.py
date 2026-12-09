@@ -3,6 +3,7 @@ import logging
 import os
 from collections import Counter, defaultdict
 from datetime import date, timedelta
+from decimal import Decimal
 from math import ceil, cos, floor, log10, pi, sin
 from pathlib import Path
 from urllib.parse import quote, urlencode
@@ -14,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app import auth
 from app.auth import current_user
+from app.dashboard import build_dashboard as build_role_dashboard
 from app.templating import render
 from db.queries import (
     ACTIONS,
@@ -756,6 +758,20 @@ def show_tab(request: Request, tab: str):
         usable = [c for c in complete if c["value"] > 0 and c["vendor"]]
         context["dash"] = build_dashboard(usable, today())
         context["chart"] = value_by_department(usable)
+        # Myra's role-based view: it gets only the contracts this person may see.
+        shown = [
+            {**c, "value": Decimal(str(c["value"])), "loaded_by": c["loaded_by"] or "Unknown",
+             "contract_type": c["contract_type"] or "Not set"}
+            for c in complete
+            if c["value"] is not None
+        ]
+        context["role_dashboard"] = build_role_dashboard(
+            user,
+            shown,
+            department=request.query_params.get("department", "").strip()[:100],
+            vp_departments=user.get("department_names") or [],
+            today=today(),
+        )
 
     response = render(request, "home.html", context, user=context["user"], status_code=status_code)
     response.headers["Cache-Control"] = "no-store"
