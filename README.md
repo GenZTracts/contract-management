@@ -26,8 +26,8 @@ Read [CLAUDE.md](CLAUDE.md) for the stack and project rules. Use synthetic data 
 ```
 uvicorn app.main:app --reload
 ```
-Open http://127.0.0.1:8000. The home page reads one department row to prove the
-database connection works.
+Open http://127.0.0.1:8000. The home page shows a warning if it cannot reach the
+database.
 
 ## Test and lint
 

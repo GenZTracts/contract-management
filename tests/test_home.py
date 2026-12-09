@@ -17,18 +17,25 @@ def no_temporary_login(monkeypatch):
     monkeypatch.delenv("PDF_BASE_DIR", raising=False)
 
 
-def test_home_page_shows_row_read_from_database(monkeypatch):
+def test_home_page_warns_only_when_the_database_is_down(monkeypatch):
     # Fake the query function so the test needs no SQL Server.
     monkeypatch.setattr(
         main,
         "get_first_department",
         lambda: {"department_id": 1, "name": "Synthetic Cardiology"},
     )
-
     response = TestClient(main.app).get("/")
-
     assert response.status_code == 200
-    assert "Synthetic Cardiology" in response.text
+    assert "Database connected" not in response.text
+    assert "Cannot reach the database" not in response.text
+
+    def down():
+        raise RuntimeError("synthetic outage")
+
+    monkeypatch.setattr(main, "get_first_department", down)
+    response = TestClient(main.app).get("/")
+    assert response.status_code == 503
+    assert "Cannot reach the database" in response.text
 
 
 # --- Roles and permissions ----------------------------------------------------
