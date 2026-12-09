@@ -109,15 +109,6 @@ def test_views_differ_as_planned():
     ) == ("department", "pie", False, True)
 
 
-def test_loaded_by_column_is_hidden_from_supervisors_only():
-    def keys(role):
-        return [k for k, _, _ in VIEWS[role]["columns"]]
-
-    assert "loaded_by" not in keys("Supervisor")
-    for role in ("Manager", "Vice President", "Superadmin"):
-        assert "loaded_by" in keys(role)
-
-
 def test_statistics_come_only_from_the_contracts_handed_in():
     rows = [
         contract("A", days=-5, value="100"),
@@ -135,7 +126,7 @@ def test_statistics_come_only_from_the_contracts_handed_in():
 def test_empty_contract_list_gives_zeroes_not_errors():
     page = build_dashboard(user("Supervisor"), [], today=TODAY)
     assert page["counts"] == {"active": 0, "expiring": 0, "expired": 0}
-    assert page["total_value"] == 0 and page["contracts"] == []
+    assert page["total_value"] == 0 and page["contract_count"] == 0
     assert page["breakdown"] == {"bars": []} and page["trend"] is None
 
 
@@ -204,7 +195,7 @@ def test_filter_narrows_everything_to_one_department():
         department="Synthetic Radiology",
         today=TODAY,
     )
-    assert [c["vendor"] for c in page["contracts"]] == ["B"]
+    assert page["contract_count"] == 1
     assert page["total_value"] == Decimal("300")
     assert [s["department"] for s in page["breakdown"]["slices"]] == [
         "Synthetic Radiology"
@@ -222,7 +213,7 @@ def test_filter_cannot_pick_a_department_the_user_cannot_see():
         vp_departments=["Synthetic Cardiology"],
     )
     assert page["department"] == ""
-    assert [c["vendor"] for c in page["contracts"]] == ["A"]
+    assert page["contract_count"] == 1  # the filter was ignored; they see their own
     assert "Synthetic Pharmacy" not in page["department_choices"]
 
 
@@ -243,62 +234,7 @@ def test_supervisor_and_manager_have_no_department_filter(role):
         user(role), two_departments(), department="Synthetic Radiology", today=TODAY
     )
     assert page["department_choices"] == [] and page["department"] == ""
-    assert len(page["contracts"]) == 2
-
-
-# --- sorting --------------------------------------------------------------------------------------
-
-
-def vendors(page):
-    return [c["vendor"] for c in page["contracts"]]
-
-
-def test_default_sort_is_soonest_end_date_first_then_vendor():
-    rows = [
-        contract("Zed", days=100),
-        contract("Amy", days=100),
-        contract("Bob", days=5),
-    ]
-    page = build_dashboard(user("Superadmin"), rows, today=TODAY)
-    assert vendors(page) == ["Bob", "Amy", "Zed"]
-
-
-def test_sort_by_value_both_ways():
-    rows = [
-        contract("A", value="5"),
-        contract("B", value="50"),
-        contract("C", value="20"),
-    ]
-    asc = build_dashboard(user("Superadmin"), rows, sort="value", today=TODAY)
-    desc = build_dashboard(
-        user("Superadmin"), rows, sort="value", order="desc", today=TODAY
-    )
-    assert vendors(asc) == ["A", "C", "B"] and vendors(desc) == ["B", "C", "A"]
-
-
-def test_sort_by_status_puts_expired_first():
-    rows = [contract("A", days=900), contract("B", days=-3), contract("C", days=7)]
-    page = build_dashboard(user("Superadmin"), rows, sort="status", today=TODAY)
-    assert [c["status"] for c in page["contracts"]] == ["Expired", "Expiring", "Active"]
-
-
-def test_sort_by_loaded_by_only_for_roles_that_show_it():
-    rows = [contract("A", loaded_by="Zoe"), contract("B", loaded_by="Al")]
-    page = build_dashboard(user("Manager"), rows, sort="loaded_by", today=TODAY)
-    assert vendors(page) == ["B", "A"]
-    page = build_dashboard(user("Supervisor"), rows, sort="loaded_by", today=TODAY)
-    assert page["sort"] == "end_date"  # not a column in this view
-
-
-@pytest.mark.parametrize(
-    "sort, order", [("evil;DROP", "asc"), ("value", "sideways"), ("", "")]
-)
-def test_unknown_sort_values_fall_back_to_defaults(sort, order):
-    page = build_dashboard(
-        user("Superadmin"), [contract("A")], sort=sort, order=order, today=TODAY
-    )
-    assert page["order"] in ("asc", "desc")
-    assert page["sort"] in [k for k, _, _ in VIEWS["Superadmin"]["columns"]]
+    assert page["contract_count"] == 2
 
 
 # --- scope line ----------------------------------------------------------------------------------
@@ -378,3 +314,23 @@ def test_spending_by_year_axis_and_edge_cases():
 )
 def test_money_short(amount, label):
     assert charts.money_short(amount) == label
+
+
+# --- statistics only: never an individual contract -------------------------------------
+
+
+def test_page_data_never_includes_individual_contracts():
+    rows = [contract("SECRET VENDOR", loaded_by="SECRET LOADER", value="5")]
+    for role in ("Supervisor", "Manager", "Vice President", "Superadmin"):
+        page = build_dashboard(user(role), rows, today=TODAY)
+        assert "contracts" not in page and "columns" not in page
+        assert "SECRET VENDOR" not in repr(page)
+
+
+def test_contract_count_matches_what_the_statistics_cover():
+    rows = [contract("A"), contract("B"), contract("C", "Synthetic Radiology")]
+    assert build_dashboard(user("Superadmin"), rows, today=TODAY)["contract_count"] == 3
+    page = build_dashboard(
+        user("Superadmin"), rows, department="Synthetic Radiology", today=TODAY
+    )
+    assert page["contract_count"] == 1

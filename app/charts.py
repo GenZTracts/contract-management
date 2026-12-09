@@ -3,16 +3,18 @@
 import math
 from decimal import Decimal
 
-# Distinct, readable on white. Cycles if there are more departments than colors.
+# Categorical colours for the pie, in a fixed order. They are told apart by lightness
+# and hue even with colour-blindness, and the legend always names each slice.
+# Cycles if there are more departments than colours.
 PALETTE = [
-    "#0b2545",
-    "#13808a",
-    "#c9a227",
-    "#6f8fb0",
-    "#b5543c",
-    "#7a9e7e",
-    "#8a6fa8",
-    "#9aa5b1",
+    "#257de0",
+    "#f47230",
+    "#00b894",
+    "#f2a600",
+    "#ee7fac",
+    "#008a17",
+    "#6a4ce2",
+    "#ec4647",
 ]
 CX = CY = 100
 R = 90

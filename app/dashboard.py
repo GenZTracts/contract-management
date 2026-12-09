@@ -12,7 +12,6 @@ from app.charts import bar_rows, pie_slices, spending_by_year
 from db.queries import MANAGER, SUPERADMIN, SUPERVISOR, VICE_PRESIDENT
 
 EXPIRING_WINDOW_DAYS = 30
-STATUS_RANK = {"Expired": 0, "Expiring": 1, "Active": 2}
 
 
 def contract_status(end_date: date, today: date) -> str:
@@ -37,17 +36,8 @@ def status_counts(contracts: list[dict]) -> dict:
     return counts
 
 
-# What each role's dashboard contains. Columns are (key, heading, is_number).
-_BASE_COLUMNS = [
-    ("department", "Department", False),
-    ("contract_type", "Contract type", False),
-    ("vendor", "Vendor", False),
-    ("end_date", "End date", True),
-    ("status", "Status", False),
-    ("value", "Value", True),
-]
-_LOADED_BY = ("loaded_by", "Loaded by", False)
-
+# What each role's dashboard contains. It shows statistics and charts only:
+# never an individual contract.
 VIEWS = {
     SUPERVISOR: {
         "heading": "My contracts",
@@ -56,7 +46,6 @@ VIEWS = {
         "breakdown_kind": "bars",
         "trend": True,
         "filter": False,
-        "columns": _BASE_COLUMNS,
     },
     MANAGER: {
         "heading": "My department's contracts",
@@ -65,7 +54,6 @@ VIEWS = {
         "breakdown_kind": "bars",
         "trend": True,
         "filter": False,
-        "columns": _BASE_COLUMNS[:3] + [_LOADED_BY] + _BASE_COLUMNS[3:],
     },
     VICE_PRESIDENT: {
         "heading": "My departments' contracts",
@@ -74,7 +62,6 @@ VIEWS = {
         "breakdown_kind": "pie",
         "trend": False,
         "filter": True,
-        "columns": _BASE_COLUMNS[:3] + [_LOADED_BY] + _BASE_COLUMNS[3:],
     },
     SUPERADMIN: {
         "heading": "All contracts",
@@ -83,12 +70,8 @@ VIEWS = {
         "breakdown_kind": "pie",
         "trend": False,
         "filter": True,
-        "columns": _BASE_COLUMNS[:3] + [_LOADED_BY] + _BASE_COLUMNS[3:],
     },
 }
-
-DEFAULT_SORT = "end_date"
-DEFAULT_ORDER = "asc"
 
 
 def scope_text(user: dict, vp_departments: list[str]) -> str:
@@ -115,24 +98,10 @@ def _group_totals(contracts: list[dict], key: str) -> list[dict]:
     return rows
 
 
-def _sorted(contracts: list[dict], sort: str, order: str) -> list[dict]:
-    def key(c):
-        if sort == "status":  # Expired, then Expiring, then Active
-            return STATUS_RANK[c["status"]]
-        v = c[sort]
-        return v.lower() if isinstance(v, str) else v
-
-    ordered = sorted(contracts, key=lambda c: (c["vendor"].lower(), c["end_date"]))
-    # Two passes keep the tie-break (vendor, end date) ascending in both directions.
-    return sorted(ordered, key=key, reverse=(order == "desc"))
-
-
 def build_dashboard(
     user: dict,
     contracts: list[dict],
     *,
-    sort: str = DEFAULT_SORT,
-    order: str = DEFAULT_ORDER,
     department: str = "",
     vp_departments: list[str] | None = None,
     today: date | None = None,
@@ -158,12 +127,6 @@ def build_dashboard(
     for c in rows:
         c["status"] = contract_status(c["end_date"], today)
 
-    column_keys = [k for k, _, _ in view["columns"]]
-    if sort not in column_keys:
-        sort = DEFAULT_SORT
-    if order not in ("asc", "desc"):
-        order = DEFAULT_ORDER
-
     groups = _group_totals(rows, view["breakdown"])
     if view["breakdown_kind"] == "pie":
         breakdown = {
@@ -179,15 +142,12 @@ def build_dashboard(
         scope += f" (showing {selected} only)"
     return {
         "view": view,
-        "columns": view["columns"],
-        "contracts": _sorted(rows, sort, order),
         "counts": status_counts(rows),
+        "contract_count": len(rows),
         "total_value": sum((c["value"] for c in rows), Decimal(0)),
         "breakdown": breakdown,
         "trend": spending_by_year(rows) if view["trend"] else None,
         "scope": scope,
-        "sort": sort,
-        "order": order,
         "department_choices": choices,
         "department": selected,
         "filter_all_label": (

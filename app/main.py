@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app import auth
 from app.auth import current_user
-from app.dashboard import DEFAULT_ORDER, DEFAULT_SORT, build_dashboard
+from app.dashboard import build_dashboard
 from app.templating import APP_DIR, render, templates
 from db.queries import (
     VICE_PRESIDENT,
@@ -51,12 +51,7 @@ def contracts():
 
 
 @app.get("/dashboard")
-def dashboard(
-    request: Request,
-    sort: str = DEFAULT_SORT,
-    order: str = DEFAULT_ORDER,
-    department: str = "",
-):
+def dashboard(request: Request, department: str = ""):
     user = current_user(request)
     if user is None:
         return RedirectResponse("/login", status_code=303)
@@ -68,8 +63,6 @@ def dashboard(
     page = build_dashboard(
         user,
         visible,
-        sort=sort,
-        order=order,
         department=department,
         vp_departments=vp_departments,
     )

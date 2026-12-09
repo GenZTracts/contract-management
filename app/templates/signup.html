@@ -1,33 +1,47 @@
-{% extends "bank_base.html" %}
+{% extends "base.html" %}
 {% block title %}Sign up - Gifford contracts{% endblock %}
 {% block content %}
-<div class="auth-card bank-card">
-  <h1 class="h4 bank-title">Sign up</h1>
-  <p class="bank-subtitle">A Superadmin must approve your account before you can log in.</p>
+<div class="login-wrap">
+  <img class="login-logo" src="{{ url_for('static', path='img/gifford-logo.png') }}" alt="Gifford Health Care" width="293" height="52">
+  <h1 class="page-title">Sign up</h1>
+  <p class="text-muted">A Superadmin must approve your account before you can log in.</p>
   {% if errors %}
-  <div class="alert alert-danger" role="alert">
+  <div class="error-panel mb-3" role="alert">
     <ul class="mb-0">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
   </div>
   {% endif %}
-  <form method="post" action="/signup" class="auth-form">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label for="display_name">Your name</label>
-    <input id="display_name" name="display_name" type="text" value="{{ form.display_name or '' }}" required maxlength="100" autocomplete="name">
-    <label for="email">Email</label>
-    <input id="email" name="email" type="email" value="{{ form.email or '' }}" required maxlength="255" autocomplete="username">
-    <label for="department_id">Department</label>
-    <select id="department_id" name="department_id" required>
-      <option value="">Choose a department</option>
-      {% for d in departments %}
-      <option value="{{ d.department_id }}"{% if form.department_id == d.department_id|string %} selected{% endif %}>{{ d.name }}</option>
-      {% endfor %}
-    </select>
-    <label for="password">Password (12 or more characters)</label>
-    <input id="password" name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password">
-    <label for="password_confirm">Repeat password</label>
-    <input id="password_confirm" name="password_confirm" type="password" required minlength="12" maxlength="128" autocomplete="new-password">
-    <button type="submit" class="auth-button">Create account</button>
-  </form>
-  <p class="auth-alt">Already have an account? <a href="/login">Log in</a></p>
+  <div class="card app-card"><div class="card-body">
+    <form method="post" action="/signup">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="mb-3">
+        <label class="form-label" for="display_name">Your name</label>
+        <input class="form-control" id="display_name" name="display_name" type="text" value="{{ form.display_name or '' }}" required maxlength="100" autocomplete="name">
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="email">Email</label>
+        <input class="form-control" id="email" name="email" type="email" value="{{ form.email or '' }}" required maxlength="255" autocomplete="username">
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="department_id">Department</label>
+        <select class="form-select" id="department_id" name="department_id" required>
+          <option value="">Choose a department</option>
+          {% for d in departments %}
+          <option value="{{ d.department_id }}"{% if form.department_id == d.department_id|string %} selected{% endif %}>{{ d.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="password">Password</label>
+        <input class="form-control" id="password" name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" aria-describedby="password-help">
+        <div class="form-text" id="password-help">12 or more characters.</div>
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="password_confirm">Repeat password</label>
+        <input class="form-control" id="password_confirm" name="password_confirm" type="password" required minlength="12" maxlength="128" autocomplete="new-password">
+      </div>
+      <button class="btn btn-primary" type="submit">Create account</button>
+    </form>
+  </div></div>
+  <p class="text-muted mt-3">Already have an account? <a href="/login">Log in</a></p>
 </div>
 {% endblock %}

@@ -3,16 +3,46 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="{{ url_for('static', path='img/favicon.ico') }}" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', path='img/favicon-32x32.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', path='img/apple-touch-icon.png') }}">
+  <meta name="theme-color" content="#005f2f">
   <title>{% block title %}Gifford contracts{% endblock %}</title>
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="{{ url_for('static', path='fonts/LibreFranklin-400.woff2') }}">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="{{ url_for('static', path='fonts/LibreFranklin-600.woff2') }}">
   <link rel="stylesheet" href="{{ url_for('static', path='css/bootstrap.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}">
+  {% block head %}{% endblock %}
 </head>
 <body>
-  <nav class="navbar navbar-dark bg-dark">
-    <div class="container">
-      <a class="navbar-brand" href="/">Gifford contracts</a>
+  <header class="app-header">
+    <div class="container app-header-inner">
+      <div class="app-brand-group">
+        <a class="app-logo" href="/" tabindex="-1" aria-hidden="true"><img src="{{ url_for('static', path='img/gifford-logo-white.png') }}" alt="" width="225" height="40"></a>
+        <a class="app-brand" href="/">Gifford contracts</a>
+      </div>
+      {% if user %}
+      <nav class="app-nav" aria-label="Main">
+        <a href="/dashboard">Dashboard</a>
+        {% if user.role == "Superadmin" %}<a href="/admin/users">Approve users</a>{% endif %}
+      </nav>
+      <div class="app-user">
+        <span class="app-user-name">{{ user.display_name }}</span>
+        <span class="app-user-role">{{ user.role }}</span>
+        <form method="post" action="/logout" class="app-logout">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="btn btn-sm btn-outline-light" type="submit">Sign out</button>
+        </form>
+      </div>
+      {% else %}
+      <nav class="app-nav" aria-label="Account">
+        <a href="/login">Log in</a>
+        <a href="/signup">Sign up</a>
+      </nav>
+      {% endif %}
     </div>
-  </nav>
-  <main class="container py-4">
+  </header>
+  <main class="container app-main">
     {% block content %}{% endblock %}
   </main>
 </body>

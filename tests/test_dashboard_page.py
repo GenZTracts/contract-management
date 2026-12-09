@@ -1,6 +1,7 @@
 """The dashboard page as each of the four roles sees it, end to end.
 
 Real app, real login session, real SQL (against an in-memory database).
+The dashboard shows statistics and charts only, never an individual contract.
 """
 
 import re
@@ -88,7 +89,13 @@ def site(fake_db, contracts_db):
     return ids
 
 
-ALL = ["Acme Supplies", "Bolt Staffing", "Cobalt Lease", "Delta Pharma", "Echo Imaging"]
+VENDORS = [
+    "Acme Supplies",
+    "Bolt Staffing",
+    "Cobalt Lease",
+    "Delta Pharma",
+    "Echo Imaging",
+]
 
 
 def open_as(fake_db, user_id, path="/dashboard"):
@@ -97,89 +104,96 @@ def open_as(fake_db, user_id, path="/dashboard"):
     return client.get(path)
 
 
-def table_vendors(html: str) -> list[str]:
-    """Vendor names in the contracts table, in the order shown."""
-    table = html[html.index('<table class="bank-table"') :]
-    table = table[: table.index("</table>")]
-    return [
-        v for v in re.findall(r"<td>([A-Z][a-z]+ [A-Z][a-z]+)</td>", table) if v in ALL
-    ]
-
-
 def tile(html: str, label: str) -> str:
     m = re.search(
-        rf'<div class="stat-number">([^<]*)</div>\s*<div class="stat-label">{label}</div>',
+        rf'<div class="stat-label">{label}</div>\s*<div class="(?:display-6|money-figure)">([^<]*)</div>',
         html,
     )
     assert m, label
     return m.group(1)
 
 
-# --- each role sees exactly its own contracts -----------------------------------------------
+def stats(html: str) -> tuple[str, str, str, str]:
+    return (
+        tile(html, "Active contracts"),
+        tile(html, "Expiring within 30 days"),
+        tile(html, "Expired contracts"),
+        tile(html, "Total contract value"),
+    )
+
+
+# --- no individual contracts, for any position ----------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "who", ["root", "mgr", "sup_a", "sup_b", "sup_c", "vp", "vp_pharm"]
+)
+def test_no_individual_contract_is_shown_to_anyone(fake_db, site, who):
+    html = open_as(fake_db, site[who]).text
+    for vendor in VENDORS:
+        assert vendor not in html
+    assert "contracts-table" not in html
+    assert "status-badge" not in html and "sort-link" not in html
+    assert "Loaded by" not in html and "End date" not in html and "Vendor" not in html
+
+
+def test_sort_addresses_are_gone_and_harmless(fake_db, site):
+    plain = open_as(fake_db, site["sup_a"]).text
+    for query in ("?sort=value&order=desc", "?sort=vendor", "?order=asc"):
+        page = open_as(fake_db, site["sup_a"], "/dashboard" + query)
+        assert page.status_code == 200 and stats(page.text) == stats(plain)
+
+
+# --- statistics only count what the user may see ----------------------------------------------
+# (Who may see which contract is proven against the real SQL in test_dashboard_visibility.)
 
 
 @pytest.mark.parametrize(
     "who, expected",
     [
-        ("root", ALL),
-        ("mgr", ["Acme Supplies", "Bolt Staffing"]),
-        ("sup_a", ["Acme Supplies", "Echo Imaging"]),
-        ("sup_b", ["Bolt Staffing"]),
-        ("sup_c", ["Cobalt Lease"]),
-        ("vp", ["Acme Supplies", "Bolt Staffing", "Cobalt Lease", "Echo Imaging"]),
-        ("vp_pharm", ["Delta Pharma"]),
+        # active, expiring, expired, total value
+        ("root", ("3", "1", "1", "$31,000")),
+        ("mgr", ("1", "0", "1", "$3,000")),
+        ("sup_a", ("2", "0", "0", "$17,000")),
+        ("sup_b", ("0", "0", "1", "$2,000")),
+        ("sup_c", ("0", "1", "0", "$4,000")),
+        ("vp", ("2", "1", "1", "$23,000")),
+        ("vp_pharm", ("1", "0", "0", "$8,000")),
     ],
 )
-def test_each_role_sees_exactly_its_contracts(fake_db, site, who, expected):
-    page = open_as(fake_db, site[who])
-    assert page.status_code == 200
-    assert sorted(table_vendors(page.text)) == sorted(expected)
-    for hidden in set(ALL) - set(expected):
-        assert hidden not in page.text  # not in the table, charts or anywhere else
+def test_each_role_statistics_cover_only_its_contracts(fake_db, site, who, expected):
+    assert stats(open_as(fake_db, site[who]).text) == expected
 
 
-# --- statistics only count what the user may see -------------------------------------------
+@pytest.mark.parametrize(
+    "who, count",
+    [
+        ("root", 5),
+        ("mgr", 2),
+        ("sup_a", 2),
+        ("sup_b", 1),
+        ("sup_c", 1),
+        ("vp", 4),
+        ("vp_pharm", 1),
+    ],
+)
+def test_contract_count_is_shown_under_the_total(fake_db, site, who, count):
+    html = open_as(fake_db, site[who]).text
+    noun = "contract" if count == 1 else "contracts"
+    assert f'<div class="kpi-sub">{count} {noun}</div>' in html
 
 
-def test_supervisor_statistics_cover_only_their_contracts(fake_db, site):
-    html = open_as(fake_db, site["sup_a"]).text
-    assert tile(html, "Active contracts") == "2"
-    assert tile(html, "Expiring within 30 days") == "0"
-    assert tile(html, "Expired contracts") == "0"
-    assert tile(html, "Total contract value") == "$17,000"
-
-
-def test_manager_statistics_cover_their_department(fake_db, site):
-    html = open_as(fake_db, site["mgr"]).text
-    assert tile(html, "Active contracts") == "1"
-    assert tile(html, "Expired contracts") == "1"
-    assert tile(html, "Total contract value") == "$3,000"
-
-
-def test_vice_president_statistics_cover_their_departments(fake_db, site):
-    html = open_as(fake_db, site["vp"]).text
-    assert tile(html, "Active contracts") == "2"
-    assert tile(html, "Expiring within 30 days") == "1"
-    assert tile(html, "Expired contracts") == "1"
-    assert tile(html, "Total contract value") == "$23,000"
-
-
-def test_superadmin_statistics_cover_everything(fake_db, site):
-    html = open_as(fake_db, site["root"]).text
-    assert tile(html, "Active contracts") == "3"
-    assert tile(html, "Total contract value") == "$31,000"
-
-
-# --- the four different views ---------------------------------------------------------------
+# --- the four different views --------------------------------------------------------------------
 
 
 def test_supervisor_view(fake_db, site):
     html = open_as(fake_db, site["sup_a"]).text
-    assert '<h1 class="h3 bank-title">My contracts</h1>' in html
+    assert '<h1 class="page-title mb-1">My contracts</h1>' in html
     assert "Signed in as Supervisor. Showing: Contracts you loaded." in html
-    assert "Spending by contract type" in html and "bar-list" in html
+    assert "Spending by contract type" in html and "bar-table" in html
+    assert "supplies" in html and "consulting" in html
+    assert "equipment lease" not in html  # someone else's contract type
     assert "Total spending over time" in html
-    assert "Loaded by" not in html
     assert 'name="department"' not in html  # no department filter
 
 
@@ -189,14 +203,14 @@ def test_manager_view(fake_db, site):
     assert "Showing: All contracts in Synthetic Cardiology." in html
     assert "Spending by supervisor" in html
     assert "Sam Supervisor" in html and "Sue Supervisor" in html
+    assert "Sid Supervisor" not in html  # loads for Radiology
     assert "Total spending over time" in html
-    assert ">Loaded by" in html
     assert 'name="department"' not in html
 
 
 def test_vice_president_view(fake_db, site):
     html = open_as(fake_db, site["vp"]).text
-    assert "My departments' contracts" in html.replace("&#39;", "'")
+    assert "My departments&#39; contracts" in html
     assert f"Departments: {CARDIOLOGY}, {RADIOLOGY}" in html
     assert (
         "Spending by department" in html and "<svg" in html and "legend-table" in html
@@ -214,13 +228,20 @@ def test_superadmin_view(fake_db, site):
     assert "Total spending over time" not in html
 
 
-# --- department filter cannot reach outside a user's scope --------------------------------------
+def test_charts_only_name_what_the_user_may_see(fake_db, site):
+    cardiology_manager = open_as(fake_db, site["mgr"]).text
+    assert RADIOLOGY not in cardiology_manager and PHARMACY not in cardiology_manager
+    pharmacy_vp = open_as(fake_db, site["vp_pharm"]).text
+    assert PHARMACY in pharmacy_vp
+    assert CARDIOLOGY not in pharmacy_vp and RADIOLOGY not in pharmacy_vp
+
+
+# --- department filter cannot reach outside a user's scope ------------------------------------------
 
 
 def test_vice_president_filter_lists_only_their_departments(fake_db, site):
     html = open_as(fake_db, site["vp"]).text
-    options = re.findall(r'<option value="([^"]*)"', html)
-    assert options == ["", CARDIOLOGY, RADIOLOGY]
+    assert re.findall(r'<option value="([^"]*)"', html) == ["", CARDIOLOGY, RADIOLOGY]
 
 
 def test_filter_wording_fits_the_role(fake_db, site):
@@ -232,19 +253,26 @@ def test_vice_president_can_filter_to_one_department(fake_db, site):
     page = open_as(
         fake_db, site["vp"], f"/dashboard?department={RADIOLOGY.replace(' ', '%20')}"
     )
-    assert sorted(table_vendors(page.text)) == ["Cobalt Lease", "Echo Imaging"]
-    assert tile(page.text, "Total contract value") == "$20,000"
+    assert stats(page.text) == ("1", "1", "0", "$20,000")  # Cobalt + Echo
     assert f"(showing {RADIOLOGY} only)" in page.text
+    assert RADIOLOGY in page.text and PHARMACY not in page.text
+    assert 'class="swatch"' in page.text and page.text.count('class="swatch"') == 1
+
+
+def test_filter_form_has_no_leftover_sort_fields(fake_db, site):
+    html = open_as(fake_db, site["root"]).text
+    assert 'name="sort"' not in html and 'name="order"' not in html
 
 
 def test_vice_president_cannot_reach_another_department_by_editing_the_address(
     fake_db, site
 ):
+    plain = open_as(fake_db, site["vp"]).text
     page = open_as(
         fake_db, site["vp"], f"/dashboard?department={PHARMACY.replace(' ', '%20')}"
     )
-    assert "Delta Pharma" not in page.text and PHARMACY not in page.text
-    assert len(table_vendors(page.text)) == 4  # the filter was ignored
+    assert PHARMACY not in page.text
+    assert stats(page.text) == stats(plain)  # the filter was ignored
 
 
 @pytest.mark.parametrize("who", ["sup_a", "mgr"])
@@ -255,30 +283,27 @@ def test_department_parameter_does_nothing_for_supervisors_and_managers(
     tricked = open_as(
         fake_db, site[who], f"/dashboard?department={PHARMACY.replace(' ', '%20')}"
     ).text
-    assert table_vendors(plain) == table_vendors(tricked)
-    assert "Delta Pharma" not in tricked
+    assert stats(plain) == stats(tricked) and PHARMACY not in tricked
 
 
 @pytest.mark.parametrize(
     "query",
     [
-        "?sort=value&order=desc",
-        "?sort=department",
         "?user_id=1",
         "?role=Superadmin",
         "?created_by=1",
         "?scope=all",
         "?department=",
-        "?sort=loaded_by",
+        "?as=root",
     ],
 )
 def test_no_address_parameter_can_widen_a_supervisors_view(fake_db, site, query):
     page = open_as(fake_db, site["sup_b"], "/dashboard" + query)
     assert page.status_code == 200
-    assert table_vendors(page.text) == ["Bolt Staffing"]
+    assert stats(page.text) == ("0", "0", "1", "$2,000")
 
 
-# --- access ------------------------------------------------------------------------------------------
+# --- access ----------------------------------------------------------------------------------------------
 
 
 def test_signed_out_visitors_are_sent_to_log_in(site):
@@ -295,53 +320,19 @@ def test_user_who_loaded_nothing_sees_an_empty_dashboard(fake_db, contracts_db, 
     uid = fake_db.add_user("new@example.test", "New Supervisor", role="Supervisor")
     contracts_db.add_user("New Supervisor", "Supervisor", 1, user_id=uid)
     html = open_as(fake_db, uid).text
-    assert "No contracts found" in html and "No spend data" in html
-    assert tile(html, "Total contract value") == "$0"
-    assert not any(v in html for v in ALL)
+    assert stats(html) == ("0", "0", "0", "$0")
+    assert "No spend data" in html
+    assert not any(v in html for v in VENDORS)
 
 
 def test_vice_president_without_departments_sees_nothing(fake_db, contracts_db, site):
     uid = fake_db.add_user("v@example.test", "Vera Nodepts", role="Vice President")
     contracts_db.add_user("Vera Nodepts", "Vice President", None, user_id=uid)
     html = open_as(fake_db, uid).text
-    assert "No departments assigned" in html and "No contracts found" in html
+    assert "No departments assigned" in html and stats(html) == ("0", "0", "0", "$0")
 
 
-# --- table ------------------------------------------------------------------------------------------
-
-
-def test_default_order_is_soonest_end_date_first(fake_db, site):
-    assert table_vendors(open_as(fake_db, site["root"]).text)[:2] == [
-        "Bolt Staffing",
-        "Cobalt Lease",
-    ]
-
-
-def test_clicking_a_heading_sorts_by_it_and_keeps_the_department(fake_db, site):
-    html = open_as(
-        fake_db, site["vp"], f"/dashboard?department={CARDIOLOGY.replace(' ', '%20')}"
-    ).text
-    assert (
-        f"/dashboard?sort=value&amp;order=asc&amp;department={CARDIOLOGY.replace(' ', '%20')}"
-        in html
-    )
-    by_value = open_as(fake_db, site["root"], "/dashboard?sort=value&order=desc").text
-    assert table_vendors(by_value) == [
-        "Echo Imaging",
-        "Delta Pharma",
-        "Cobalt Lease",
-        "Bolt Staffing",
-        "Acme Supplies",
-    ]
-
-
-def test_status_words_are_shown_not_just_colors(fake_db, site):
-    html = open_as(fake_db, site["root"]).text
-    for word in ("Active", "Expiring", "Expired"):
-        assert f'class="status-badge status-{word.lower()}">{word}</span>' in html
-
-
-# --- page furniture -------------------------------------------------------------------------------------
+# --- page furniture ----------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("who", ["root", "mgr", "sup_a", "vp"])
@@ -357,6 +348,6 @@ def test_navigation_shows_dashboard_and_only_superadmins_see_approval(fake_db, s
 
 
 def test_header_shows_name_and_role(fake_db, site):
-    assert "Vera VicePres &middot; Vice President" in open_as(
-        fake_db, site["vp"]
-    ).text.replace("·", "&middot;")
+    html = open_as(fake_db, site["vp"]).text
+    assert '<span class="app-user-name">Vera VicePres</span>' in html
+    assert '<span class="app-user-role">Vice President</span>' in html

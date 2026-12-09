@@ -1,18 +1,24 @@
-{% extends "bank_base.html" %}
+{% extends "base.html" %}
 {% block title %}Log in - Gifford contracts{% endblock %}
 {% block content %}
-<div class="auth-card bank-card">
-  <h1 class="h4 bank-title">Log in</h1>
-  <p class="bank-subtitle">Use the account you signed up with.</p>
-  {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
-  <form method="post" action="/login" class="auth-form">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label for="email">Email</label>
-    <input id="email" name="email" type="email" value="{{ email }}" required autocomplete="username" maxlength="255">
-    <label for="password">Password</label>
-    <input id="password" name="password" type="password" required autocomplete="current-password" maxlength="128">
-    <button type="submit" class="auth-button">Log in</button>
-  </form>
-  <p class="auth-alt">No account? <a href="/signup">Sign up</a></p>
+<div class="login-wrap">
+  <img class="login-logo" src="{{ url_for('static', path='img/gifford-logo.png') }}" alt="Gifford Health Care" width="293" height="52">
+  <h1 class="page-title">Log in</h1>
+  {% if error %}<div class="error-panel mb-3" role="alert">{{ error }}</div>{% endif %}
+  <div class="card app-card"><div class="card-body">
+    <form method="post" action="/login">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="mb-3">
+        <label class="form-label" for="email">Email</label>
+        <input class="form-control" id="email" name="email" type="email" value="{{ email }}" required autocomplete="username" maxlength="255" autofocus>
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="password">Password</label>
+        <input class="form-control" id="password" name="password" type="password" required autocomplete="current-password" maxlength="128">
+      </div>
+      <button class="btn btn-primary" type="submit">Log in</button>
+    </form>
+  </div></div>
+  <p class="text-muted mt-3">No account? <a href="/signup">Sign up</a></p>
 </div>
 {% endblock %}
