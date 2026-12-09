@@ -34,7 +34,7 @@ ANSWER_KEY_CSV = (
 
 # --- Department visibility (the one place this rule is written) ---------------
 # Legal, Finance and Admin see every department. Everyone else sees only their
-# own department, and sees nothing if they have none.
+# own departments (a VP can have several), and sees nothing if they have none.
 
 ALL_DEPARTMENT_ROLES = frozenset({"Legal", "Finance", "Admin"})
 
@@ -44,7 +44,7 @@ def visible_departments(user: dict) -> list[str] | None:
     if user["role"] in ALL_DEPARTMENT_ROLES:
         return None
     name = user.get("department_name")
-    return [name] if name else []
+    return list(user.get("department_names") or ([name] if name else []))
 
 
 def _read_contracts(

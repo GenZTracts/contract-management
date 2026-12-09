@@ -1,0 +1,20 @@
+{% extends "bank_base.html" %}
+{% block title %}Request status - Gifford Contracts{% endblock %}
+{% block content %}
+<div class="auth-card bank-card">
+  {% if declined %}
+  <h1 class="h4 bank-title">Your account request was declined</h1>
+  <div class="alert alert-danger" role="alert">Declined at the {{ declined.step }} step. Reason: {{ declined.note }}</div>
+  <p class="auth-alt"><a href="/signup">Sign up again</a></p>
+  {% else %}
+  <h1 class="h4 bank-title">Your request is waiting for approval</h1>
+  <p>You can log in once every step below has approved.</p>
+  <ul>
+    {% for step in steps %}
+    <li>{{ step }}: {{ "Approved" if step in decisions else "Waiting" }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <p class="auth-alt"><a href="/login">Back to log in</a></p>
+</div>
+{% endblock %}

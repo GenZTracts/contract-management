@@ -4,8 +4,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import main
-from tests.conftest import PASSWORD, PASSWORD_HASH
-from tests.test_auth_flow import csrf, post
+from tests.conftest import PASSWORD
+from tests.test_auth_flow import post
 
 PAGE = "/signup"
 FORM = {
@@ -24,15 +24,6 @@ def client():
 
 def send(client, **changes):
     return post(client, PAGE, {**FORM, **changes}, page=PAGE)
-
-
-def sign_in_as(client, fake_db, role="Admin"):
-    uid = fake_db.add_user("boss@example.test", role=role)
-    client.cookies.set("session", fake_db.start_session(uid))
-
-
-def decide(client, action, **data):
-    return post(client, f"/admin/users/1/{action}", data, page="/admin/users")
 
 
 def log_in():
@@ -118,85 +109,3 @@ def test_typos_do_not_count_toward_the_limit(client, fake_db):
 def test_request_needs_a_csrf_token(client, fake_db):
     assert client.post(PAGE, data=FORM).status_code == 403
     assert fake_db.requests == {}
-
-
-def test_pending_requester_is_told_they_are_waiting(client, fake_db):
-    send(client)
-    r = log_in()
-    assert r.status_code == 403 and "waiting for Admin approval" in r.text
-    wrong = post(client, "/login", {"email": EMAIL, "password": "wrong" * 4})
-    assert wrong.status_code == 401 and "Invalid email or password." in wrong.text
-    assert fake_db.sessions == {}
-
-
-def test_admin_approves_with_a_role_and_it_is_recorded(client, fake_db):
-    send(client)
-    sign_in_as(client, fake_db)
-    page = client.get("/admin/users").text
-    assert EMAIL in page and "Synthetic Cardiology" in page
-    assert decide(client, "approve", role="Finance", note="").status_code == 303
-    user = fake_db.get_user_by_email(EMAIL)
-    assert user["role"] == "Finance" and user["is_active"]
-    saved = fake_db.requests[1]
-    assert saved["status"] == "Approved" and saved["password_hash"] is None
-    assert saved["decided_by"] == "boss@example.test" and saved["decided_at"]
-    assert "boss@example.test" in client.get("/admin/users").text
-    assert log_in().status_code == 303
-
-
-def test_deny_needs_a_reason_then_records_it(client, fake_db):
-    send(client)
-    sign_in_as(client, fake_db)
-    assert decide(client, "deny", note="  ").status_code == 400
-    assert fake_db.requests[1]["status"] == "Pending"
-    assert decide(client, "deny", note="Not on this project").status_code == 303
-    saved = fake_db.requests[1]
-    assert saved["status"] == "Denied" and saved["password_hash"] is None
-    assert saved["decision_note"] == "Not on this project"
-    assert fake_db.get_user_by_email(EMAIL) is None
-    assert log_in().status_code == 401
-
-
-def test_denied_person_can_ask_again(client, fake_db):
-    send(client)
-    fake_db.deny_request(1, "boss@example.test", "Too early")
-    send(client)
-    assert [r["status"] for r in fake_db.requests.values()] == ["Denied", "Pending"]
-
-
-def test_a_decided_request_cannot_be_decided_again(client, fake_db):
-    send(client)
-    sign_in_as(client, fake_db)
-    decide(client, "deny", note="No")
-    assert decide(client, "approve", role="Employee").status_code == 409
-    assert decide(client, "deny", note="No").status_code == 409
-    assert fake_db.get_user_by_email(EMAIL) is None
-
-
-def test_unknown_role_is_refused(client, fake_db):
-    send(client)
-    sign_in_as(client, fake_db)
-    assert decide(client, "approve", role="Superuser").status_code == 400
-    assert fake_db.requests[1]["status"] == "Pending"
-
-
-@pytest.mark.parametrize("role", ["Employee", "Department Head", "Legal", "Finance"])
-def test_only_admins_can_see_or_decide(client, fake_db, role):
-    send(client)
-    sign_in_as(client, fake_db, role)
-    assert client.get("/admin/users").status_code == 403
-    token = csrf(client, "/contracts")
-    for action in ("approve", "deny"):
-        r = client.post(
-            f"/admin/users/1/{action}",
-            data={"role": "Admin", "note": "x", "csrf_token": token},
-        )
-        assert r.status_code == 403
-    assert fake_db.requests[1]["status"] == "Pending"
-
-
-def test_signed_out_visitors_cannot_decide(client, fake_db):
-    fake_db.add_user("a@example.test", password_hash=PASSWORD_HASH)
-    assert client.get("/admin/users").status_code == 303
-    for action in ("approve", "deny"):
-        assert client.post(f"/admin/users/1/{action}", data={}).status_code == 303

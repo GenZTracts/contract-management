@@ -17,10 +17,10 @@ def test_contracts_opens_without_login_in_development_mode(monkeypatch):
     r = client.get("/contracts")
     assert r.status_code == 200
     assert "Showing: All departments" in r.text
-    # the header shows no dev label, name, role or sign-out, but keeps Approve users
+    # the header shows no dev label, name, role or sign-out, but keeps Manage users
     for hidden in ("Dev mode", "login skipped", "Sign out", "bar-user", "Admin"):
         assert hidden not in r.text
-    assert 'href="/admin/users">Approve users</a>' in r.text
+    assert 'href="/admin/users">Manage users</a>' in r.text
     # but it does offer the Log in and Sign up links
     assert 'href="/login">Log in</a>' in r.text
     assert 'href="/signup">Sign up</a>' in r.text
@@ -57,7 +57,7 @@ def test_dashboard_also_opens_and_shows_no_dev_label(monkeypatch):
     r = client.get("/dashboard")
     assert r.status_code == 200
     assert "Dev mode" not in r.text and "Sign out" not in r.text
-    assert "Approve users" in r.text
+    assert "Manage users" in r.text
 
 
 def test_a_real_signed_in_admin_still_sees_name_role_and_sign_out(fake_db):
@@ -66,7 +66,7 @@ def test_a_real_signed_in_admin_still_sees_name_role_and_sign_out(fake_db):
     c.cookies.set("session", fake_db.start_session(uid))
     text = c.get("/contracts").text
     assert "Synthetic Admin" in text and "Admin" in text
-    assert "Sign out" in text and "Approve users" in text
+    assert "Sign out" in text and "Manage users" in text
 
 
 def test_approve_users_page_opens_in_dev_mode(monkeypatch, fake_db):
@@ -75,9 +75,9 @@ def test_approve_users_page_opens_in_dev_mode(monkeypatch, fake_db):
     fake_db.create_access_request(
         "p@example.test", "Synthetic Pending", 1, "Synthetic reason", "x"
     )
-    r = client.get("/admin/users")
+    r = client.get("/approvals")
     assert r.status_code == 200
-    assert "p@example.test" in r.text and "Approve" in r.text
+    assert "p@example.test" in r.text and "Manager" in r.text
     assert "Dev mode" not in r.text and "Sign out" not in r.text
 
 
@@ -104,7 +104,7 @@ def test_a_real_login_wins_over_the_dev_shortcut(monkeypatch, fake_db):
     text = c.get("/contracts").text
     assert "Synthetic Employee" in text and "Sign out" in text
     assert "Showing: Synthetic Cardiology" in text  # Employee limits apply, not Admin
-    assert "Approve users" not in text
+    assert "Manage users" not in text
     assert 'href="/signup">Sign up</a>' not in text
     # a real signed-in user is sent away from the sign-up page
     assert c.get("/signup").status_code == 303

@@ -45,8 +45,9 @@ def test_page_shows_only_the_chosen_columns():
     ):
         assert re.search(rf">\s*{header}\s*<span", table)
     assert len(re.findall(r"<th[ >]", table)) == 6
+    body = response.text.lower().split("</header>")[1]  # not the menu links
     for hidden in ("auto_renew", "notice_period", "filename", "approval", ".pdf"):
-        assert hidden not in response.text.lower()
+        assert hidden not in body
 
 
 def test_row_count_matches_csv():

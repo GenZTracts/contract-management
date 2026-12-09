@@ -17,7 +17,8 @@ on a contract that renews by itself?
 | Contract detail | `/contracts/<id>` | One contract: overview, term and timeline, financials, renewal and notice, document. |
 | About | `/about` | What the app is for, the statuses, who can see what, how to get access. Open to everyone, and the first page people see. |
 | Log in, Sign up | `/login`, `/signup` | Sign up needs a username (work email, domain in `ACCESS_EMAIL_DOMAINS`), password and department. An Admin approves before login. |
-| Approve users | `/admin/users` | An Admin approves (and chooses the role) or denies (with a reason). Decisions are recorded. |
+| Account requests | `/approvals` | Manager, then VP, then Biomed, IT, Facilities and Budget/Finance (any order). All must approve; one decline, with a reason, ends it. A Super Admin can view only. |
+| Manage users | `/admin/users` | A Super Admin adds Managers, VPs (several departments) and reviewers. |
 
 **Roles.** Employee, Department Head, Legal, Finance and Admin. Legal, Finance and Admin
 see every department. Employee and Department Head see only their own department, and a

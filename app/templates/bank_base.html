@@ -17,9 +17,10 @@
       <a href="/" class="brand"><span class="logo-plate"><img src="{{ url_for('static', path='img/gifford-logo.png') }}" alt="Gifford Health Care" width="191" height="34"></span><span class="wordmark">Contracts</span></a>
       <nav class="bar-nav" aria-label="Account">
         {% if user and not user.is_dev %}
-        <span class="bar-user">{{ user.display_name }} &middot; {{ user.role }}</span>
+        <span class="bar-user">{{ user.display_name }} &middot; {{ role_labels.get(user.role, user.role) }}</span>
         {% endif %}
-        {% if user and user.role == "Admin" %}<a href="/admin/users">Approve users</a>{% endif %}
+        {% if user and not user.is_demo and (user.role == "Admin" or user.role in reviewer_roles) %}<a href="/approvals">Account requests</a>{% endif %}
+        {% if user and user.role == "Admin" %}<a href="/admin/users">Manage users</a>{% endif %}
         {% if user and not user.is_dev %}
         <form method="post" action="/logout" class="bar-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

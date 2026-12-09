@@ -141,7 +141,7 @@ def test_header_links_follow_sign_in_state(client, fake_db):
     uid = fake_db.add_user("a@example.test", "Synthetic Alice")
     client.cookies.set("session", fake_db.start_session(uid))
     signed = client.get("/contracts").text
-    assert "Sign out" in signed and "Approve users" not in signed
+    assert "Sign out" in signed and "Manage users" not in signed
 
 
 def test_auth_pages_have_no_javascript(client, fake_db):

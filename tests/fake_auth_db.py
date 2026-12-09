@@ -3,20 +3,24 @@
 from datetime import datetime, timezone
 
 from db import auth_queries
+from db.approval_rules import open_steps
 
 NAMES = (
     "list_departments",
     "get_user_by_email",
     "create_access_request",
-    "get_pending_password_hash",
+    "get_latest_request",
+    "mark_notified",
+    "create_user",
+    "list_users",
+    "get_request",
+    "record_decision",
     "create_admin",
     "create_session",
     "get_user_by_session",
     "delete_session",
     "list_pending_requests",
     "list_decided_requests",
-    "approve_request",
-    "deny_request",
 )
 
 
@@ -46,6 +50,7 @@ class FakeAuthDB:
         role="Employee",
         department="Synthetic Cardiology",
         active=True,
+        departments=None,
     ):
         dept = next((d for d in self.departments if d["name"] == department), None)
         uid = self._next
@@ -58,6 +63,9 @@ class FakeAuthDB:
             "is_active": active,
             "department_id": dept["department_id"] if dept else None,
             "department_name": dept["name"] if dept else None,
+            "department_names": sorted(
+                departments or ([dept["name"]] if dept else [])
+            ),
             "password_hash": password_hash,
             "created_at": _now(),
         }
@@ -101,6 +109,8 @@ class FakeAuthDB:
             "decided_by": None,
             "decided_at": None,
             "decision_note": None,
+            "approvals": [],
+            "notified": False,
         }
 
     def _pending(self, email):
@@ -113,9 +123,35 @@ class FakeAuthDB:
             None,
         )
 
-    def get_pending_password_hash(self, email):
-        found = self._pending(email)
-        return found["password_hash"] if found else None
+    def get_latest_request(self, email):
+        mine = [r for r in self.requests.values() if r["email"] == email]
+        return self._copy(mine[-1]) if mine else None
+
+    def mark_notified(self, email):
+        for r in self.requests.values():
+            if r["email"] == email and r["status"] == "Approved" and not r["notified"]:
+                r["notified"] = True
+                return True
+        return False
+
+    def create_user(self, email, role, department_ids, password_hash):
+        if self.get_user_by_email(email) or self._pending(email):
+            return False
+        names = [
+            d["name"] for d in self.departments if d["department_id"] in department_ids
+        ]
+        self.add_user(
+            email,
+            email,
+            password_hash,
+            role,
+            names[0] if names else None,
+            departments=names,
+        )
+        return True
+
+    def list_users(self):
+        return [dict(u) for u in self.users.values()]
 
     def create_admin(self, email, display_name, password_hash):
         if self.get_user_by_email(email):
@@ -139,40 +175,59 @@ class FakeAuthDB:
     def delete_session(self, token_hash):
         self.sessions.pop(token_hash, None)
 
+    def _copy(self, r):
+        return {**r, "approvals": [dict(a) for a in r["approvals"]]}
+
     def list_pending_requests(self):
-        return [dict(r) for r in self.requests.values() if r["status"] == "Pending"]
+        return [
+            self._copy(r) for r in self.requests.values() if r["status"] == "Pending"
+        ]
 
     def list_decided_requests(self):
-        return [dict(r) for r in self.requests.values() if r["status"] != "Pending"]
+        return [
+            self._copy(r) for r in self.requests.values() if r["status"] != "Pending"
+        ]
 
-    def _decide(self, request_id, status, decided_by, note):
-        self.requests[request_id].update(
-            status=status,
-            decided_by=decided_by,
-            decided_at=_now(),
-            decision_note=note or None,
-            password_hash=None,
-        )
-
-    def approve_request(self, request_id, role, decided_by, note):
+    def get_request(self, request_id):
         r = self.requests.get(request_id)
-        if not r or r["status"] != "Pending" or self.get_user_by_email(r["email"]):
-            return False
-        self.add_user(
-            r["email"],
-            r["display_name"],
-            r["password_hash"],
-            role,
-            r["department_name"],
-        )
-        self._decide(request_id, "Approved", decided_by, note)
-        return True
+        return self._copy(r) if r else None
 
-    def deny_request(self, request_id, decided_by, note):
+    def record_decision(self, request_id, step, approve, decided_by, note):
         r = self.requests.get(request_id)
         if not r or r["status"] != "Pending":
             return False
-        self._decide(request_id, "Denied", decided_by, note)
+        approved = {a["step"] for a in r["approvals"] if a["decision"] == "Approved"}
+        if step not in open_steps(approved):
+            return False
+        last = approve and not open_steps(approved | {step})
+        if last and self.get_user_by_email(r["email"]):
+            return False
+        r["approvals"].append(
+            {
+                "step": step,
+                "decision": "Approved" if approve else "Denied",
+                "decided_by": decided_by,
+                "decided_at": _now(),
+                "note": note or None,
+            }
+        )
+        if approve and not last:
+            return True
+        r.update(
+            status="Approved" if approve else "Denied",
+            decided_by=decided_by,
+            decided_at=_now(),
+            decision_note=note or None,
+        )
+        if approve:
+            self.add_user(
+                r["email"],
+                r["display_name"],
+                r["password_hash"],
+                "Employee",
+                r["department_name"],
+            )
+            r["password_hash"] = None
         return True
 
 

@@ -100,15 +100,18 @@ def _scope(departments: list[str] | None) -> str:
 @app.get("/about")
 def about(request: Request):
     """What the app is for. Open to everyone, including people not logged in."""
+    user = current_user(request)
     return render(
         request,
         "about.html",
         {
+            "just_approved": request.query_params.get("approved") == "1"
+            and auth.is_signed_in(user),
             "active": "about",
             "window_days": EXPIRING_WINDOW_DAYS,
             "all_roles": sorted(ALL_DEPARTMENT_ROLES),
         },
-        user=current_user(request),
+        user=user,
     )
 
 

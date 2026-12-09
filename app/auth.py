@@ -1,4 +1,4 @@
-"""Sign up, log in, sign out, and Admin decisions on access requests.
+"""Sign up, log in, sign out, account approvals and user management.
 
 Plain HTML forms only (no JavaScript). Every POST checks a CSRF token.
 """
@@ -13,8 +13,21 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
 from app import security
-from app.templating import CSRF_COOKIE, SESSION_COOKIE, cookie_secure, render
+from app.templating import (
+    CSRF_COOKIE,
+    SESSION_COOKIE,
+    cookie_secure,
+    render,
+    templates,
+)
 from db import auth_queries as aq
+from db.approval_rules import (
+    STEP_FOR_ROLE,
+    STEPS,
+    approved_steps,
+    open_steps,
+    reviewer_step,
+)
 
 LANDING_PAGE = "/about"  # where people go first, and after logging in
 router = APIRouter()
@@ -26,7 +39,20 @@ SESSION_HOURS = 8
 MIN_PASSWORD = 12
 MAX_PASSWORD = 128
 MAX_TEXT = 500  # note on a decision
-ROLES = ("Employee", "Department Head", "Legal", "Finance", "Admin")
+# Role stored in the database -> name shown on screen.
+ROLE_LABELS = {
+    "Employee": "Supervisor / User",
+    "Department Head": "Manager",
+    "VP": "VP",
+    "Biomed": "Biomed",
+    "IT": "IT",
+    "Facilities": "Facilities",
+    "Finance": "Budget / Finance",
+    "Legal": "Legal",
+    "Admin": "Super Admin",
+}
+templates.env.globals["role_labels"] = ROLE_LABELS
+templates.env.globals["reviewer_roles"] = tuple(STEP_FOR_ROLE)
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
@@ -287,8 +313,20 @@ def login_form(request: Request):
     return render(request, "login.html", {"email": ""})
 
 
-def _signed_in_response(token: str) -> RedirectResponse:
-    response = RedirectResponse(LANDING_PAGE, status_code=303)
+def _status_page(request: Request, found: dict):
+    """Where a request that is not approved stands, with any decline reason."""
+    decisions = {a["step"]: a for a in found["approvals"]}
+    declined = next((a for a in found["approvals"] if a["decision"] == "Denied"), None)
+    return render(
+        request,
+        "request_status.html",
+        {"steps": STEPS, "decisions": decisions, "declined": declined},
+        status_code=403,
+    )
+
+
+def _signed_in_response(token: str, location: str = LANDING_PAGE) -> RedirectResponse:
+    response = RedirectResponse(location, status_code=303)
     response.set_cookie(
         SESSION_COOKIE,
         token,
@@ -338,16 +376,14 @@ async def login(request: Request):
     stored = (user or {}).get("password_hash") or security.dummy_hash()
     waiting = None
     if user is None:
-        waiting = aq.get_pending_password_hash(email)
-        stored = waiting or stored
+        found = aq.get_latest_request(email)
+        if found and found["status"] != "Approved" and found["password_hash"]:
+            waiting = found
+            stored = found["password_hash"]
     password_ok = security.verify_password(password, stored)
     if waiting is not None and password_ok:
-        return render(
-            request,
-            "login.html",
-            {"email": email, "error": "Your request is waiting for Admin approval."},
-            status_code=403,
-        )
+        # Only someone who knows the password learns how the request is going.
+        return _status_page(request, waiting)
     if user is None or not user.get("password_hash") or not password_ok:
         throttle.record_failure(key)
         return render(
@@ -373,6 +409,8 @@ async def login(request: Request):
         hours=SESSION_HOURS
     )
     aq.create_session(user["user_id"], security.hash_token(token), expires)
+    if aq.mark_notified(email):
+        return _signed_in_response(token, LANDING_PAGE + "?approved=1")
     return _signed_in_response(token)
 
 
@@ -389,22 +427,25 @@ async def logout(request: Request):
     return response
 
 
-# --- Admin: decide on access requests ---------------------------------------
+# --- Approvals ---------------------------------------------------------------
 
 
-def _require_admin(user: dict) -> None:
-    if user["role"] != "Admin":
-        raise HTTPException(status_code=403)
-
-
-def _admin_page(request: Request, user: dict, error: str = "", status_code: int = 200):
+def _approvals_page(
+    request: Request, user: dict, error: str = "", status_code: int = 200
+):
+    """Reviewers see what is waiting for them. A Super Admin sees everything."""
+    is_admin = user["role"] == "Admin"
+    pending = aq.list_pending_requests()
+    for p in pending:
+        p["waiting_for"] = open_steps(approved_steps(p))
+        p["my_step"] = reviewer_step(user, p)
     return render(
         request,
-        "admin_users.html",
+        "approvals.html",
         {
-            "pending": aq.list_pending_requests(),
-            "decided": aq.list_decided_requests(),
-            "roles": ROLES,
+            "pending": [p for p in pending if is_admin or p["my_step"]],
+            "decided": aq.list_decided_requests() if is_admin else [],
+            "is_admin": is_admin,
             "error": error,
         },
         user=user,
@@ -412,54 +453,125 @@ def _admin_page(request: Request, user: dict, error: str = "", status_code: int 
     )
 
 
-@router.get("/admin/users")
-def access_requests(request: Request):
+def _require_reviewer(user: dict) -> None:
+    if user["role"] not in STEP_FOR_ROLE:
+        raise HTTPException(status_code=403)
+
+
+@router.get("/approvals")
+def approvals(request: Request):
     user = current_user(request)
     if user is None:
         return RedirectResponse("/login", status_code=303)
-    _require_admin(user)
-    return _admin_page(request, user)
+    if user["role"] != "Admin":
+        _require_reviewer(user)
+    return _approvals_page(request, user)
 
 
-@router.post("/admin/users/{request_id}/approve")
-async def approve(request: Request, request_id: int):
+async def _decide(request: Request, request_id: int, approve: bool):
     user = current_user(request)
     if user is None:
         return RedirectResponse("/login", status_code=303)
-    _require_admin(user)
-    form = await read_form(request)
-    role = form.get("role", "")
-    note = _text(form, "note")
-    if role not in ROLES:
-        raise HTTPException(status_code=400, detail="Unknown role.")
-    if len(note) > MAX_TEXT:
-        return _admin_page(request, user, "The note is too long.", 400)
-    if not aq.approve_request(request_id, role, user["email"], note):
-        return _admin_page(
-            request,
-            user,
-            "Not approved. The request was already decided, or that email "
-            "already has an account.",
-            409,
-        )
-    return RedirectResponse("/admin/users", status_code=303)
-
-
-@router.post("/admin/users/{request_id}/deny")
-async def deny(request: Request, request_id: int):
-    user = current_user(request)
-    if user is None:
-        return RedirectResponse("/login", status_code=303)
-    _require_admin(user)
+    _require_reviewer(user)
     form = await read_form(request)
     note = _text(form, "note")
-    if not 1 <= len(note) <= MAX_TEXT:
-        return _admin_page(
+    if len(note) > MAX_TEXT or (not approve and not note):
+        return _approvals_page(
             request,
             user,
-            f"To deny a request, give a reason (up to {MAX_TEXT} characters).",
+            f"To decline a request, give a reason (up to {MAX_TEXT} characters).",
             400,
         )
-    if not aq.deny_request(request_id, user["email"], note):
-        return _admin_page(request, user, "That request was already decided.", 409)
+    found = aq.get_request(request_id)
+    step = reviewer_step(user, found) if found else None
+    if step is None or not aq.record_decision(
+        request_id, step, approve, user["email"], note
+    ):
+        return _approvals_page(
+            request, user, "That request is not waiting for your decision.", 409
+        )
+    return RedirectResponse("/approvals", status_code=303)
+
+
+@router.post("/approvals/{request_id}/approve")
+async def approve(request: Request, request_id: int):
+    return await _decide(request, request_id, True)
+
+
+@router.post("/approvals/{request_id}/decline")
+async def decline(request: Request, request_id: int):
+    return await _decide(request, request_id, False)
+
+
+# --- Super Admin: users -------------------------------------------------------
+
+
+def _require_admin(user: dict) -> None:
+    if user["role"] != "Admin":
+        raise HTTPException(status_code=403)
+
+
+def _users_page(
+    request: Request, user: dict, errors: list[str] | None = None, status_code: int = 200
+):
+    return render(
+        request,
+        "admin_users.html",
+        {
+            "users": aq.list_users(),
+            "departments": aq.list_departments(),
+            "errors": errors,
+        },
+        user=user,
+        status_code=status_code,
+    )
+
+
+@router.get("/admin/users")
+def users(request: Request):
+    user = current_user(request)
+    if user is None:
+        return RedirectResponse("/login", status_code=303)
+    _require_admin(user)
+    return _users_page(request, user)
+
+
+@router.post("/admin/users")
+async def add_user(request: Request):
+    user = current_user(request)
+    if user is None:
+        return RedirectResponse("/login", status_code=303)
+    _require_admin(user)
+    form = await read_form(request)
+    email = form.get("email", "").strip().lower()
+    password = form.get("password", "")
+    role = form.get("role", "")
+    chosen = [
+        d["department_id"]
+        for d in aq.list_departments()
+        if f"dept_{d['department_id']}" in form
+    ]
+
+    errors = []
+    if not _EMAIL.match(email) or len(email) > 255:
+        errors.append("Enter a valid email address.")
+    if not MIN_PASSWORD <= len(password) <= MAX_PASSWORD:
+        errors.append(
+            f"Password must be {MIN_PASSWORD} to {MAX_PASSWORD} characters long."
+        )
+    if role not in ROLE_LABELS:
+        errors.append("Choose a role.")
+    elif role == "VP" and not chosen:
+        errors.append("Tick at least one department for a VP.")
+    elif role in ("Employee", "Department Head") and len(chosen) != 1:
+        errors.append("Tick exactly one department for this role.")
+    if errors:
+        return _users_page(request, user, errors, 400)
+
+    if role not in ("Employee", "Department Head", "VP"):
+        chosen = []  # these roles are not tied to a department
+    if not aq.create_user(email, role, chosen, security.hash_password(password)):
+        return _users_page(
+            request, user, ["That email already has an account or a request."], 409
+        )
     return RedirectResponse("/admin/users", status_code=303)

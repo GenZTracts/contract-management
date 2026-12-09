@@ -46,7 +46,7 @@ def test_visitor_sees_every_department_labelled_as_a_read_only_demo(demo, monkey
     text = visitor(monkeypatch).get("/contracts").text
     assert "Showing: All departments" in text and "Read-only demo" in text
     for hidden in (
-        "Approve users",
+        "Manage users",
         "Sign out",
         'href="/login"',
         'href="/signup"',
@@ -66,7 +66,8 @@ def test_visitor_sees_every_department_labelled_as_a_read_only_demo(demo, monkey
         "/admin/users",
         "/health",
         "/logout",
-        "/admin/users/1/approve",
+        "/approvals",
+        "/approvals/1/approve",
         "/nonexistent",
     ],
 )
@@ -81,7 +82,8 @@ def test_everything_else_is_refused_for_visitors(demo, monkeypatch, path):
         ("post", "/login"),
         ("post", "/signup"),
         ("post", "/logout"),
-        ("post", "/admin/users/1/approve"),
+        ("post", "/admin/users"),
+        ("post", "/approvals/1/approve"),
         ("post", "/contracts"),
         ("put", "/contracts"),
         ("delete", "/contracts"),
@@ -144,7 +146,7 @@ def test_the_laptop_keeps_full_access_in_demo_mode(demo, monkeypatch):
         assert c.get("/admin/users").status_code == 200
         assert c.get("/signup").status_code == 200
     text = c.get("/contracts").text
-    assert "Read-only demo" not in text and "Approve users" in text
+    assert "Read-only demo" not in text and "Manage users" in text
 
 
 # --- the switch itself is safe ----------------------------------------------

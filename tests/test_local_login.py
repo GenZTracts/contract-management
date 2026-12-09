@@ -64,7 +64,7 @@ def test_local_login_works_without_touching_the_database(no_database):
     assert (
         "Demo Admin" in page.text
         and "Sign out" in page.text
-        and "Approve users" in page.text
+        and "Manage users" in page.text
     )
 
 

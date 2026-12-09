@@ -1,6 +1,6 @@
--- 009_create_access_requests.sql
+-- 010_create_access_requests.sql
 -- Requests for access, and the record of who approved or denied each one.
--- (002 and 004 to 008 are used by other branches.)
+-- (002 and 004 to 009 are used by other branches.)
 -- Never edit this file after it has run; add a new numbered script instead.
 
 -- A users row is created only when a request is approved. password_hash is

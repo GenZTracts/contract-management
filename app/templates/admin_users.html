@@ -1,57 +1,50 @@
 {% extends "bank_base.html" %}
-{% block title %}Access requests - Gifford Contracts{% endblock %}
+{% block title %}Users - Gifford Contracts{% endblock %}
 {% block content %}
-<h1 class="h3 bank-title">Access requests</h1>
-<p class="bank-subtitle">Nobody can log in until you approve them and choose a role. A reason is required to deny.</p>
-{% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
-<div class="bank-card">
-  {% if pending %}
-  <table class="bank-table">
-    <thead><tr><th>Requester</th><th>Department</th><th>Submitted (UTC)</th><th>Decision</th></tr></thead>
-    <tbody>
-      {% for p in pending %}
-      <tr>
-        <td>{{ p.email }}</td>
-        <td>{{ p.department_name }}</td>
-        <td>{{ p.submitted_at.strftime("%Y-%m-%d %H:%M") }}</td>
-        <td>
-          <form method="post" action="/admin/users/{{ p.request_id }}/approve" class="approve-form">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <label for="role-{{ p.request_id }}" class="visually-hidden">Role for {{ p.email }}</label>
-            <select id="role-{{ p.request_id }}" name="role">
-              {% for r in roles %}<option value="{{ r }}"{% if r == "Employee" %} selected{% endif %}>{{ r }}</option>{% endfor %}
-            </select>
-            <label for="note-{{ p.request_id }}" class="visually-hidden">Note for {{ p.email }}</label>
-            <input id="note-{{ p.request_id }}" name="note" type="text" maxlength="500" placeholder="Note or reason">
-            <button type="submit" class="auth-button">Approve</button>
-            <button type="submit" class="auth-button" formaction="/admin/users/{{ p.request_id }}/deny">Deny</button>
-          </form>
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% else %}
-  <p class="bank-empty">No requests are waiting for approval.</p>
-  {% endif %}
-</div>
-{% if decided %}
-<h2 class="h5 bank-title mt-4">Recent decisions</h2>
-<div class="bank-card">
-  <table class="bank-table">
-    <thead><tr><th>Requester</th><th>Status</th><th>Decided by</th><th>Decided (UTC)</th><th>Note</th></tr></thead>
-    <tbody>
-      {% for d in decided %}
-      <tr>
-        <td>{{ d.email }}</td>
-        <td>{{ d.status }}</td>
-        <td>{{ d.decided_by }}</td>
-        <td>{{ d.decided_at.strftime("%Y-%m-%d %H:%M") }}</td>
-        <td>{{ d.decision_note or "" }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+<h1 class="h3 bank-title">Users</h1>
+<p class="bank-subtitle">Add Managers, VPs and reviewers here. People who sign up become Supervisor / User once everyone approves.</p>
+{% if errors %}
+<div class="alert alert-danger" role="alert">
+  <ul class="mb-0">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
 </div>
 {% endif %}
+<div class="auth-card bank-card">
+  <h2 class="h5 bank-title">Add a user</h2>
+  <form method="post" action="/admin/users" class="auth-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="email">Work email</label>
+    <input id="email" name="email" type="email" required maxlength="255" autocomplete="off">
+    <label for="password">Temporary password (12 or more characters)</label>
+    <input id="password" name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password">
+    <label for="role">Role</label>
+    <select id="role" name="role" required>
+      <option value="">Choose a role</option>
+      {% for value, label in role_labels.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+    </select>
+    <fieldset>
+      <legend class="h6">Departments (one for Supervisor / User or Manager, one or more for VP)</legend>
+      {% for d in departments %}
+      <div class="form-check">
+        <input class="form-check-input" type="checkbox" id="dept_{{ d.department_id }}" name="dept_{{ d.department_id }}" value="1">
+        <label class="form-check-label" for="dept_{{ d.department_id }}">{{ d.name }}</label>
+      </div>
+      {% endfor %}
+    </fieldset>
+    <button type="submit" class="auth-button">Add user</button>
+  </form>
+</div>
+<div class="bank-card mt-4">
+  <table class="bank-table">
+    <thead><tr><th>Email</th><th>Role</th><th>Departments</th></tr></thead>
+    <tbody>
+      {% for u in users %}
+      <tr>
+        <td>{{ u.email }}</td>
+        <td>{{ role_labels.get(u.role, u.role) }}</td>
+        <td>{{ u.department_names|join(", ") }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
 {% endblock %}
