@@ -1,5 +1,6 @@
 import re
 import sqlite3
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -7,12 +8,6 @@ from fastapi.testclient import TestClient
 
 from app import main
 from db import queries
-
-
-@pytest.fixture(autouse=True)
-def not_development(monkeypatch):
-    # A developer's .env must not switch the role picker on during other tests.
-    monkeypatch.delenv("APP_ENV", raising=False)
 
 
 def test_home_page_shows_row_read_from_database(monkeypatch):
@@ -95,11 +90,9 @@ def db(monkeypatch):
     db = sqlite3.connect(":memory:", check_same_thread=False)
     db.executescript("""
         CREATE TABLE departments (department_id INTEGER PRIMARY KEY, name TEXT);
-        CREATE TABLE users (user_id INTEGER PRIMARY KEY, display_name TEXT);
         CREATE TABLE contracts (contract_id INTEGER PRIMARY KEY, title TEXT,
             department_id INTEGER, created_by INTEGER, status TEXT, value REAL);
         INSERT INTO departments VALUES (1, 'Cardiology Test'), (2, 'Radiology Test');
-        INSERT INTO users VALUES (10, 'Synthetic Person');
         INSERT INTO contracts VALUES (1, 'Alpha Lease', 1, 10, 'Draft', 1),
             (2, 'Bravo Supplies', 1, 99, 'Draft', 2),
             (3, 'Charlie Service', 2, 99, 'Draft', 3);
@@ -199,32 +192,40 @@ def test_unknown_field_names_never_reach_the_sql(db):
     assert row(db, 1) == ("Alpha Lease", "Draft", 1)
 
 
-def pick(client, role, user_id=10, department_id=1):
-    data = {"role": role, "user_id": user_id, "department_id": department_id}
-    return client.post("/dev/role", data=data, follow_redirects=False)
-
-
-def test_role_picker_changes_what_the_home_page_lists(db, monkeypatch):
-    monkeypatch.setenv("APP_ENV", "development")
+def home_as(monkeypatch, user):
     monkeypatch.setattr(main, "get_first_department", lambda: None)
-    client = TestClient(main.app)
-    first = client.get("/").text
-    assert "Choose your role" in first and not re.search("Alpha|Bravo|Charlie", first)
-    expected = {
-        "Supervisor": {"Alpha"},
-        "Manager": {"Alpha", "Bravo"},
-        "Super Admin": {"Alpha", "Bravo", "Charlie"},
-    }
-    for role, names in expected.items():
-        assert pick(client, role).status_code == 303
-        page = client.get("/").text
-        assert set(re.findall("Alpha|Bravo|Charlie", page)) == names, role
-    assert pick(client, "Root").status_code == 400
+    monkeypatch.setattr(main, "current_user", lambda request: user)
+    return TestClient(main.app).get("/").text
 
 
-def test_role_picker_does_not_exist_outside_development(db, monkeypatch):
+def listed(page):
+    return set(re.findall("Alpha|Bravo|Charlie", page))
+
+
+def test_home_page_lists_only_the_logged_in_users_contracts(db, monkeypatch):
+    assert listed(home_as(monkeypatch, SUPERVISOR)) == {"Alpha"}
+    assert listed(home_as(monkeypatch, MANAGER)) == {"Alpha", "Bravo"}
+    assert listed(home_as(monkeypatch, VP)) == {"Charlie"}
+    assert listed(home_as(monkeypatch, SUPER_ADMIN)) == {"Alpha", "Bravo", "Charlie"}
+    page = home_as(monkeypatch, OUTSIDERS[1])
+    assert "does not have access" in page and not listed(page)
+    page = home_as(monkeypatch, None)
+    assert "Please log in" in page and not listed(page)
+
+
+def test_a_visitor_cannot_choose_a_role(db, monkeypatch):
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setitem(sys.modules, "app.auth", None)  # no login module
     monkeypatch.setattr(main, "get_first_department", lambda: None)
     client = TestClient(main.app, cookies={"dev_user": "3-10-1"})
-    assert pick(client, "Super Admin").status_code == 404
-    page = client.get("/").text
-    assert "Choose your role" not in page and "Alpha" not in page
+    page = client.get("/?role=Super+Admin&user_id=10&department_id=1").text
+    assert not listed(page) and "<select" not in page and "Please log in" in page
+    assert client.post("/dev/role", data={"role": "Super Admin"}).status_code == 404
+
+
+def test_the_user_comes_from_the_login_module(monkeypatch):
+    login = SimpleNamespace(current_user=lambda request: MANAGER)
+    monkeypatch.setitem(sys.modules, "app.auth", login)
+    assert main.current_user(None) == MANAGER
+    monkeypatch.setitem(sys.modules, "app.auth", None)
+    assert main.current_user(None) is None

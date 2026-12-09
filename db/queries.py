@@ -20,7 +20,6 @@ def get_first_department() -> dict | None:
 # --- Roles: what each may do ------------------------------------------------
 # Any role not listed here may do nothing and sees nothing.
 
-ROLES = ("Supervisor", "Manager", "VP", "Super Admin")
 PERMISSIONS = {
     "Supervisor": frozenset({"view", "upload"}),
     "Manager": frozenset({"view", "approve", "edit"}),
@@ -165,19 +164,3 @@ def approve_contract(user: dict | None, contract_id: int) -> bool:
     return _update_visible(
         user, contract_id, "status = 'Approved'", [], " AND status = 'Draft'"
     )
-
-
-def get_dev_picker_options() -> dict:
-    """People and departments offered by the development-only role picker."""
-    with get_connection() as conn:
-        cursor = conn.cursor()
-        users = cursor.execute(
-            "SELECT user_id, display_name FROM users ORDER BY display_name"
-        ).fetchall()
-        departments = cursor.execute(
-            "SELECT department_id, name FROM departments ORDER BY name"
-        ).fetchall()
-    return {
-        "users": [{"id": r.user_id, "name": r.display_name} for r in users],
-        "departments": [{"id": r.department_id, "name": r.name} for r in departments],
-    }

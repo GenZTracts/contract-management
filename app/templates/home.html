@@ -19,45 +19,20 @@
   </div>
 {% endif %}
 
-{% if dev %}
 <section class="app-card p-4 mt-4">
-  <h2 class="section-title">Choose your role</h2>
-  <form method="post" action="/dev/role" class="row g-3 align-items-end">
-    <div class="col-md-3">
-      <label class="form-label" for="role">Role</label>
-      <select class="form-select" id="role" name="role">
-        {% for r in dev.roles %}
-        <option{% if dev.user and dev.user.role == r %} selected{% endif %}>{{ r }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <div class="col-md-3">
-      <label class="form-label" for="user_id">Person</label>
-      <select class="form-select" id="user_id" name="user_id">
-        {% for u in dev.users %}
-        <option value="{{ u.id }}"{% if dev.user and dev.user.user_id == u.id %} selected{% endif %}>{{ u.name }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <div class="col-md-3">
-      <label class="form-label" for="department_id">Department</label>
-      <select class="form-select" id="department_id" name="department_id">
-        {% for d in dev.departments %}
-        <option value="{{ d.id }}"{% if dev.user and dev.user.department_id == d.id %} selected{% endif %}>{{ d.name }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <div class="col-md-3"><button class="btn btn-primary" type="submit">Use this role</button></div>
-  </form>
-
-  {% if dev.user %}
-  <p class="mt-3">A <strong>{{ dev.user.role }}</strong> can: <strong>{{ dev.allowed|join(", ") }}</strong>.
-    Contracts visible: <strong>{{ dev.contracts|length }}</strong>.</p>
-  {% if dev.contracts %}
+  <h2 class="section-title">Your contracts</h2>
+  {% if not user %}
+  <p class="warn-panel p-3 mb-0">Please log in to see your contracts.</p>
+  {% elif not allowed %}
+  <p class="warn-panel p-3 mb-0">Your role does not have access to contracts.</p>
+  {% else %}
+  <p>As a <strong>{{ user.role }}</strong> you can: <strong>{{ allowed|join(", ") }}</strong>.
+    Contracts visible: <strong>{{ contracts|length }}</strong>.</p>
+  {% if contracts %}
   <table class="table app-table">
     <thead><tr><th>Title</th><th>Department</th><th>Status</th></tr></thead>
     <tbody>
-      {% for c in dev.contracts %}
+      {% for c in contracts %}
       <tr><td>{{ c.title }}</td><td>{{ c.department }}</td><td>{{ c.status }}</td></tr>
       {% endfor %}
     </tbody>
@@ -65,5 +40,4 @@
   {% endif %}
   {% endif %}
 </section>
-{% endif %}
 {% endblock %}
