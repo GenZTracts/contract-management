@@ -12,9 +12,8 @@ from db import queries
 
 
 @pytest.fixture(autouse=True)
-def no_temporary_login(monkeypatch):
-    # A developer's .env must not log anyone in during tests.
-    monkeypatch.delenv("DEV_LOGIN_ROLE", raising=False)
+def ignore_local_settings(monkeypatch):
+    # A developer's .env must not change which PDF folder the tests use.
     monkeypatch.delenv("PDF_BASE_DIR", raising=False)
 
 
@@ -237,7 +236,7 @@ def test_a_visitor_cannot_choose_a_role(db, monkeypatch):
     monkeypatch.setitem(sys.modules, "app.auth", None)  # no login module
     monkeypatch.setattr(main, "get_first_department", lambda: None)
     client = TestClient(main.app, cookies={"dev_user": "3-10-1"})
-    page = client.get("/contracts?role=Super+Admin&user_id=10&department_id=1").text
+    page = client.get("/contracts?role=Super+Admin&as=Super+Admin&user_id=10").text
     assert not listed(page) and "<select" not in page and "Please log in" in page
     assert client.post("/dev/role", data={"role": "Super Admin"}).status_code == 404
 
@@ -248,77 +247,6 @@ def test_the_user_comes_from_the_login_module(monkeypatch):
     assert main.current_user(None) == MANAGER
     monkeypatch.setitem(sys.modules, "app.auth", None)
     assert main.current_user(None) is None
-
-
-def visit(monkeypatch, host="127.0.0.1", path="/contracts", **env):
-    monkeypatch.setitem(sys.modules, "app.auth", None)  # no login module
-    monkeypatch.setattr(main, "get_first_department", lambda: None)
-    env = {"APP_ENV": "development", "DEV_LOGIN_ROLE": "Manager", **env}
-    for name, value in {"DEV_LOGIN_DEPARTMENT_ID": "1", **env}.items():
-        monkeypatch.setenv(name, value)
-
-    async def from_host(scope, receive, send):
-        await main.app({**scope, "client": (host, 5000)}, receive, send)
-
-    return TestClient(from_host).get(path).text
-
-
-def test_temporary_login_uses_the_role_set_by_the_developer(db, monkeypatch):
-    page = visit(monkeypatch)
-    assert "Temporary development login" in page
-    assert listed(page) == {"Alpha", "Bravo"}
-
-
-@pytest.mark.parametrize(
-    "change",
-    [
-        {"APP_ENV": "production"},
-        {"APP_ENV": ""},
-        {"DEV_LOGIN_ROLE": ""},
-        {"host": "192.168.1.20"},  # another computer
-    ],
-)
-def test_temporary_login_is_off_everywhere_else(db, monkeypatch, change):
-    page = visit(monkeypatch, **change)
-    assert "Please log in" in page and not listed(page)
-
-
-def test_the_real_login_replaces_the_temporary_one(monkeypatch):
-    monkeypatch.setenv("APP_ENV", "development")
-    monkeypatch.setenv("DEV_LOGIN_ROLE", "Super Admin")
-    login = SimpleNamespace(current_user=lambda request: None)  # not logged in
-    monkeypatch.setitem(sys.modules, "app.auth", login)
-    assert main.current_user(None) is None
-
-
-def test_test_links_switch_the_temporary_role(db, monkeypatch):
-    page = visit(monkeypatch)
-    for link in ("Supervisor", "Manager", "VP", "Super%20Admin"):
-        assert f'href="/contracts?as={link}"' in page
-    page = visit(monkeypatch, path="/contracts?as=Super%20Admin")
-    assert listed(page) == {"Alpha", "Bravo", "Charlie"}
-    page = visit(monkeypatch, path="/contracts?as=Supervisor", DEV_LOGIN_USER_ID="10")
-    assert listed(page) == {"Alpha"}
-    assert listed(visit(monkeypatch, path="/contracts?as=Root")) == {"Alpha", "Bravo"}
-
-
-@pytest.mark.parametrize(
-    "change",
-    [{"APP_ENV": "production"}, {"DEV_LOGIN_ROLE": ""}, {"host": "192.168.1.20"}],
-)
-def test_test_links_do_nothing_outside_the_temporary_login(db, monkeypatch, change):
-    page = visit(monkeypatch, path="/contracts?as=Super%20Admin", **change)
-    assert "?as=" not in page and not listed(page)
-
-
-def test_test_links_cannot_override_the_real_login(db, monkeypatch):
-    monkeypatch.setenv("APP_ENV", "development")
-    monkeypatch.setenv("DEV_LOGIN_ROLE", "Manager")
-    login = SimpleNamespace(current_user=lambda request: SUPERVISOR)
-    monkeypatch.setitem(sys.modules, "app.auth", login)
-    monkeypatch.setattr(main, "get_first_department", lambda: None)
-    page = TestClient(main.app).get("/contracts?as=Super%20Admin").text
-    assert listed(page) == {"Alpha"} and "?as=" not in page
 
 
 # --- Contract PDFs -------------------------------------------------------------
@@ -379,11 +307,6 @@ def test_each_listed_contract_links_to_its_pdf(pdfs, monkeypatch):
     page = home_as(monkeypatch, MANAGER)
     assert 'href="/contracts/1/pdf"' in page and 'href="/contracts/2/pdf"' in page
     assert "/contracts/3/pdf" not in page
-
-
-def test_pdf_links_keep_the_test_role(pdfs, monkeypatch):
-    page = visit(monkeypatch, path="/contracts?as=Super%20Admin")
-    assert 'href="/contracts/3/pdf?as=Super%20Admin"' in page
 
 
 # --- Tabs, search and charts ----------------------------------------------------

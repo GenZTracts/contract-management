@@ -15,7 +15,6 @@ from fastapi.templating import Jinja2Templates
 
 from db.queries import (
     ACTIONS,
-    PERMISSIONS,
     can,
     get_contract,
     get_contracts,
@@ -30,43 +29,18 @@ templates = Jinja2Templates(directory=APP_DIR / "templates")
 log = logging.getLogger(__name__)
 
 
-def temporary_user(request: Request) -> dict | None:
-    """A stand-in login for development, used only while there is no login module.
-
-    Switched on in .env: needs APP_ENV=development and DEV_LOGIN_ROLE, and works
-    only from the computer running the app. While it is on, the test links on the
-    home page (?as=Manager) can change the role.
-    """
-    role = os.environ.get("DEV_LOGIN_ROLE")
-    if os.environ.get("APP_ENV") != "development" or not role:
-        return None
-    host = request.client.host if request.client else None
-    if host not in ("127.0.0.1", "::1"):
-        return None
-    if request.query_params.get("as") in PERMISSIONS:
-        role = request.query_params["as"]
-    user_id = os.environ.get("DEV_LOGIN_USER_ID", "")
-    department_id = os.environ.get("DEV_LOGIN_DEPARTMENT_ID", "")
-    return {
-        "role": role,
-        "user_id": int(user_id) if user_id.isdecimal() else None,
-        "department_id": int(department_id) if department_id.isdecimal() else None,
-        "is_temporary": True,
-    }
-
-
 def current_user(request: Request) -> dict | None:
     """The logged-in user, taken only from the login module (app/auth.py).
 
     The role comes from the user's account, never from anything the visitor can
-    choose. Until the login module is added, only temporary_user() applies.
+    choose. Until the login module is added, nobody is logged in.
     """
     try:
         from app.auth import current_user as logged_in_user
     except ModuleNotFoundError as error:
         if error.name != "app.auth":
             raise
-        return temporary_user(request)
+        return None
     return logged_in_user(request)
 
 
@@ -724,23 +698,18 @@ TABS.append(("dashboard", "Dashboard", "/dashboard"))
 
 def show_tab(request: Request, tab: str):
     user = current_user(request)
-    keep = {"as": user["role"]} if user and user.get("is_temporary") else {}
 
     def link(path: str, **params) -> str:
-        """A link that keeps the temporary test role while testing."""
-        query = urlencode({**keep, **params}, quote_via=quote)
+        query = urlencode(params, quote_via=quote)
         return f"{path}?{query}" if query else path
 
     context = {
         "tab": tab,
         "tabs": [(key, label, link(path)) for key, label, path in TABS],
         "link": link,
-        "keep": keep,
         "db_ok": True,
         "user": user,
         "allowed": [a for a in ACTIONS if can(user, a)],
-        "test_roles": list(PERMISSIONS),
-        "path": request.url.path,
         "contracts": [],
     }
     status_code = 200

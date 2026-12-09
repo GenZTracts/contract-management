@@ -750,8 +750,3 @@ a.stat-link:hover .money-card { box-shadow: var(--shadow-raised); }
 .heatmap { border-spacing: 2px; }
 .heatmap th { padding: 0.35rem 0.2rem; font-size: 0.72rem; }
 .heatmap td.hm { font-size: 0.72rem; padding: 0 0.15rem; }
-
-/* Role buttons inside the blue panel keep their own colours */
-.info-panel a.btn { text-decoration: none; }
-.info-panel a.btn-primary { color: #fff; }
-

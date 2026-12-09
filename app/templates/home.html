@@ -18,15 +18,6 @@
   <div class="alert alert-danger" role="alert">
     Cannot reach the database. Check DB_CONNECTION_STRING and that SQL Server is running.
   </div>
-{% elif user and user.is_temporary %}
-  <div class="info-panel p-3 mb-3">
-    <p class="mb-2">Temporary development login. The real login is not connected yet.</p>
-    <nav class="d-flex flex-wrap gap-2" aria-label="Test as a role">
-      {% for r in test_roles %}
-      <a class="btn btn-sm {{ 'btn-primary' if user.role == r else 'btn-outline-primary' }}" href="{{ path }}?as={{ r|urlencode }}">{{ r }}</a>
-      {% endfor %}
-    </nav>
-  </div>
 {% endif %}
 
 {% if not db_ok %}
@@ -67,7 +58,6 @@
 
   {% elif tab == "contracts" %}
   <form class="search-panel" method="get" action="/contracts" role="search">
-    {% for name, value in keep.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
     <input type="hidden" name="sort" value="{{ sort }}">
     <input type="hidden" name="dir" value="{{ dir }}">
     <div class="search-row">
