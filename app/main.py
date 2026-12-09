@@ -1,4 +1,5 @@
 import logging
+import os
 from pathlib import Path
 
 import pyodbc
@@ -16,18 +17,40 @@ templates = Jinja2Templates(directory=APP_DIR / "templates")
 log = logging.getLogger(__name__)
 
 
+def temporary_user(request: Request) -> dict | None:
+    """A stand-in login for development, used only while there is no login module.
+
+    Set in .env by the developer, never by the visitor. Needs APP_ENV=development
+    and DEV_LOGIN_ROLE, and works only from the computer running the app.
+    """
+    role = os.environ.get("DEV_LOGIN_ROLE")
+    if os.environ.get("APP_ENV") != "development" or not role:
+        return None
+    host = request.client.host if request.client else None
+    if host not in ("127.0.0.1", "::1"):
+        return None
+    user_id = os.environ.get("DEV_LOGIN_USER_ID", "")
+    department_id = os.environ.get("DEV_LOGIN_DEPARTMENT_ID", "")
+    return {
+        "role": role,
+        "user_id": int(user_id) if user_id.isdecimal() else None,
+        "department_id": int(department_id) if department_id.isdecimal() else None,
+        "is_temporary": True,
+    }
+
+
 def current_user(request: Request) -> dict | None:
     """The logged-in user, taken only from the login module (app/auth.py).
 
     The role comes from the user's account, never from anything the visitor can
-    choose. Until the login module is added, nobody is logged in.
+    choose. Until the login module is added, only temporary_user() applies.
     """
     try:
         from app.auth import current_user as logged_in_user
     except ModuleNotFoundError as error:
         if error.name != "app.auth":
             raise
-        return None
+        return temporary_user(request)
     return logged_in_user(request)
 
 

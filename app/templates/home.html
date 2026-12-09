@@ -21,6 +21,9 @@
 
 <section class="app-card p-4 mt-4">
   <h2 class="section-title">Your contracts</h2>
+  {% if user and user.is_temporary %}
+  <p class="info-panel p-3">Temporary development login. The real login is not connected yet.</p>
+  {% endif %}
   {% if not user %}
   <p class="warn-panel p-3 mb-0">Please log in to see your contracts.</p>
   {% elif not allowed %}

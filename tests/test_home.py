@@ -10,6 +10,12 @@ from app import main
 from db import queries
 
 
+@pytest.fixture(autouse=True)
+def no_temporary_login(monkeypatch):
+    # A developer's .env must not log anyone in during tests.
+    monkeypatch.delenv("DEV_LOGIN_ROLE", raising=False)
+
+
 def test_home_page_shows_row_read_from_database(monkeypatch):
     # Fake the query function so the test needs no SQL Server.
     monkeypatch.setattr(
@@ -228,4 +234,45 @@ def test_the_user_comes_from_the_login_module(monkeypatch):
     monkeypatch.setitem(sys.modules, "app.auth", login)
     assert main.current_user(None) == MANAGER
     monkeypatch.setitem(sys.modules, "app.auth", None)
+    assert main.current_user(None) is None
+
+
+def visit(monkeypatch, host="127.0.0.1", **env):
+    monkeypatch.setitem(sys.modules, "app.auth", None)  # no login module
+    monkeypatch.setattr(main, "get_first_department", lambda: None)
+    env = {"APP_ENV": "development", "DEV_LOGIN_ROLE": "Manager", **env}
+    for name, value in {"DEV_LOGIN_DEPARTMENT_ID": "1", **env}.items():
+        monkeypatch.setenv(name, value)
+
+    async def from_host(scope, receive, send):
+        await main.app({**scope, "client": (host, 5000)}, receive, send)
+
+    return TestClient(from_host).get("/").text
+
+
+def test_temporary_login_uses_the_role_set_by_the_developer(db, monkeypatch):
+    page = visit(monkeypatch)
+    assert "Temporary development login" in page
+    assert listed(page) == {"Alpha", "Bravo"}
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"APP_ENV": "production"},
+        {"APP_ENV": ""},
+        {"DEV_LOGIN_ROLE": ""},
+        {"host": "192.168.1.20"},  # another computer
+    ],
+)
+def test_temporary_login_is_off_everywhere_else(db, monkeypatch, change):
+    page = visit(monkeypatch, **change)
+    assert "Please log in" in page and not listed(page)
+
+
+def test_the_real_login_replaces_the_temporary_one(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("DEV_LOGIN_ROLE", "Super Admin")
+    login = SimpleNamespace(current_user=lambda request: None)  # not logged in
+    monkeypatch.setitem(sys.modules, "app.auth", login)
     assert main.current_user(None) is None
