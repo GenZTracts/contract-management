@@ -9,6 +9,9 @@
   {% elif tab == "home" %}
   <h1>Every agreement, easy to find and easy to follow.</h1>
   <p>See who each contract is with, what it is worth, and how many days are left before it ends.</p>
+  {% elif tab == "stats" %}
+  <h1>Statistics</h1>
+  <p>How the contracts are spread across departments and over time.</p>
   {% elif tab == "contracts" %}
   <h1>Contracts</h1>
   <p>Search, filter and sort your contracts, and open each PDF.</p>
@@ -224,6 +227,10 @@
     </div>
   </section>
   {% endif %}
+
+  {% elif tab == "stats" %}
+  {% if stats.total_count == 0 %}<p class="warn-panel p-3">There are no approved contracts yet, so there is nothing to chart.</p>
+  {% else %}{% include "_stats.html" %}{% endif %}
 
   {% else %}
   {% if role_dashboard %}

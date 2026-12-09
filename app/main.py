@@ -17,7 +17,9 @@ from app import auth
 from app.auth import current_user
 from app.dashboard import build_dashboard as build_role_dashboard
 from app.home_summary import build_summary
+from app.stats_view import build_stats
 from app.templating import render
+from db import auth_queries
 from db.queries import (
     ACTIONS,
     can,
@@ -684,6 +686,7 @@ def build_dashboard(contracts: list[dict], as_of: date) -> dict | None:
 
 TABS = [("home", "Home", "/"), ("contracts", "Contracts", "/contracts")]
 TABS.append(("dashboard", "Dashboard", "/dashboard"))
+TABS.append(("stats", "Statistics", "/stats"))
 
 
 def show_tab(request: Request, tab: str):
@@ -696,10 +699,17 @@ def show_tab(request: Request, tab: str):
         return f"{path}?{query}" if query else path
 
     allowed_actions = [a for a in ACTIONS if can(user, a)]
+    new_requests = 0
+    if user["role"] == "User Admin":  # the badge in the header
+        try:
+            new_requests = len(auth_queries.list_pending_requests())
+        except (pyodbc.Error, RuntimeError):
+            log.exception("Could not count account requests")
     context = {
         "tab": tab,
         "tabs": [(key, label, link(path)) for key, label, path in TABS if allowed_actions],
         "link": link,
+        "new_access_requests": new_requests,
         "just_approved": request.query_params.get("approved") == "1",
         "db_ok": True,
         "user": user,
@@ -755,6 +765,16 @@ def show_tab(request: Request, tab: str):
                 search_contracts(contracts, filters), sort, direction
             ),
         )
+    if tab == "stats":
+        # rakesh's statistics count approved contracts only (a Draft has not been agreed yet).
+        rows = [
+            {**c, "value": Decimal(str(c["value"]))}
+            for c in complete
+            if c["status"] != "Draft" and c["start_date"] and c["end_date"]
+        ]
+        context["stats"] = build_stats(rows, today(), request.query_params.get("metric"))
+        context["today"] = today()
+
     if tab == "dashboard":
         usable = [c for c in complete if c["value"] > 0 and c["vendor"]]
         context["dash"] = build_dashboard(usable, today())
@@ -787,6 +807,11 @@ def home(request: Request):
 @app.get("/contracts")
 def contracts_tab(request: Request):
     return show_tab(request, "contracts")
+
+
+@app.get("/stats")
+def stats_tab(request: Request):
+    return show_tab(request, "stats")
 
 
 @app.get("/dashboard")

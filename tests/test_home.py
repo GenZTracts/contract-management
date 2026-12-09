@@ -548,3 +548,35 @@ def test_home_summary_functions():
     assert [u["status"] for u in summary["upcoming"]] == ["Coming due", "Active"]  # soonest first, none expired
     assert pending_approval(rows)["count"] == 1
     assert build_summary([])["total_value"] == "$0"
+
+
+# --- rakesh's Statistics tab --------------------------------------------------------
+
+
+def test_statistics_tab_counts_only_approved_contracts(detailed, monkeypatch):
+    detailed.execute("UPDATE contracts SET status = 'Approved' WHERE contract_id IN (1, 3)")  # 2 stays a Draft
+    page = open_page(monkeypatch, CONTRACT_ADMIN, "/stats")
+    assert "Contract statistics" in page and "2 contracts across 2 departments" in page
+    assert "$400 in total value" in page  # 100 + 300, not the Draft's 200
+    assert '<svg' in page and "<script" not in page
+    assert page.count('aria-current="page"') == 1
+
+
+def test_statistics_can_switch_between_count_and_value(detailed, monkeypatch):
+    detailed.execute("UPDATE contracts SET status = 'Approved'")
+    def page(path):  # every page carries a fresh random form token; leave it out
+        return re.sub(r'name="csrf_token" value="[^"]*"', "", open_page(monkeypatch, CONTRACT_ADMIN, path))
+
+    by_count, by_value = page("/stats"), page("/stats?metric=spend")
+    assert by_count != by_value and "Total value" in by_value
+    assert page("/stats?metric=junk") == by_count  # unknown values are ignored
+
+
+def test_statistics_only_cover_what_the_role_may_see(detailed, monkeypatch):
+    detailed.execute("UPDATE contracts SET status = 'Approved'")
+    page = open_page(monkeypatch, VP, "/stats")  # the VP sees Radiology only: Rosewood, $300
+    assert "1 contracts across 1 departments" in page and "Cardiology Test" not in page
+
+
+def test_statistics_with_nothing_approved_says_so(detailed, monkeypatch):
+    assert "nothing to chart" in open_page(monkeypatch, CONTRACT_ADMIN, "/stats")

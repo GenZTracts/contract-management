@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', path='css/banking.css') }}">
   {% if tab == "dashboard" %}<link rel="stylesheet" href="{{ url_for('static', path='css/dashboard.css') }}">{% endif %}
+  {% if tab == "stats" %}<link rel="stylesheet" href="{{ url_for('static', path='css/stats.css') }}">{% endif %}
 </head>
 <body>
   <header class="app-header">
@@ -27,26 +28,37 @@
         {% endfor %}
       </nav>
       {% endif %}
+      {# Aditi's header: user icon, name and role, a Sign out button. #}
       <nav class="app-nav" aria-label="Account">
-        {% if user %}
-        <span class="bar-user">{{ user.display_name }} &middot; {{ role_labels.get(user.role, user.role) }}</span>
-        {% endif %}
         {% if user and user.role == "User Admin" %}
-        <a href="/approvals">Account requests</a>
+        {% set n = new_access_requests or 0 %}
+        <a href="/approvals">Account requests
+          <span class="{{ 'due-badge due-30' if n else 'dept-count' }}" title="New access requests: {{ n }}"><span class="visually-hidden">New access requests:</span> {{ n }}</span>
+        </a>
         <a href="/admin/users">Manage users</a>
         {% endif %}
-        {% if user %}
-        <form method="post" action="/logout" class="bar-form">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button type="submit" class="bar-link">Sign out</button>
-        </form>
-        {% endif %}
       </nav>
+      {% if user %}
+      <div class="app-user">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M6.2 18.5c1.2-2.2 3.3-3.5 5.8-3.5s4.6 1.3 5.8 3.5"/>
+        </svg>
+        <span><span class="app-user-name">{{ user.display_name }}</span><br><span class="app-user-role">{{ role_labels.get(user.role, user.role) }}</span></span>
+        <form class="app-logout" method="post" action="/logout">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="btn btn-outline-light btn-sm">Sign out</button>
+        </form>
+      </div>
+      {% endif %}
       </div>
     </div>
   </header>
   <main class="container app-main">
     {% block content %}{% endblock %}
   </main>
+  <footer class="container pb-4 text-muted small">
+    Gifford Health Care &middot; Contract Management &middot; <a href="/">Home</a>
+  </footer>
 </body>
 </html>
