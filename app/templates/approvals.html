@@ -3,7 +3,7 @@
 {% block content %}
 <h1 class="h3 bank-title">Account requests</h1>
 <p class="bank-subtitle">Nobody can log in until you approve them and choose a role. A reason is required to decline.</p>
-{% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+{% if error %}<div class="error-panel mb-3" role="alert">{{ error }}</div>{% endif %}
 <div class="bank-card">
   {% if pending %}
   <table class="bank-table">
@@ -23,8 +23,8 @@
             </select>
             <label for="note-{{ p.request_id }}" class="visually-hidden">Note for {{ p.email }}</label>
             <input id="note-{{ p.request_id }}" name="note" type="text" maxlength="500" placeholder="Note or reason">
-            <button type="submit" class="auth-button">Approve</button>
-            <button type="submit" class="auth-button" formaction="/approvals/{{ p.request_id }}/decline">Decline</button>
+            <button type="submit" class="auth-button btn btn-primary">Approve</button>
+            <button type="submit" class="auth-button btn btn-outline-danger" formaction="/approvals/{{ p.request_id }}/decline">Decline</button>
             <details>
               <summary>More departments (VP only)</summary>
               {% for d in departments if d.department_id != p.department_id %}

@@ -4,7 +4,7 @@
 <h1 class="h3 bank-title">Users</h1>
 <p class="bank-subtitle">Add a user directly here. People who sign up themselves appear under Account requests.</p>
 {% if errors %}
-<div class="alert alert-danger" role="alert">
+<div class="error-panel mb-3" role="alert">
   <ul class="mb-0">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
 </div>
 {% endif %}
@@ -30,7 +30,7 @@
       </div>
       {% endfor %}
     </fieldset>
-    <button type="submit" class="auth-button">Add user</button>
+    <button type="submit" class="auth-button btn btn-primary">Add user</button>
   </form>
 </div>
 <div class="bank-card mt-4">

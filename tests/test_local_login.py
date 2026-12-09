@@ -156,7 +156,7 @@ def test_gifford_logos_are_served_and_used(no_database):
     assert white.status_code == 200 and "<svg" in white.text
     assert "<script" not in white.text.lower()
     page = c.get("/login").text
-    assert "img/gifford-logo.png" in page and "img/gifford-logo-white.svg" in page
+    assert "img/gifford-logo-white.png" in page and "img/gifford-logo-white.svg" in page
     assert '<span class="wordmark">Contracts</span>' in page
 
 

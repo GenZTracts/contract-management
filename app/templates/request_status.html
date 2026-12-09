@@ -4,7 +4,7 @@
 <div class="auth-card bank-card">
   {% if declined %}
   <h1 class="h4 bank-title">Your account request was declined</h1>
-  <div class="alert alert-danger" role="alert">Reason: {{ reason }}</div>
+  <div class="error-panel mb-3" role="alert">Reason: {{ reason }}</div>
   <p class="auth-alt"><a href="/signup">Sign up again</a></p>
   {% else %}
   <h1 class="h4 bank-title">Your request is waiting for approval</h1>

@@ -5,14 +5,14 @@ from decimal import Decimal
 
 # Distinct, readable on white. Cycles if there are more departments than colors.
 PALETTE = [
-    "#0b2545",
-    "#13808a",
-    "#c9a227",
-    "#6f8fb0",
-    "#b5543c",
-    "#7a9e7e",
-    "#8a6fa8",
-    "#9aa5b1",
+    "#005f2f",
+    "#98c043",
+    "#b7791f",
+    "#2f6db3",
+    "#b3261e",
+    "#3c4442",
+    "#2e8b57",
+    "#8a9590",
 ]
 CX = CY = 100
 R = 90
@@ -75,7 +75,7 @@ SC_PLOT_H = SC_H - SC_TOP - SC_BOTTOM
 # Value axis is logarithmic because contract values span $18K to $2.4M.
 SC_Y_MIN, SC_Y_MAX = 10_000, 3_000_000
 SC_Y_TICKS = ((10_000, "$10K"), (100_000, "$100K"), (1_000_000, "$1M"))
-STATUS_COLORS = {"Active": "#2e7d4f", "Expiring": "#c9a227", "Expired": "#b5543c"}
+STATUS_COLORS = {"Active": "#2e8b57", "Expiring": "#b7791f", "Expired": "#b3261e"}
 STATUS_SHAPES = {"Active": "circle", "Expiring": "diamond", "Expired": "square"}
 
 

@@ -5,7 +5,7 @@
   <h1 class="h4 bank-title">Sign up</h1>
   <p class="bank-subtitle">An Admin reviews each request and chooses your role. You can log in once you are approved.</p>
   {% if errors %}
-  <div class="alert alert-danger" role="alert">
+  <div class="error-panel mb-3" role="alert">
     <ul class="mb-0">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
   </div>
   {% endif %}
@@ -24,7 +24,7 @@
       <option value="{{ d.department_id }}"{% if form.department_id == d.department_id|string %} selected{% endif %}>{{ d.name }}</option>
       {% endfor %}
     </select>
-    <button type="submit" class="auth-button">Create account</button>
+    <button type="submit" class="auth-button btn btn-primary">Create account</button>
   </form>
   <p class="auth-alt">Already have an account? <a href="/login">Log in</a></p>
 </div>
