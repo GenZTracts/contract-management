@@ -101,8 +101,8 @@ def get_contracts(user: dict | None) -> list[dict]:
             "title": r.title,
             "status": r.status,
             "department": r.department,
-            # Not every database has this column yet.
-            "pdf_path": getattr(r, "pdf_path", None),
+            # Not every database has these columns yet.
+            **{name: getattr(r, name, None) for name in DETAIL_COLUMNS},
         }
         for r in rows
     ]

@@ -1,6 +1,7 @@
 import re
 import sqlite3
 import sys
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
@@ -70,7 +71,11 @@ class Cursor:
 
     def _row(self, row):
         names = [c[0] for c in self._cursor.description]
-        return SimpleNamespace(**dict(zip(names, row)))
+        values = dict(zip(names, row))
+        for name in ("start_date", "end_date"):
+            if values.get(name):
+                values[name] = date.fromisoformat(values[name])
+        return SimpleNamespace(**values)
 
     def fetchall(self):
         return [self._row(r) for r in self._cursor.fetchall()]
@@ -209,7 +214,7 @@ def test_unknown_field_names_never_reach_the_sql(db):
 def home_as(monkeypatch, user):
     monkeypatch.setattr(main, "get_first_department", lambda: None)
     monkeypatch.setattr(main, "current_user", lambda request: user)
-    return TestClient(main.app).get("/").text
+    return TestClient(main.app).get("/contracts").text
 
 
 def listed(page):
@@ -232,7 +237,7 @@ def test_a_visitor_cannot_choose_a_role(db, monkeypatch):
     monkeypatch.setitem(sys.modules, "app.auth", None)  # no login module
     monkeypatch.setattr(main, "get_first_department", lambda: None)
     client = TestClient(main.app, cookies={"dev_user": "3-10-1"})
-    page = client.get("/?role=Super+Admin&user_id=10&department_id=1").text
+    page = client.get("/contracts?role=Super+Admin&user_id=10&department_id=1").text
     assert not listed(page) and "<select" not in page and "Please log in" in page
     assert client.post("/dev/role", data={"role": "Super Admin"}).status_code == 404
 
@@ -245,7 +250,7 @@ def test_the_user_comes_from_the_login_module(monkeypatch):
     assert main.current_user(None) is None
 
 
-def visit(monkeypatch, host="127.0.0.1", path="/", **env):
+def visit(monkeypatch, host="127.0.0.1", path="/contracts", **env):
     monkeypatch.setitem(sys.modules, "app.auth", None)  # no login module
     monkeypatch.setattr(main, "get_first_department", lambda: None)
     env = {"APP_ENV": "development", "DEV_LOGIN_ROLE": "Manager", **env}
@@ -289,12 +294,12 @@ def test_the_real_login_replaces_the_temporary_one(monkeypatch):
 def test_test_links_switch_the_temporary_role(db, monkeypatch):
     page = visit(monkeypatch)
     for link in ("Supervisor", "Manager", "VP", "Super%20Admin"):
-        assert f'href="/?as={link}"' in page
-    page = visit(monkeypatch, path="/?as=Super%20Admin")
+        assert f'href="/contracts?as={link}"' in page
+    page = visit(monkeypatch, path="/contracts?as=Super%20Admin")
     assert listed(page) == {"Alpha", "Bravo", "Charlie"}
-    page = visit(monkeypatch, path="/?as=Supervisor", DEV_LOGIN_USER_ID="10")
+    page = visit(monkeypatch, path="/contracts?as=Supervisor", DEV_LOGIN_USER_ID="10")
     assert listed(page) == {"Alpha"}
-    assert listed(visit(monkeypatch, path="/?as=Root")) == {"Alpha", "Bravo"}
+    assert listed(visit(monkeypatch, path="/contracts?as=Root")) == {"Alpha", "Bravo"}
 
 
 @pytest.mark.parametrize(
@@ -302,7 +307,7 @@ def test_test_links_switch_the_temporary_role(db, monkeypatch):
     [{"APP_ENV": "production"}, {"DEV_LOGIN_ROLE": ""}, {"host": "192.168.1.20"}],
 )
 def test_test_links_do_nothing_outside_the_temporary_login(db, monkeypatch, change):
-    page = visit(monkeypatch, path="/?as=Super%20Admin", **change)
+    page = visit(monkeypatch, path="/contracts?as=Super%20Admin", **change)
     assert "?as=" not in page and not listed(page)
 
 
@@ -312,7 +317,7 @@ def test_test_links_cannot_override_the_real_login(db, monkeypatch):
     login = SimpleNamespace(current_user=lambda request: SUPERVISOR)
     monkeypatch.setitem(sys.modules, "app.auth", login)
     monkeypatch.setattr(main, "get_first_department", lambda: None)
-    page = TestClient(main.app).get("/?as=Super%20Admin").text
+    page = TestClient(main.app).get("/contracts?as=Super%20Admin").text
     assert listed(page) == {"Alpha"} and "?as=" not in page
 
 
@@ -377,5 +382,118 @@ def test_each_listed_contract_links_to_its_pdf(pdfs, monkeypatch):
 
 
 def test_pdf_links_keep_the_test_role(pdfs, monkeypatch):
-    page = visit(monkeypatch, path="/?as=Super%20Admin")
+    page = visit(monkeypatch, path="/contracts?as=Super%20Admin")
     assert 'href="/contracts/3/pdf?as=Super%20Admin"' in page
+
+
+# --- Tabs, search and charts ----------------------------------------------------
+
+VENDORS = "Pinewood|Quartz|Rosewood"
+
+
+@pytest.fixture
+def detailed(db, monkeypatch):
+    """The three contracts with the details the list and charts use."""
+    for column in ("counterparty", "contract_type", "start_date", "end_date"):
+        db.execute(f"ALTER TABLE contracts ADD COLUMN {column} TEXT")
+    rows = [
+        (1, "Pinewood Co", "supplies", "2025-01-01", "2026-01-31", 100),
+        (2, "Quartz Co", "consulting", "2025-01-01", "2026-12-20", 200),
+        (3, "Rosewood Co", "maintenance", "2025-01-01", "2030-01-01", 300),
+    ]
+    for contract_id, *values in rows:
+        db.execute(
+            "UPDATE contracts SET counterparty = ?, contract_type = ?,"
+            " start_date = ?, end_date = ?, value = ? WHERE contract_id = ?",
+            (*values, contract_id),
+        )
+    monkeypatch.setattr(main, "today", lambda: date(2026, 12, 8))
+    monkeypatch.setattr(main, "get_first_department", lambda: None)
+    return db
+
+
+def open_page(monkeypatch, user, path):
+    monkeypatch.setattr(main, "current_user", lambda request: user)
+    response = TestClient(main.app).get(path)
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    return response.text
+
+
+def vendors(page):
+    return set(re.findall(VENDORS, page))
+
+
+@pytest.mark.parametrize("path", ["/", "/contracts", "/dashboard"])
+def test_every_page_has_the_three_tabs_and_no_javascript(detailed, monkeypatch, path):
+    page = open_page(monkeypatch, MANAGER, path)
+    for href in ('href="/"', 'href="/contracts"', 'href="/dashboard"'):
+        assert href in page
+    assert page.count('aria-current="page"') == 1
+    assert "<script" not in page
+
+
+@pytest.mark.parametrize(
+    "user,allowed",
+    [
+        (SUPERVISOR, {"Pinewood"}),
+        (MANAGER, {"Pinewood", "Quartz"}),
+        (VP, {"Rosewood"}),
+        (SUPER_ADMIN, {"Pinewood", "Quartz", "Rosewood"}),
+        (None, set()),
+        (OUTSIDERS[1], set()),
+    ],
+)
+def test_no_tab_or_search_shows_more_than_the_role_allows(
+    detailed, monkeypatch, user, allowed
+):
+    for path in (
+        "/",
+        "/contracts",
+        "/dashboard",
+        "/contracts?q=Co",
+        "/contracts?department=Radiology+Test",
+        "/contracts?status=ok",
+    ):
+        assert vendors(open_page(monkeypatch, user, path)) <= allowed, path
+    assert vendors(open_page(monkeypatch, user, "/contracts")) == allowed
+    assert vendors(open_page(monkeypatch, user, "/dashboard")) == allowed
+
+
+def test_search_filters_and_sorting(detailed, monkeypatch):
+    def rows(query):
+        page = open_page(monkeypatch, SUPER_ADMIN, "/contracts" + query)
+        if "<tbody>" not in page:
+            return []
+        return re.findall(VENDORS, page.split("<tbody>")[1])
+
+    assert rows("") == ["Pinewood", "Quartz", "Rosewood"]  # soonest end first
+    assert rows("?sort=value&dir=desc") == ["Rosewood", "Quartz", "Pinewood"]
+    assert rows("?q=quartz") == ["Quartz"]
+    assert rows("?contract_type=maintenance") == ["Rosewood"]
+    assert rows("?status=expired") == ["Pinewood"]
+    assert rows("?status=soon") == ["Quartz"]
+    assert rows("?q=zzz") == []
+
+
+def test_dashboard_draws_the_charts(detailed, monkeypatch):
+    page = open_page(monkeypatch, SUPER_ADMIN, "/dashboard")
+    for heading in (
+        "Contracts by status",
+        "Value by contract type",
+        "Contracts ending each year",
+        "Biggest contracts",
+        "Contracts in force over time",
+        "Value in force over time",
+        "Time left against value",
+        "Where the value sits",
+        "Contract value by department",
+    ):
+        assert heading in page
+    assert page.count("<svg") >= 8
+
+
+def test_dashboard_copes_with_one_contract_or_none(detailed, monkeypatch):
+    assert "Biggest contracts" in open_page(monkeypatch, VP, "/dashboard")
+    nobody = {**SUPERVISOR, "user_id": 555}
+    assert "nothing to chart" in open_page(monkeypatch, nobody, "/dashboard")

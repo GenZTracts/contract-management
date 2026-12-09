@@ -13,7 +13,17 @@
 <body>
   <header class="app-header">
     <div class="container app-header-inner">
-      <a class="app-brand" href="/">Hospital Contract Management</a>
+      <div class="app-brand-group">
+        <a class="app-logo" href="/"><img src="{{ url_for('static', path='img/gifford-logo-white.png') }}" alt="Gifford Health Care"></a>
+        <a class="app-brand" href="/">Hospital Contract Management</a>
+      </div>
+      {% if tabs %}
+      <nav class="app-nav" aria-label="Main">
+        {% for key, label, href in tabs %}
+        <a href="{{ href }}"{% if key == tab %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+      {% endif %}
     </div>
   </header>
   <main class="container app-main">
