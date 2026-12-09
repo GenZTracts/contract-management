@@ -208,7 +208,8 @@ def test_role_picker_changes_what_the_home_page_lists(db, monkeypatch):
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setattr(main, "get_first_department", lambda: None)
     client = TestClient(main.app)
-    assert not re.search("Alpha|Bravo|Charlie", client.get("/").text)
+    first = client.get("/").text
+    assert "Choose your role" in first and not re.search("Alpha|Bravo|Charlie", first)
     expected = {
         "Supervisor": {"Alpha"},
         "Manager": {"Alpha", "Bravo"},
@@ -226,4 +227,4 @@ def test_role_picker_does_not_exist_outside_development(db, monkeypatch):
     client = TestClient(main.app, cookies={"dev_user": "3-10-1"})
     assert pick(client, "Super Admin").status_code == 404
     page = client.get("/").text
-    assert "Role picker" not in page and "Alpha" not in page
+    assert "Choose your role" not in page and "Alpha" not in page
