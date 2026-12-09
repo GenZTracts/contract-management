@@ -1,26 +1,31 @@
 {% extends "bank_base.html" %}
-{% block title %}Approve users - Gifford Contracts{% endblock %}
+{% block title %}Access requests - Gifford Contracts{% endblock %}
 {% block content %}
-<h1 class="h3 bank-title">Approve new users</h1>
-<p class="bank-subtitle">New accounts cannot log in until you approve them and choose a role.</p>
+<h1 class="h3 bank-title">Access requests</h1>
+<p class="bank-subtitle">Nobody can log in until you approve them and choose a role. A reason is required to deny.</p>
+{% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
 <div class="bank-card">
   {% if pending %}
   <table class="bank-table">
-    <thead><tr><th>Name</th><th>Email</th><th>Department</th><th>Role</th><th></th></tr></thead>
+    <thead><tr><th>Requester</th><th>Department</th><th>Reason</th><th>Submitted (UTC)</th><th>Decision</th></tr></thead>
     <tbody>
       {% for p in pending %}
       <tr>
-        <td>{{ p.display_name }}</td>
-        <td>{{ p.email }}</td>
-        <td>{{ p.department_name or "None" }}</td>
-        <td colspan="2">
-          <form method="post" action="/admin/users/{{ p.user_id }}/approve" class="approve-form">
+        <td>{{ p.display_name }}<br>{{ p.email }}</td>
+        <td>{{ p.department_name }}</td>
+        <td>{{ p.reason }}</td>
+        <td>{{ p.submitted_at.strftime("%Y-%m-%d %H:%M") }}</td>
+        <td>
+          <form method="post" action="/admin/users/{{ p.request_id }}/approve" class="approve-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <label for="role-{{ p.user_id }}" class="visually-hidden">Role for {{ p.display_name }}</label>
-            <select id="role-{{ p.user_id }}" name="role">
+            <label for="role-{{ p.request_id }}" class="visually-hidden">Role for {{ p.display_name }}</label>
+            <select id="role-{{ p.request_id }}" name="role">
               {% for r in roles %}<option value="{{ r }}"{% if r == "Employee" %} selected{% endif %}>{{ r }}</option>{% endfor %}
             </select>
+            <label for="note-{{ p.request_id }}" class="visually-hidden">Note for {{ p.display_name }}</label>
+            <input id="note-{{ p.request_id }}" name="note" type="text" maxlength="500" placeholder="Note or reason">
             <button type="submit" class="auth-button">Approve</button>
+            <button type="submit" class="auth-button" formaction="/admin/users/{{ p.request_id }}/deny">Deny</button>
           </form>
         </td>
       </tr>
@@ -28,7 +33,26 @@
     </tbody>
   </table>
   {% else %}
-  <p class="bank-empty">No accounts are waiting for approval.</p>
+  <p class="bank-empty">No requests are waiting for approval.</p>
   {% endif %}
 </div>
+{% if decided %}
+<h2 class="h5 bank-title mt-4">Recent decisions</h2>
+<div class="bank-card">
+  <table class="bank-table">
+    <thead><tr><th>Requester</th><th>Status</th><th>Decided by</th><th>Decided (UTC)</th><th>Note</th></tr></thead>
+    <tbody>
+      {% for d in decided %}
+      <tr>
+        <td>{{ d.display_name }}<br>{{ d.email }}</td>
+        <td>{{ d.status }}</td>
+        <td>{{ d.decided_by }}</td>
+        <td>{{ d.decided_at.strftime("%Y-%m-%d %H:%M") }}</td>
+        <td>{{ d.decision_note or "" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
 {% endblock %}

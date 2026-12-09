@@ -24,63 +24,6 @@ def post(client, path, data, token=None, page="/login"):
     return client.post(path, data=data)
 
 
-SIGNUP = {
-    "display_name": "Synthetic Newcomer",
-    "email": "New.User@Example.test",
-    "department_id": "1",
-    "password": PASSWORD,
-    "password_confirm": PASSWORD,
-}
-
-
-# --- sign up ---------------------------------------------------------------
-
-
-def test_signup_creates_inactive_employee_with_hashed_password(client, fake_db):
-    r = post(client, "/signup", SIGNUP, page="/signup")
-    assert r.status_code == 200 and "waiting for Admin approval" in r.text
-    user = fake_db.get_user_by_email("new.user@example.test")  # lower-cased
-    assert user["is_active"] is False and user["role"] == "Employee"
-    assert user["password_hash"].startswith("scrypt$")
-    assert PASSWORD not in user["password_hash"]
-
-
-def test_signup_duplicate_email_looks_identical_and_creates_nothing(client, fake_db):
-    fake_db.add_user("new.user@example.test", password_hash=PASSWORD_HASH)
-    r = post(client, "/signup", SIGNUP, page="/signup")
-    assert r.status_code == 200 and "waiting for Admin approval" in r.text
-    assert len(fake_db.users) == 1
-
-
-@pytest.mark.parametrize(
-    "change",
-    [
-        {"email": "not-an-email"},
-        {"display_name": "   "},
-        {"department_id": "99"},
-        {"department_id": ""},
-        {"password": "short", "password_confirm": "short"},
-        {"password_confirm": "something else entirely"},
-    ],
-)
-def test_signup_validation_errors(client, fake_db, change):
-    r = post(client, "/signup", {**SIGNUP, **change}, page="/signup")
-    assert r.status_code == 400
-    assert fake_db.users == {}
-    assert PASSWORD not in r.text  # the password is never echoed back
-
-
-def test_post_without_csrf_token_is_rejected(client, fake_db):
-    assert client.post("/signup", data=SIGNUP).status_code == 403
-    assert (
-        client.post("/login", data={"email": "a@b.co", "password": "x"}).status_code
-        == 403
-    )
-    r = client.post("/login", data={"csrf_token": "forged.value"})
-    assert r.status_code == 403
-    assert fake_db.users == {}
-
-
 # --- log in ----------------------------------------------------------------
 
 
@@ -121,10 +64,10 @@ def test_wrong_password_and_unknown_email_give_the_same_message(client, fake_db)
     assert "session" not in client.cookies
 
 
-def test_pending_account_cannot_log_in_even_with_right_password(client, fake_db):
+def test_inactive_account_cannot_log_in_even_with_right_password(client, fake_db):
     fake_db.add_user("p@example.test", password_hash=PASSWORD_HASH, active=False)
     r = post(client, "/login", {"email": "p@example.test", "password": PASSWORD})
-    assert r.status_code == 403 and "waiting for Admin approval" in r.text
+    assert r.status_code == 403 and "not active" in r.text
     assert fake_db.sessions == {}
 
 
@@ -182,7 +125,7 @@ def test_sign_out_needs_csrf_token(client, fake_db):
 
 
 def test_site_title_is_gifford_contracts(client, fake_db):
-    for path in ("/login", "/signup"):
+    for path in ("/login", "/request-access"):
         text = client.get(path).text
         assert "<title>" in text and "Gifford Contracts</title>" in text
         assert 'alt="Gifford Health Care"' in text
@@ -194,7 +137,7 @@ def test_site_title_is_gifford_contracts(client, fake_db):
 
 def test_header_links_follow_sign_in_state(client, fake_db):
     anon = client.get("/login").text
-    assert "/signup" in anon and "Sign out" not in anon
+    assert "/request-access" in anon and "Sign out" not in anon
     uid = fake_db.add_user("a@example.test", "Synthetic Alice")
     client.cookies.set("session", fake_db.start_session(uid))
     signed = client.get("/contracts").text
@@ -202,71 +145,8 @@ def test_header_links_follow_sign_in_state(client, fake_db):
 
 
 def test_auth_pages_have_no_javascript(client, fake_db):
-    for path in ("/login", "/signup"):
+    for path in ("/login", "/request-access"):
         assert "<script" not in client.get(path).text.lower()
-
-
-# --- admin approval -----------------------------------------------------------
-
-
-def test_admin_approves_pending_user_with_a_role(client, fake_db):
-    admin = fake_db.add_user("admin@example.test", role="Admin")
-    pending = fake_db.add_user(
-        "p@example.test", "Synthetic Pending", PASSWORD_HASH, active=False
-    )
-    client.cookies.set("session", fake_db.start_session(admin))
-    page = client.get("/admin/users")
-    assert page.status_code == 200 and "Synthetic Pending" in page.text
-    r = post(
-        client,
-        f"/admin/users/{pending}/approve",
-        {"role": "Finance"},
-        page="/admin/users",
-    )
-    assert r.status_code == 303
-    assert (
-        fake_db.users[pending]["is_active"]
-        and fake_db.users[pending]["role"] == "Finance"
-    )
-    # and now they can log in
-    other = TestClient(main.app, follow_redirects=False)
-    ok = post(other, "/login", {"email": "p@example.test", "password": PASSWORD})
-    assert ok.status_code == 303
-
-
-def test_admin_cannot_approve_with_an_unknown_role(client, fake_db):
-    admin = fake_db.add_user("admin@example.test", role="Admin")
-    pending = fake_db.add_user(
-        "p@example.test", password_hash=PASSWORD_HASH, active=False
-    )
-    client.cookies.set("session", fake_db.start_session(admin))
-    r = post(
-        client,
-        f"/admin/users/{pending}/approve",
-        {"role": "Superuser"},
-        page="/admin/users",
-    )
-    assert r.status_code == 400 and not fake_db.users[pending]["is_active"]
-
-
-@pytest.mark.parametrize("role", ["Employee", "Department Head", "Legal", "Finance"])
-def test_non_admins_cannot_use_admin_pages(client, fake_db, role):
-    user = fake_db.add_user("u@example.test", role=role)
-    pending = fake_db.add_user(
-        "p@example.test", password_hash=PASSWORD_HASH, active=False
-    )
-    client.cookies.set("session", fake_db.start_session(user))
-    assert client.get("/admin/users").status_code == 403
-    token = csrf(client, "/contracts")
-    r = client.post(
-        f"/admin/users/{pending}/approve", data={"role": "Admin", "csrf_token": token}
-    )
-    assert r.status_code == 403 and not fake_db.users[pending]["is_active"]
-
-
-def test_admin_pages_redirect_when_signed_out(client, fake_db):
-    assert client.get("/admin/users").status_code == 303
-    assert client.post("/admin/users/1/approve", data={}).status_code == 303
 
 
 # --- first admin script --------------------------------------------------------

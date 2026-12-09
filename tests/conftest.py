@@ -16,6 +16,10 @@ def _env(monkeypatch):
     )  # a developer's .env must not leak in
     monkeypatch.setenv("APP_ENV", "test")
     monkeypatch.setattr(auth, "throttle", security.LoginThrottle())
+    monkeypatch.setattr(
+        auth, "request_throttle", security.LoginThrottle(5, window_seconds=3600)
+    )
+    monkeypatch.setenv("ACCESS_EMAIL_DOMAINS", "example.test")
 
 
 @pytest.fixture

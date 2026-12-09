@@ -1,4 +1,4 @@
-"""SQL for sign-up, login and sessions. All SQL lives in the db folder.
+"""SQL for access requests, login and sessions. All SQL lives in the db folder.
 
 Every query is parameterized; never build SQL from user input.
 """
@@ -48,27 +48,50 @@ def get_user_by_email(email: str) -> dict | None:
     return None if row is None else _user(row, with_hash=True)
 
 
-def create_user(
-    email: str, display_name: str, password_hash: str, department_id: int
-) -> int | None:
-    """New sign-ups are Employees and inactive until an Admin approves them.
+def create_access_request(
+    email: str,
+    display_name: str,
+    department_id: int,
+    reason: str,
+    password_hash: str,
+) -> None:
+    """Save a Pending request.
 
-    Returns the new user_id, or None if the email is already registered.
+    Does nothing if the email already has an account (active or not) or an open
+    request. The caller is not told which, so the page cannot reveal it.
     """
     sql = (
-        "INSERT INTO users (email, display_name, role, department_id, is_active, "
-        "password_hash) OUTPUT INSERTED.user_id VALUES (?, ?, 'Employee', ?, 0, ?)"
+        "INSERT INTO access_requests "
+        "(email, display_name, department_id, reason, password_hash) "
+        "SELECT ?, ?, ?, ?, ? "
+        "WHERE NOT EXISTS (SELECT 1 FROM users WHERE email = ?) "
+        "AND NOT EXISTS (SELECT 1 FROM access_requests "
+        "WHERE email = ? AND status = 'Pending')"
     )
     try:
         with get_connection() as conn:
-            row = (
-                conn.cursor()
-                .execute(sql, email, display_name, department_id, password_hash)
-                .fetchone()
+            conn.cursor().execute(
+                sql,
+                email,
+                display_name,
+                department_id,
+                reason,
+                password_hash,
+                email,
+                email,
             )
-    except pyodbc.IntegrityError:
-        return None
-    return row.user_id
+    except pyodbc.IntegrityError:  # the same email submitted twice at once
+        pass
+
+
+def get_pending_password_hash(email: str) -> str | None:
+    sql = (
+        "SELECT password_hash FROM access_requests "
+        "WHERE email = ? AND status = 'Pending'"
+    )
+    with get_connection() as conn:
+        row = conn.cursor().execute(sql, email).fetchone()
+    return None if row is None else row.password_hash
 
 
 def create_admin(email: str, display_name: str, password_hash: str) -> int | None:
@@ -121,27 +144,74 @@ def delete_session(token_hash: str) -> None:
         conn.cursor().execute("DELETE FROM sessions WHERE token_hash = ?", token_hash)
 
 
-def list_pending_users() -> list[dict]:
+_SELECT_REQUEST = (
+    "r.request_id, r.email, r.display_name, d.name AS department_name, r.reason, "
+    "r.status, r.submitted_at, r.decided_by, r.decided_at, r.decision_note "
+    "FROM access_requests r "
+    "JOIN departments d ON d.department_id = r.department_id"
+)
+
+
+def _requests(sql: str) -> list[dict]:
+    with get_connection() as conn:
+        cursor = conn.cursor().execute(sql)
+        names = [column[0] for column in cursor.description]
+        return [dict(zip(names, row)) for row in cursor.fetchall()]
+
+
+def list_pending_requests() -> list[dict]:
+    return _requests(
+        "SELECT "
+        + _SELECT_REQUEST
+        + " WHERE r.status = 'Pending' ORDER BY r.submitted_at"
+    )
+
+
+def list_decided_requests() -> list[dict]:
+    """The 50 most recent decisions."""
+    return _requests(
+        "SELECT TOP 50 "
+        + _SELECT_REQUEST
+        + " WHERE r.status <> 'Pending' ORDER BY r.decided_at DESC"
+    )
+
+
+def approve_request(request_id: int, role: str, decided_by: str, note: str) -> bool:
+    """Create the account and record the decision, both or neither.
+
+    False if the request is not Pending, or the email already has an account.
+    """
+    claim = (
+        "UPDATE access_requests SET status = 'Approved', decided_by = ?, "
+        "decided_at = SYSUTCDATETIME(), decision_note = ? "
+        "WHERE request_id = ? AND status = 'Pending'"
+    )
+    add_user = (
+        "INSERT INTO users "
+        "(email, display_name, role, department_id, is_active, password_hash) "
+        "SELECT email, display_name, ?, department_id, 1, password_hash "
+        "FROM access_requests WHERE request_id = ?"
+    )
+    clear = "UPDATE access_requests SET password_hash = NULL WHERE request_id = ?"
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        if cursor.execute(claim, decided_by, note or None, request_id).rowcount == 0:
+            return False
+        try:
+            cursor.execute(add_user, role, request_id)
+        except pyodbc.IntegrityError:
+            conn.rollback()
+            return False
+        cursor.execute(clear, request_id)
+    return True
+
+
+def deny_request(request_id: int, decided_by: str, note: str) -> bool:
+    """False if the request is not Pending."""
     sql = (
-        _SELECT_USER
-        + ", u.created_at"
-        + _FROM_USER
-        + " WHERE u.is_active = 0 AND u.password_hash IS NOT NULL"
-        + " ORDER BY u.created_at"
+        "UPDATE access_requests SET status = 'Denied', decided_by = ?, "
+        "decided_at = SYSUTCDATETIME(), decision_note = ?, password_hash = NULL "
+        "WHERE request_id = ? AND status = 'Pending'"
     )
     with get_connection() as conn:
-        rows = conn.cursor().execute(sql).fetchall()
-    users = []
-    for r in rows:
-        user = _user(r)
-        user["created_at"] = r.created_at
-        users.append(user)
-    return users
-
-
-def approve_user(user_id: int, role: str) -> bool:
-    """Activate a pending user with the given role. False if there was nothing to approve."""
-    sql = "UPDATE users SET is_active = 1, role = ? WHERE user_id = ? AND is_active = 0"
-    with get_connection() as conn:
-        cursor = conn.cursor().execute(sql, role, user_id)
-        return cursor.rowcount > 0
+        return conn.cursor().execute(sql, decided_by, note, request_id).rowcount > 0

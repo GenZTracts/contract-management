@@ -16,8 +16,8 @@ on a contract that renews by itself?
 | Contracts | `/contracts` | The contract table: click a column heading to sort, filter by Active / Expiring / Expired, and choose 5, 10, 25, 50 or 100 contracts per page. |
 | Contract detail | `/contracts/<id>` | One contract: overview, term and timeline, financials, renewal and notice, document. |
 | About | `/about` | What the app is for, the statuses, who can see what, how to get access. Open to everyone, and the first page people see. |
-| Log in, Sign up | `/login`, `/signup` | New accounts start switched off. |
-| Approve users | `/admin/users` | An Admin approves new accounts and chooses their role. |
+| Log in, Request access | `/login`, `/request-access` | A request needs a name, work email (domain in `ACCESS_EMAIL_DOMAINS`), department, reason and password. |
+| Approve users | `/admin/users` | An Admin approves (and chooses the role) or denies (with a reason). Decisions are recorded. |
 
 **Roles.** Employee, Department Head, Legal, Finance and Admin. Legal, Finance and Admin
 see every department. Employee and Department Head see only their own department, and a
@@ -74,7 +74,7 @@ ruff check .
 
 ## Layout
 
-- `app/` FastAPI app (`main.py` pages, `auth.py` sign up and log in, `security.py`
+- `app/` FastAPI app (`main.py` pages, `auth.py` access requests and log in, `security.py`
   password hashing and form tokens, `charts.py` chart geometry, `paging.py` pages),
   Jinja2 templates, self-hosted Bootstrap CSS (no JavaScript)
 - `db/` connection, all SQL (`queries.py`, `auth_queries.py`), migration runner,

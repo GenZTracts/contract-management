@@ -50,7 +50,9 @@ the mentor says otherwise.
 8. **Firewall.** Allow port 443 from the staff network only. Do not expose port 8000 or
    the SQL Server port to the internet.
 9. **Check it works.** Open `/health` (it reads one department row, so it proves the
-   database connection). Then open the address, sign up with a test user, approve it as the Admin
+   database connection). Set `ACCESS_EMAIL_DOMAINS` to the hospital's email domain, and keep the site reachable only from
+   the hospital network (the access request page is open to people not logged in). Then open the
+   address, request access with a test user, approve it as the Admin
    (`/admin/users`), log in as that user, and confirm they see only their own department.
 
 ## Things the mentor should know before go-live

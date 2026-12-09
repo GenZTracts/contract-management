@@ -1,4 +1,4 @@
-"""Sign up, log in, sign out, and Admin approval of new accounts.
+"""Request access, log in, sign out, and Admin decisions on access requests.
 
 Plain HTML forms only (no JavaScript). Every POST checks a CSRF token.
 """
@@ -19,10 +19,13 @@ from db import auth_queries as aq
 LANDING_PAGE = "/about"  # where people go first, and after logging in
 router = APIRouter()
 throttle = security.LoginThrottle()
+# Access requests are open to people who are not logged in: 5 an hour per computer.
+request_throttle = security.LoginThrottle(max_failures=5, window_seconds=3600)
 
 SESSION_HOURS = 8
 MIN_PASSWORD = 12
 MAX_PASSWORD = 128
+MAX_TEXT = 500  # reason for a request, and note on a decision
 ROLES = ("Employee", "Department Head", "Legal", "Finance", "Admin")
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -173,59 +176,113 @@ def _client_key(request: Request, email: str) -> str:
     return f"{email}|{host}"
 
 
-# --- Sign up --------------------------------------------------------------
+# --- Request access ---------------------------------------------------------
 
 
-@router.get("/signup")
-def signup_form(request: Request):
-    if is_signed_in(current_user(request)):
-        return RedirectResponse(LANDING_PAGE, status_code=303)
+def allowed_domains() -> list[str]:
+    """Email domains that may request access, from ACCESS_EMAIL_DOMAINS.
+
+    Comma separated. If it is not set, nobody can submit a request.
+    """
+    raw = os.environ.get("ACCESS_EMAIL_DOMAINS", "")
+    return [d.strip().lower().lstrip("@") for d in raw.split(",") if d.strip()]
+
+
+def _text(form: dict[str, str], name: str) -> str:
+    return form.get(name, "").replace("\r\n", "\n").strip()
+
+
+def _request_page(
+    request: Request,
+    departments: list[dict],
+    form: dict,
+    errors: list[str] | None = None,
+    status_code: int = 200,
+):
     return render(
-        request, "signup.html", {"departments": aq.list_departments(), "form": {}}
+        request,
+        "request_access.html",
+        {
+            "departments": departments,
+            "form": form,
+            "errors": errors,
+            "domains": allowed_domains(),
+        },
+        status_code=status_code,
     )
 
 
-@router.post("/signup")
-async def signup(request: Request):
+@router.get("/signup")
+def old_signup_address():
+    return RedirectResponse("/request-access", status_code=303)
+
+
+@router.get("/request-access")
+def request_access_form(request: Request):
+    if is_signed_in(current_user(request)):
+        return RedirectResponse(LANDING_PAGE, status_code=303)
+    return _request_page(request, aq.list_departments(), {})
+
+
+@router.post("/request-access")
+async def request_access(request: Request):
     form = await read_form(request)
     departments = aq.list_departments()
     email = form.get("email", "").strip().lower()
     name = form.get("display_name", "").strip()
+    reason = _text(form, "reason")
     password = form.get("password", "")
     dept_ids = {str(d["department_id"]) for d in departments}
+    domains = allowed_domains()
 
     errors = []
     if not _EMAIL.match(email) or len(email) > 255:
         errors.append("Enter a valid email address.")
+    elif email.rsplit("@", 1)[1] not in domains:
+        errors.append("Use your hospital email address.")
     if not 1 <= len(name) <= 100:
         errors.append("Enter your name (up to 100 characters).")
     if form.get("department_id") not in dept_ids:
         errors.append("Choose your department.")
+    if not 1 <= len(reason) <= MAX_TEXT:
+        errors.append(f"Say why you need access (up to {MAX_TEXT} characters).")
     if not MIN_PASSWORD <= len(password) <= MAX_PASSWORD:
         errors.append(
             f"Password must be {MIN_PASSWORD} to {MAX_PASSWORD} characters long."
         )
     elif password != form.get("password_confirm", ""):
         errors.append("The two passwords do not match.")
-    if errors:
-        shown = {
-            "email": form.get("email", ""),
-            "display_name": name,
-            "department_id": form.get("department_id", ""),
-        }
-        return render(
-            request,
-            "signup.html",
-            {"departments": departments, "form": shown, "errors": errors},
-            status_code=400,
-        )
 
-    # Hash first so the response time is the same whether or not the email exists.
-    password_hash = security.hash_password(password)
-    if aq.get_user_by_email(email) is None:
-        aq.create_user(email, name, password_hash, int(form["department_id"]))
-    # Same page either way, so it does not reveal which emails are registered.
-    return render(request, "signup_done.html")
+    shown = {
+        "email": form.get("email", ""),
+        "display_name": name,
+        "department_id": form.get("department_id", ""),
+        "reason": reason,
+    }
+    if errors:
+        return _request_page(request, departments, shown, errors, 400)
+
+    key = client_host(request)
+    if request_throttle.blocked(key):
+        return _request_page(
+            request,
+            departments,
+            shown,
+            ["Too many requests from this computer. Try again in an hour."],
+            429,
+        )
+    request_throttle.record_failure(key)  # counts every request, not only failures
+
+    # Hashed every time, and the same page is shown whether or not it was saved,
+    # so neither reveals which emails already have an account or a request.
+    aq.create_access_request(
+        email,
+        name,
+        int(form["department_id"]),
+        reason,
+        security.hash_password(password),
+    )
+    return render(request, "request_received.html")
 
 
 # --- Log in / sign out ------------------------------------------------------
@@ -287,7 +344,18 @@ async def login(request: Request):
 
     user = aq.get_user_by_email(email)
     stored = (user or {}).get("password_hash") or security.dummy_hash()
+    waiting = None
+    if user is None:
+        waiting = aq.get_pending_password_hash(email)
+        stored = waiting or stored
     password_ok = security.verify_password(password, stored)
+    if waiting is not None and password_ok:
+        return render(
+            request,
+            "login.html",
+            {"email": email, "error": "Your request is waiting for Admin approval."},
+            status_code=403,
+        )
     if user is None or not user.get("password_hash") or not password_ok:
         throttle.record_failure(key)
         return render(
@@ -302,7 +370,7 @@ async def login(request: Request):
             "login.html",
             {
                 "email": email,
-                "error": "Your account is waiting for Admin approval.",
+                "error": "Your account is not active. Contact an Admin.",
             },
             status_code=403,
         )
@@ -329,34 +397,77 @@ async def logout(request: Request):
     return response
 
 
-# --- Admin: approve new accounts -------------------------------------------
+# --- Admin: decide on access requests ---------------------------------------
 
 
-@router.get("/admin/users")
-def pending_users(request: Request):
-    user = current_user(request)
-    if user is None:
-        return RedirectResponse("/login", status_code=303)
+def _require_admin(user: dict) -> None:
     if user["role"] != "Admin":
         raise HTTPException(status_code=403)
+
+
+def _admin_page(request: Request, user: dict, error: str = "", status_code: int = 200):
     return render(
         request,
         "admin_users.html",
-        {"pending": aq.list_pending_users(), "roles": ROLES},
+        {
+            "pending": aq.list_pending_requests(),
+            "decided": aq.list_decided_requests(),
+            "roles": ROLES,
+            "error": error,
+        },
         user=user,
+        status_code=status_code,
     )
 
 
-@router.post("/admin/users/{user_id}/approve")
-async def approve_user(request: Request, user_id: int):
+@router.get("/admin/users")
+def access_requests(request: Request):
     user = current_user(request)
     if user is None:
         return RedirectResponse("/login", status_code=303)
-    if user["role"] != "Admin":
-        raise HTTPException(status_code=403)
+    _require_admin(user)
+    return _admin_page(request, user)
+
+
+@router.post("/admin/users/{request_id}/approve")
+async def approve(request: Request, request_id: int):
+    user = current_user(request)
+    if user is None:
+        return RedirectResponse("/login", status_code=303)
+    _require_admin(user)
     form = await read_form(request)
     role = form.get("role", "")
+    note = _text(form, "note")
     if role not in ROLES:
         raise HTTPException(status_code=400, detail="Unknown role.")
-    aq.approve_user(user_id, role)
+    if len(note) > MAX_TEXT:
+        return _admin_page(request, user, "The note is too long.", 400)
+    if not aq.approve_request(request_id, role, user["email"], note):
+        return _admin_page(
+            request,
+            user,
+            "Not approved. The request was already decided, or that email "
+            "already has an account.",
+            409,
+        )
+    return RedirectResponse("/admin/users", status_code=303)
+
+
+@router.post("/admin/users/{request_id}/deny")
+async def deny(request: Request, request_id: int):
+    user = current_user(request)
+    if user is None:
+        return RedirectResponse("/login", status_code=303)
+    _require_admin(user)
+    form = await read_form(request)
+    note = _text(form, "note")
+    if not 1 <= len(note) <= MAX_TEXT:
+        return _admin_page(
+            request,
+            user,
+            f"To deny a request, give a reason (up to {MAX_TEXT} characters).",
+            400,
+        )
+    if not aq.deny_request(request_id, user["email"], note):
+        return _admin_page(request, user, "That request was already decided.", 409)
     return RedirectResponse("/admin/users", status_code=303)

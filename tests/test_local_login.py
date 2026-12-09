@@ -35,7 +35,7 @@ def no_database(monkeypatch):
         "get_user_by_session",
         "create_session",
         "delete_session",
-        "create_user",
+        "create_access_request",
     ):
         monkeypatch.setattr(auth_queries, name, boom)
 
