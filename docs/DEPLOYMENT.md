@@ -35,9 +35,11 @@ the mentor says otherwise.
 
 4. **Apply the database migrations:** `python -m db.migrate`. Do **not** run
    `--seed-dev` in production; it refuses unless `APP_ENV=development`.
-5. **Create the first Admin** (nobody exists yet to approve accounts):
+5. **Create the first Super Admin** (nobody exists yet to approve accounts):
    `python -m scripts.create_admin --email <address> --name "<name>"`. The password is
-   typed at a prompt.
+   typed at a prompt. Make sure the `departments` table holds the hospital's departments.
+   Then log in and use **Manage users** (`/admin/users`) to add a Manager and a VP for
+   each department, and accounts for Biomed, IT, Facilities and Budget / Finance.
 6. **Run the app as a Windows service** so it starts with the server and restarts after a
    crash. A service wrapper such as NSSM works. The command it runs:
    ```
@@ -50,24 +52,30 @@ the mentor says otherwise.
 8. **Firewall.** Allow port 443 from the staff network only. Do not expose port 8000 or
    the SQL Server port to the internet.
 9. **Check it works.** Open `/health` (it reads one department row, so it proves the
-   database connection). Set `ACCESS_EMAIL_DOMAINS` to the hospital's email domain, and keep the site reachable only from
-   the hospital network (the access request page is open to people not logged in). Then open the
-   address, request access with a test user, approve it as the Admin
-   (`/admin/users`), log in as that user, and confirm they see only their own department.
+   database connection). Set `ACCESS_EMAIL_DOMAINS` to the hospital's email domain, and
+   keep the site reachable only from the hospital network (the sign-up page is open to
+   people not logged in). Then sign up as a test user and approve it in order: Manager,
+   VP, then Biomed, IT, Facilities and Budget / Finance (`/approvals`). Log in as the
+   test user and confirm they see only their own department.
 
 ## Things the mentor should know before go-live
 
 - **Contract data still comes from `sample_contracts/answer_key.csv`.** The Dashboard and
   Contracts pages do not read the database yet. Moving them to SQL Server (with the
   department visibility rules applied in `db/queries.py`) is the main piece of work left.
-- **Migration numbering clash.** The shared development database already has migrations
-  `002_add_contract_fields`, `003_rename_pdf_filename` and `004_add_password_hash` applied
-  that are not in this repository. This repository's `003_add_login.sql` would fail there
-  because `users.password_hash` already exists. The migrations need reconciling into one
-  numbered set before the first production run.
-- **Two login systems.** The development database has 6 accounts with `$argon2` password
+- **Two sets of migrations.** The shared development database has migrations
+  `002_add_contract_fields`, `003_rename_pdf_filename`, `004_add_password_hash` and
+  `009_login_security_and_vp` that are not on this branch. This branch's
+  `003_add_login.sql` was changed to skip `users.password_hash` where it already exists,
+  and `003`, `010` and `011` have been applied there. Combine everything into one set,
+  and test it on an empty database, before the first production run.
+- **Two login systems.** The development database has accounts with `$argon2` password
   hashes from another login implementation. This app verifies `scrypt` hashes only, so
   those accounts cannot log in here. Decide which login system is the real one.
+- **A declined request keeps its password hash**, so the person can log in to read the
+  reason. Decide how long to keep it.
+- **Users cannot be edited or deactivated on screen**, and temporary passwords set by a
+  Super Admin cannot be changed by the user.
 - **No password reset or change yet.**
 - **Failed-login limit is per process and resets on restart.**
 - **Backups and logs** are the hospital's to set up: database backups, and capturing the

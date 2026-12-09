@@ -16,14 +16,17 @@ on a contract that renews by itself?
 | Contracts | `/contracts` | The contract table: click a column heading to sort, filter by Active / Expiring / Expired, and choose 5, 10, 25, 50 or 100 contracts per page. |
 | Contract detail | `/contracts/<id>` | One contract: overview, term and timeline, financials, renewal and notice, document. |
 | About | `/about` | What the app is for, the statuses, who can see what, how to get access. Open to everyone, and the first page people see. |
-| Log in, Sign up | `/login`, `/signup` | Sign up needs a username (work email, domain in `ACCESS_EMAIL_DOMAINS`), password and department. An Admin approves before login. |
+| Log in, Sign up | `/login`, `/signup` | Sign up needs a username (work email, domain in `ACCESS_EMAIL_DOMAINS`), password and department. The person can log in once every approval is done; until then, logging in shows where the request stands or why it was declined. |
 | Account requests | `/approvals` | Manager, then VP, then Biomed, IT, Facilities and Budget/Finance (any order). All must approve; one decline, with a reason, ends it. A Super Admin can view only. |
 | Manage users | `/admin/users` | A Super Admin adds Managers, VPs (several departments) and reviewers. |
 
-**Roles.** Employee, Department Head, Legal, Finance and Admin. Legal, Finance and Admin
-see every department. Employee and Department Head see only their own department, and a
-user with no department sees nothing. The rule is written once in
-`visible_departments()` in `db/queries.py` and applies to every page and chart.
+**Roles.** The name on screen, then the value stored in `users.role` where it differs:
+Supervisor / User (`Employee`), Manager (`Department Head`), VP, Legal, Budget / Finance
+(`Finance`), Biomed, IT, Facilities and Super Admin (`Admin`). Legal, Finance and Admin
+see every department's contracts. Everyone else sees only their own departments (a VP can
+have several), and a user with no department sees nothing. The rule is written once in
+`visible_departments()` in `db/queries.py` and applies to every page and chart. The order
+of account approvals is written once in `db/approval_rules.py`.
 
 **Dates.** Expired means the end date is before today. Expiring means today through
 today + 30 days. Active means more than 30 days away. One function,
@@ -50,11 +53,13 @@ The charts are drawn on the server with HTML, CSS and SVG, so the app uses no Ja
    ```
    `--seed-dev` runs `db/seed_dev.sql` and only works when `APP_ENV=development`.
    Plain `python -m db.migrate` (production) never touches it.
-6. Create the first Admin (there is nobody yet to approve accounts). The password is
-   typed at a prompt:
+6. Create the first Super Admin. The password is typed at a prompt:
    ```
    python -m scripts.create_admin --email admin@example.test --name "Synthetic Admin"
    ```
+   Then log in and use **Manage users** to add a Manager and a VP for each department,
+   and at least one account each for Biomed, IT, Facilities and Budget / Finance. A
+   request waits until someone can approve its next step.
 
 ## Run
 
@@ -75,7 +80,7 @@ ruff check .
 
 ## Layout
 
-- `app/` FastAPI app (`main.py` pages, `auth.py` access requests and log in, `security.py`
+- `app/` FastAPI app (`main.py` pages, `auth.py` sign up, log in, approvals and users, `security.py`
   password hashing and form tokens, `charts.py` chart geometry, `paging.py` pages),
   Jinja2 templates, self-hosted Bootstrap CSS (no JavaScript)
 - `db/` connection, all SQL (`queries.py`, `auth_queries.py`), migration runner,
@@ -90,9 +95,13 @@ ruff check .
 - The Dashboard and Contracts pages read `sample_contracts/answer_key.csv`, not the
   database. Moving them to SQL Server (with the visibility rules in `db/queries.py`) is
   the main piece of work left.
-- Login: the shared development database has accounts from another login implementation
-  (`$argon2` hashes) and migrations (`002` to `004`) that are not in this repository.
-  `migrations/003_add_login.sql` needs reconciling with them before it runs there.
+- Login: the shared development database also has another login implementation: accounts
+  with `$argon2` password hashes, which cannot log in here, and migrations (`002`,
+  `003_rename_pdf_filename`, `004_add_password_hash`, `009_login_security_and_vp`) that
+  are not on this branch. The team needs to agree on one login system and one set of
+  migrations.
+- Contract upload, edit and approval are not built. Approvals cover accounts only.
+- Users cannot yet be edited or deactivated on screen, and there is no email notice.
 - Not built yet: reading contract PDFs (pdfplumber, OCR) and DocuSign status polling,
   both listed in the stack in CLAUDE.md. No password reset yet.
 
