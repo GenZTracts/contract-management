@@ -36,7 +36,7 @@
       {# Aditi's header: user icon, name and role, a Sign out button. #}
       <nav class="app-nav" aria-label="Account">
         {% if user and user.role == "User Admin" %}
-        <a href="/admin/users">Manage users</a>
+        <a href="/access/users">Manage users</a>
         {% endif %}
       </nav>
       {% if user %}

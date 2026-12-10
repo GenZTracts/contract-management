@@ -19,7 +19,7 @@
         {% if user %}
         <span class="bar-user">{{ user.display_name }} &middot; {{ role_labels.get(user.role, user.role) }}</span>
         {% endif %}
-        {% if user and user.role == "User Admin" %}<a href="/admin/users">Manage users</a>{% endif %}
+        {% if user and user.role == "User Admin" %}<a href="/access/users">Manage users</a>{% endif %}
         {% if user and user.role == "User Admin" %}<a href="/access/users">User and Groups</a>{% endif %}
         {% if user %}
         <form method="post" action="/logout" class="bar-form">

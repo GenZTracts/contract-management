@@ -180,22 +180,6 @@ def _require_admin(user: dict) -> None:
 # --- Admin: users -------------------------------------------------------
 
 
-def _users_page(
-    request: Request, user: dict, errors: list[str] | None = None, status_code: int = 200
-):
-    return render(
-        request,
-        "admin_users.html",
-        {
-            "users": aq.list_users(),
-            "departments": aq.list_departments(),
-            "errors": errors,
-        },
-        user=user,
-        status_code=status_code,
-    )
-
-
 def role_department_error(role: str, chosen: list) -> str | None:
     """The rule for how many departments a role needs, shared by every user form."""
     if role not in ROLE_LABELS:
@@ -223,40 +207,6 @@ def check_new_user(email: str, password: str, role: str, chosen: list) -> list[s
 
 @router.get("/admin/users")
 def users(request: Request):
-    user = current_user(request)
-    if user is None:
-        return RedirectResponse("/login", status_code=303)
-    _require_admin(user)
-    return _users_page(request, user)
-
-
-@router.post("/admin/users")
-async def add_user(request: Request):
-    user = current_user(request)
-    if user is None:
-        return RedirectResponse("/login", status_code=303)
-    _require_admin(user)
-    form = await read_form(request)
-    email = form.get("email", "").strip().lower()
-    password = form.get("password", "")
-    role = form.get("role", "")
-    chosen = [
-        d["department_id"]
-        for d in aq.list_departments()
-        if f"dept_{d['department_id']}" in form
-    ]
-
-    errors = check_new_user(email, password, role, chosen)
-    if errors:
-        return _users_page(request, user, errors, 400)
-
-    if role not in DEPARTMENT_ROLES:
-        chosen = []  # these roles are not tied to a department
-    if not aq.create_user(
-        email, role, chosen, security.hash_password(password), user["email"]
-    ):
-        return _users_page(
-            request, user, ["That email already has an account."], 409
-        )
-    return RedirectResponse("/admin/users", status_code=303)
+    """The old Manage users page moved into the User and Groups screens (app/access.py)."""
+    return RedirectResponse("/access/users", status_code=303)
 

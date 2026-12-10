@@ -109,7 +109,10 @@ class FakeAuthDB:
                 return dict(u)
         return None
 
-    def create_user(self, email, role, department_ids, password_hash, acted_by=None):
+    def create_user(
+        self, email, role, department_ids, password_hash,
+        first_name=None, middle_name=None, last_name=None, acted_by=None,
+    ):
         if self.get_user_by_email(email):
             return False
         names = [

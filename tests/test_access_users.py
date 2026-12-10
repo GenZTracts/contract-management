@@ -501,11 +501,11 @@ def test_the_edit_page_offers_the_right_button_for_each_state(fake_db, admin):
     assert "Reactivate this user" in page and "Deactivate this user" not in page
 
 
-# --- the older pages still work -------------------------------------------------------
+# --- adding a user is logged ---------------------------------------------------------------
 
 
-def test_manage_users_logs_who_added_someone(fake_db, admin):
+def test_adding_a_user_logs_who_did_it(fake_db, admin):
     client, _ = admin
-    r = send(client, "/admin/users", new_user_form(email="old.way@example.test"))
+    r = send(client, "/access/users/new", new_user_form(email="old.way@example.test"))
     assert r.status_code == 303
     assert log_of(fake_db, "user.create")[0]["target_label"] == "old.way@example.test"

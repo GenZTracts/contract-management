@@ -41,7 +41,7 @@ LEGAL = person("Legal", 50)
 FINANCE = person("Finance", 60)
 USER_ADMIN = person("User Admin", 70)
 EVERYONE = {
-    "supervisor": (SUPERVISOR, set()),  # may see contract 1, but has no detail page
+    "supervisor": (SUPERVISOR, {1, 2}),  # the whole department, read only
     "manager": (MANAGER, {1, 2}),
     "vp": (VP, {3, 4}),
     "contract admin": (CONTRACT_ADMIN, {1, 2, 3, 4}),
@@ -52,7 +52,7 @@ EVERYONE = {
 }
 CAN_EDIT = [MANAGER, VP, CONTRACT_ADMIN]
 CANNOT_EDIT = [LEGAL, FINANCE]
-NO_DETAIL_PAGE = [SUPERVISOR, USER_ADMIN]
+NO_DETAIL_PAGE = [USER_ADMIN]
 
 
 class Cursor:
@@ -224,25 +224,19 @@ def test_contract_name_in_the_contracts_tab_opens_its_detail_page(db, monkeypatc
 
 
 @pytest.mark.parametrize("user", NO_DETAIL_PAGE)
-def test_supervisor_and_user_admin_get_no_link_in_the_contracts_tab(
-    db, monkeypatch, user
-):
+def test_user_admin_gets_no_link_in_the_contracts_tab(db, monkeypatch, user):
     page = client_for(monkeypatch, user).get("/contracts").text
     assert "contract-link" not in page and 'href="/contracts/1"' not in page
-    if user is SUPERVISOR:
-        assert "Alpha Vendor" in page  # still sees their own contract, as plain text
 
 
-@pytest.mark.parametrize("user", [MANAGER, LEGAL])
+@pytest.mark.parametrize("user", [MANAGER, LEGAL, SUPERVISOR])
 def test_other_roles_still_get_the_link(db, monkeypatch, user):
     page = client_for(monkeypatch, user).get("/contracts").text
     assert 'class="contract-link" href="/contracts/1"' in page
 
 
 @pytest.mark.parametrize("user", NO_DETAIL_PAGE)
-def test_supervisor_and_user_admin_cannot_open_or_change_anything(
-    db, monkeypatch, user
-):
+def test_user_admin_cannot_open_or_change_anything(db, monkeypatch, user):
     client = client_for(monkeypatch, user)
     assert client.get("/contracts/1").status_code == 403
     for action, data in (
@@ -525,3 +519,21 @@ def test_at_a_glance_shows_vendor_and_dates_and_editors_get_the_new_heading(
     assert "Pre Go-Live Feedback (Edit Contract Fields)" in page
     legal = client_for(monkeypatch, LEGAL).get("/contracts/1").text
     assert "Pre Go-Live Feedback" not in legal
+
+
+def test_a_supervisor_reads_any_contract_in_the_department_but_cannot_change_it(
+    db, monkeypatch
+):
+    client = client_for(monkeypatch, SUPERVISOR)
+    assert client.get("/contracts/1").status_code == 200
+    assert (
+        client.get("/contracts/2").status_code == 200
+    )  # same department, not their upload
+    assert client.get("/contracts/3").status_code == 404  # another department
+    for action, data in (
+        ("edit", {"vendor": "Hacked", "version": "1"}),
+        ("owner", {"owner_user_id": "10"}),
+    ):
+        r = client.post(f"/contracts/1/{action}", data={**data, "csrf_token": "x"})
+        assert r.status_code == 403
+    assert row(db, 1)["vendor"] == "Alpha Vendor"

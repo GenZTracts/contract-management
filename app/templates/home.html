@@ -35,7 +35,7 @@
     <div class="col-md-6"><article class="app-card p-4 h-100">
       <h2 class="section-title">Manage users</h2>
       <p>Add a person with a role and department, and see everyone who has access.</p>
-      <a href="/admin/users">Go to manage users &raquo;</a></article></div>
+      <a href="/access/users">Go to manage users &raquo;</a></article></div>
   </div>
 {% elif not allowed %}
   <p class="warn-panel p-3">Your role does not have access to contracts.</p>
@@ -202,7 +202,7 @@
         <tbody>
           {% for c in contracts %}
           <tr>
-            <td class="strong">{% if user.role in ("Supervisor", "User Admin") %}{{ c.vendor or c.title }}{% else %}<a class="contract-link" href="/contracts/{{ c.contract_id }}"
+            <td class="strong">{% if user.role == "User Admin" %}{{ c.vendor or c.title }}{% else %}<a class="contract-link" href="/contracts/{{ c.contract_id }}"
                  title="Open this contract{% if 'edit' in allowed %} to edit it or change its owner{% endif %}">{{ c.vendor or c.title }}</a>{% endif %}
               {% if c.pdf_path %}
               <a class="pdf-link" href="{{ link('/contracts/' ~ c.contract_id ~ '/pdf') }}" target="_blank"

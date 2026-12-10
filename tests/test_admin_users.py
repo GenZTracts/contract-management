@@ -22,9 +22,9 @@ def sign_in_as(client, fake_db, role, department="Synthetic Cardiology"):
 
 
 def add(client, **fields):
-    html = client.get("/admin/users").text
+    html = client.get("/access/users/new").text
     token = re.search(r'name="csrf_token" value="([^"]+)"', html).group(1)
-    return client.post("/admin/users", data={"csrf_token": token, **fields})
+    return client.post("/access/users/new", data={"csrf_token": token, **fields})
 
 
 NEW = {
@@ -32,10 +32,17 @@ NEW = {
     "password": PASSWORD,
     "role": "Supervisor",
     "dept_1": "1",
+    "first_name": "Nora",
+    "last_name": "Person",
 }
 
 
-def test_user_admin_can_add_a_user(client, fake_db):
+def test_the_old_manage_users_address_goes_to_the_user_and_groups_screens(client, fake_db):
+    r = client.get("/admin/users")
+    assert r.status_code == 303 and r.headers["location"] == "/access/users"
+
+
+def test_user_admin_can_add_a_user_with_a_name(client, fake_db):
     sign_in_as(client, fake_db, "User Admin", department=None)
     r = add(client, **NEW)
     assert r.status_code == 303
@@ -54,10 +61,9 @@ def test_the_same_email_cannot_be_added_twice(client, fake_db):
 )
 def test_nobody_but_a_user_admin_may_use_the_users_page(client, fake_db, role):
     sign_in_as(client, fake_db, role)
-    assert client.get("/admin/users").status_code == 403
-    assert client.post("/admin/users", data=NEW).status_code in (403,)
+    assert client.get("/access/users/new").status_code == 403
 
 
 def test_signed_out_visitors_are_sent_to_log_in(client, fake_db):
-    r = client.get("/admin/users")
+    r = client.get("/access/users/new")
     assert r.status_code == 303 and r.headers["location"] == "/login"

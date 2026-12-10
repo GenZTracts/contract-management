@@ -119,9 +119,10 @@ def _page(
     return response
 
 
-# Roles that never get the detail page: a Supervisor cannot edit, and a User admin
-# has no contracts. (The Contracts tab shows them no link either.)
-NO_DETAIL_PAGE = frozenset({"Supervisor", "User Admin"})
+# Roles that never get the detail page: a User admin has no contracts. A Supervisor sees
+# their whole department, so they can open the page to read it, but cannot edit.
+# (The Contracts tab shows a User admin no link either.)
+NO_DETAIL_PAGE = frozenset({"User Admin"})
 
 
 def _load(request: Request, contract_id: int):

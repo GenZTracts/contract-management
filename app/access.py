@@ -166,7 +166,14 @@ async def new_user(request: Request):
     if role not in DEPARTMENT_ROLES:
         chosen = []
     if not aq.create_user(
-        email, role, chosen, security.hash_password(password), user["email"]
+        email,
+        role,
+        chosen,
+        security.hash_password(password),
+        first_name=_text(form, "first_name") or None,
+        middle_name=_text(form, "middle_name") or None,
+        last_name=_text(form, "last_name") or None,
+        acted_by=user["email"],
     ):
         return _new_user_page(
             request,
