@@ -13,7 +13,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import access, auth
+from app import access, auth, contracts
 from app.auth import current_user
 from app.dashboard import build_dashboard as build_role_dashboard
 from app.home_summary import build_summary
@@ -33,6 +33,7 @@ app = FastAPI(title="Hospital Contract Management")
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 app.include_router(auth.router)
 app.include_router(access.router)
+app.include_router(contracts.router)
 log = logging.getLogger(__name__)
 
 

@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block title %}{{ c.vendor or c.title }} - Gifford Contracts{% endblock %}
+{% block content %}
+<p class="back"><a href="/contracts">&laquo; Back to contracts</a></p>
+
+<header class="page-hero">
+  <h1>{{ c.vendor or c.title }}</h1>
+  <p>{{ c.title }} &middot; {{ c.department }}</p>
+</header>
+
+{% if message %}<div class="info-panel p-3 mb-3" role="status">{{ message }}</div>{% endif %}
+{% if errors %}
+<div class="error-panel p-3 mb-3" role="alert">
+  <ul class="mb-0">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+<section class="panel" aria-labelledby="summary-title">
+  <h2 id="summary-title">At a glance</h2>
+  <dl class="row detail-list mb-0">
+    <dt class="col-sm-3">Status</dt>
+    <dd class="col-sm-9">
+      {% if state %}<span class="status status-{{ state.level }}">{{ state.label }}</span>
+      {{ state.headline }} &middot; {{ state.detail }}{% else %}Dates not set{% endif %}
+    </dd>
+    <dt class="col-sm-3">Approval</dt>
+    <dd class="col-sm-9">{{ c.status }}</dd>
+    <dt class="col-sm-3">Owner</dt>
+    <dd class="col-sm-9">{{ c.owner_name or "No owner yet" }}</dd>
+    <dt class="col-sm-3">Value</dt>
+    <dd class="col-sm-9">{{ "${:,.2f}".format(c.value) if c.value is not none else "" }}</dd>
+    <dt class="col-sm-3">Department</dt>
+    <dd class="col-sm-9">{{ c.department }}</dd>
+    <dt class="col-sm-3">Vendor</dt>
+    <dd class="col-sm-9">{{ c.vendor or "" }}</dd>
+    <dt class="col-sm-3">Start date</dt>
+    <dd class="col-sm-9">{{ c.start_date.strftime("%b %d, %Y") if c.start_date else "" }}</dd>
+    <dt class="col-sm-3">End date</dt>
+    <dd class="col-sm-9">{{ c.end_date.strftime("%b %d, %Y") if c.end_date else "" }}</dd>
+    <dt class="col-sm-3">Uploaded by</dt>
+    <dd class="col-sm-9">{{ c.loaded_by or "Unknown" }}</dd>
+    <dt class="col-sm-3">Contract file</dt>
+    <dd class="col-sm-9">
+      {% if c.pdf_path %}<a href="/contracts/{{ c.contract_id }}/pdf" target="_blank">View PDF</a>
+      {% else %}No PDF{% endif %}
+    </dd>
+  </dl>
+</section>
+
+{% if can_edit %}
+<section class="panel" aria-labelledby="owner-title">
+  <h2 id="owner-title">Owner</h2>
+  <p class="chart-note">The owner is a Supervisor of the {{ c.department }} department.</p>
+  <form method="post" action="/contracts/{{ c.contract_id }}/owner" class="row g-2 align-items-end">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="col-md-6">
+      <label class="form-label" for="owner_user_id">Owner</label>
+      <select class="form-select" id="owner_user_id" name="owner_user_id">
+        <option value="">No owner</option>
+        {% for o in owners %}
+        <option value="{{ o.user_id }}"{% if o.user_id == c.owner_user_id %} selected{% endif %}>{{ o.display_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-auto"><button class="btn btn-primary" type="submit">Change owner</button></div>
+  </form>
+  {% if not owners %}
+  <p class="chart-note mt-2">There is no Supervisor in this department yet.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+{% set f = form or {} %}
+{% set renews = (f.get('auto_renew') == '1') if form else c.auto_renew %}
+<section class="panel" aria-labelledby="edit-title">
+  <h2 id="edit-title">{{ "Pre Go-Live Feedback (Edit Contract Fields)" if can_edit else "Contract details" }}</h2>
+  {% if can_edit %}
+  <p class="chart-note">Saving a change sends the contract back to Draft, so it has to be approved again.
+    The department and the PDF cannot be changed here.</p>
+  <form method="post" action="/contracts/{{ c.contract_id }}/edit" class="row g-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="version" value="{{ c.version }}">
+    <div class="col-md-6">
+      <label class="form-label" for="title">Title</label>
+      <input class="form-control" id="title" name="title" maxlength="200" required
+             value="{{ f.get('title', c.title) }}">
+    </div>
+    <div class="col-md-6">
+      <label class="form-label" for="vendor">Vendor</label>
+      <input class="form-control" id="vendor" name="vendor" maxlength="200" required
+             value="{{ f.get('vendor', c.vendor) }}">
+    </div>
+    <div class="col-md-6">
+      <label class="form-label" for="contract_type">Contract type</label>
+      <input class="form-control" id="contract_type" name="contract_type" maxlength="50" required
+             value="{{ f.get('contract_type', c.contract_type) }}">
+    </div>
+    <div class="col-md-6">
+      <label class="form-label" for="value">Value ($)</label>
+      <input class="form-control" id="value" name="value" inputmode="decimal" required
+             value="{{ f.get('value', "{:.2f}".format(c.value) if c.value is not none else "") }}">
+    </div>
+    <div class="col-12">
+      <label class="form-label" for="services">Services</label>
+      <textarea class="form-control" id="services" name="services" rows="3" maxlength="500" required>{{ f.get('services', c.services) }}</textarea>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label" for="start_date">Start date</label>
+      <input class="form-control" type="date" id="start_date" name="start_date" required
+             value="{{ f.get('start_date', c.start_date.isoformat() if c.start_date else "") }}">
+    </div>
+    <div class="col-md-4">
+      <label class="form-label" for="end_date">End date</label>
+      <input class="form-control" type="date" id="end_date" name="end_date" required
+             value="{{ f.get('end_date', c.end_date.isoformat() if c.end_date else "") }}">
+    </div>
+    <div class="col-md-4">
+      <label class="form-label" for="notice_period_days">Notice period (days)</label>
+      <input class="form-control" id="notice_period_days" name="notice_period_days" inputmode="numeric"
+             value="{{ f.get('notice_period_days', c.notice_period_days if c.notice_period_days is not none else "") }}">
+    </div>
+    <div class="col-12">
+      <div class="form-check">
+        <input class="form-check-input" type="checkbox" id="auto_renew" name="auto_renew" value="1"
+               {% if renews %}checked{% endif %}>
+        <label class="form-check-label" for="auto_renew">Renews automatically</label>
+      </div>
+    </div>
+    <div class="col-12 d-flex gap-2">
+      <button class="btn btn-primary" type="submit">Save changes</button>
+      <a class="btn btn-outline-secondary" href="/contracts/{{ c.contract_id }}">Cancel</a>
+    </div>
+  </form>
+  {% else %}
+  <p class="chart-note">Only Managers, VPs and Contract admins can edit a contract.</p>
+  <dl class="row detail-list mb-0">
+    <dt class="col-sm-3">Title</dt><dd class="col-sm-9">{{ c.title }}</dd>
+    <dt class="col-sm-3">Vendor</dt><dd class="col-sm-9">{{ c.vendor }}</dd>
+    <dt class="col-sm-3">Contract type</dt><dd class="col-sm-9">{{ c.contract_type|title }}</dd>
+    <dt class="col-sm-3">Services</dt><dd class="col-sm-9">{{ c.services }}</dd>
+    <dt class="col-sm-3">Start date</dt><dd class="col-sm-9">{{ c.start_date.strftime("%b %d, %Y") if c.start_date else "" }}</dd>
+    <dt class="col-sm-3">End date</dt><dd class="col-sm-9">{{ c.end_date.strftime("%b %d, %Y") if c.end_date else "" }}</dd>
+    <dt class="col-sm-3">Notice period</dt><dd class="col-sm-9">{{ c.notice_period_days ~ " days" if c.notice_period_days is not none else "None" }}</dd>
+    <dt class="col-sm-3">Renews automatically</dt><dd class="col-sm-9">{{ "Yes" if c.auto_renew else "No" }}</dd>
+  </dl>
+  {% endif %}
+</section>
+
+<section class="panel" aria-labelledby="history-title">
+  <h2 id="history-title">History of changes</h2>
+  {% if not changes %}
+  <p class="chart-note mb-0">No changes have been made to this contract.</p>
+  {% else %}
+  <div class="table-wrap">
+    <table class="contracts-table">
+      <thead><tr><th scope="col">When (UTC)</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">From</th><th scope="col">To</th></tr></thead>
+      <tbody>
+        {% for ch in changes %}
+        <tr>
+          <td>{{ ch.changed_at.strftime("%b %d, %Y %H:%M") }}</td>
+          <td>{{ ch.changed_by }}</td>
+          <td>{{ ch.field }}</td>
+          <td>{{ ch.old_value or "(empty)" }}</td>
+          <td>{{ ch.new_value or "(empty)" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

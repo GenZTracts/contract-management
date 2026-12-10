@@ -202,7 +202,8 @@
         <tbody>
           {% for c in contracts %}
           <tr>
-            <td class="strong">{{ c.vendor or c.title }}
+            <td class="strong">{% if user.role in ("Supervisor", "User Admin") %}{{ c.vendor or c.title }}{% else %}<a class="contract-link" href="/contracts/{{ c.contract_id }}"
+                 title="Open this contract{% if 'edit' in allowed %} to edit it or change its owner{% endif %}">{{ c.vendor or c.title }}</a>{% endif %}
               {% if c.pdf_path %}
               <a class="pdf-link" href="{{ link('/contracts/' ~ c.contract_id ~ '/pdf') }}" target="_blank"
                  aria-label="View PDF of {{ c.title }}">View PDF</a>
