@@ -36,6 +36,7 @@
           <span class="{{ 'due-badge due-30' if n else 'dept-count' }}" title="New access requests: {{ n }}"><span class="visually-hidden">New access requests:</span> {{ n }}</span>
         </a>
         <a href="/admin/users">Manage users</a>
+        <a href="/access/users"{% if section %} aria-current="page"{% endif %}>User and Groups</a>
         {% endif %}
       </nav>
       {% if user %}
