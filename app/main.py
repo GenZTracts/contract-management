@@ -13,13 +13,12 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import auth
+from app import access, auth, contracts
 from app.auth import current_user
 from app.dashboard import build_dashboard as build_role_dashboard
 from app.home_summary import build_summary
 from app.stats_view import build_stats
 from app.templating import render
-from db import auth_queries
 from db.queries import (
     ACTIONS,
     can,
@@ -33,6 +32,8 @@ APP_DIR = Path(__file__).parent
 app = FastAPI(title="Hospital Contract Management")
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 app.include_router(auth.router)
+app.include_router(access.router)
+app.include_router(contracts.router)
 log = logging.getLogger(__name__)
 
 
@@ -699,18 +700,10 @@ def show_tab(request: Request, tab: str):
         return f"{path}?{query}" if query else path
 
     allowed_actions = [a for a in ACTIONS if can(user, a)]
-    new_requests = 0
-    if user["role"] == "User Admin":  # the badge in the header
-        try:
-            new_requests = len(auth_queries.list_pending_requests())
-        except (pyodbc.Error, RuntimeError):
-            log.exception("Could not count account requests")
     context = {
         "tab": tab,
         "tabs": [(key, label, link(path)) for key, label, path in TABS if allowed_actions],
         "link": link,
-        "new_access_requests": new_requests,
-        "just_approved": request.query_params.get("approved") == "1",
         "db_ok": True,
         "user": user,
         "allowed": allowed_actions,

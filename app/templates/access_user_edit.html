@@ -1,0 +1,74 @@
+{% extends "access_base.html" %}
+{% block section %}
+<h2 class="h4 bank-title">{{ target.email }} <small class="text-muted">&middot; {{ "Active" if target.is_active else "Not active" }}</small></h2>
+{% set f = form if form is not none else {} %}
+
+<div class="auth-card bank-card mb-3">
+  <h3 class="h5 bank-title">Details</h3>
+  <form method="post" action="/access/users/{{ target.user_id }}/edit" class="auth-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="display_name">Name</label>
+    <input id="display_name" name="display_name" type="text" required maxlength="100" value="{{ f.get('display_name', target.display_name) }}">
+    <label for="role">Role</label>
+    <select id="role" name="role" required{% if is_self %} aria-describedby="role-note"{% endif %}>
+      {% for value, label in role_labels.items() %}<option value="{{ value }}"{% if f.get('role', target.role) == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    {% if is_self %}<small id="role-note" class="text-muted">You cannot change your own role.</small>{% endif %}
+    <fieldset>
+      <legend class="h6">Departments (one for Supervisor or Manager, one or more for VP)</legend>
+      {% for d in departments %}
+      <div class="form-check">
+        <input class="form-check-input" type="checkbox" id="dept_{{ d.department_id }}" name="dept_{{ d.department_id }}" value="1"{% if form is not none %}{% if ('dept_' ~ d.department_id) in f %} checked{% endif %}{% elif d.department_id in target.department_ids %} checked{% endif %}>
+        <label class="form-check-label" for="dept_{{ d.department_id }}">{{ d.name }}</label>
+      </div>
+      {% endfor %}
+    </fieldset>
+    <button type="submit" class="auth-button btn btn-primary">Save details</button>
+  </form>
+</div>
+
+<div class="auth-card bank-card mb-3">
+  <h3 class="h5 bank-title">Permissions given to this person</h3>
+  <p class="bank-subtitle">These add to what their role allows. They never change which contracts the person can see.</p>
+  <form method="post" action="/access/users/{{ target.user_id }}/permissions" class="auth-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% for a in actions %}
+    <div class="form-check">
+      <input class="form-check-input" type="checkbox" id="perm_{{ a }}" name="perm_{{ a }}" value="1"{% if a in target.direct_permissions %} checked{% endif %}>
+      <label class="form-check-label" for="perm_{{ a }}">{{ a|capitalize }}</label>
+    </div>
+    {% endfor %}
+    <button type="submit" class="auth-button btn btn-primary">Save permissions</button>
+  </form>
+  <p class="bank-subtitle mt-3 mb-0">Groups: {% for g in target.groups %}<a href="/access/groups/{{ g.group_id }}">{{ g.name }}</a>{% if not g.is_active %} (not active){% endif %}{% if not loop.last %}, {% endif %}{% else %}none{% endfor %}. Change membership on the group's page.</p>
+</div>
+
+<div class="auth-card bank-card mb-3">
+  <h3 class="h5 bank-title">Reset password</h3>
+  <form method="post" action="/access/users/{{ target.user_id }}/password" class="auth-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="new_password">New temporary password (12 or more characters)</label>
+    <input id="new_password" name="new_password" type="password" required minlength="12" maxlength="128" autocomplete="new-password">
+    <button type="submit" class="auth-button btn btn-primary">Reset password</button>
+  </form>
+</div>
+
+<div class="auth-card bank-card mb-3">
+  <h3 class="h5 bank-title">Access</h3>
+  {% if target.is_active %}
+  {% if is_self %}
+  <p class="mb-0">You cannot deactivate your own account.</p>
+  {% else %}
+  <p>Deactivating stops this person logging in. Nothing is deleted.</p>
+  <a class="auth-button btn btn-outline-danger" href="/access/users/{{ target.user_id }}/deactivate">Deactivate this user</a>
+  {% endif %}
+  {% else %}
+  <p>This account is not active, so the person cannot log in.</p>
+  <form method="post" action="/access/users/{{ target.user_id }}/activate">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="auth-button btn btn-primary">Reactivate this user</button>
+  </form>
+  {% endif %}
+</div>
+<p><a href="/access/users">&laquo; Back to users</a></p>
+{% endblock %}

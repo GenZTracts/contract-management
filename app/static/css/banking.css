@@ -220,3 +220,22 @@ a.page-btn:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px;
 /* Same lettering everywhere: header items one size, every button in the same capitals */
 .app-nav a, .bar-link, .bar-user, .brand .wordmark { font-size: 1rem; line-height: 1.5; }
 .auth-button { font-size: 0.875rem; letter-spacing: 0.04em; text-transform: uppercase; }
+
+/* Login page: tighter card, and the footer note stays at the bottom of the window. */
+body { display: flex; flex-direction: column; min-height: 100vh; }
+body > main { flex: 1 0 auto; }
+.login-split { margin-top: 0; }
+.login-hero { padding: 2rem 2.2rem; }
+.login-hero .hero-title { margin: 0 0 1rem; }
+.login-side { padding: 2rem 2.2rem; }
+.login-title { margin-bottom: 0.75rem; }
+
+/* Tick boxes in forms: normal-case text, box and text on one line. */
+.auth-form .form-check { align-items: center; display: flex; gap: 0.6rem; margin: 0.15rem 0; min-height: 0; padding-left: 0; }
+.auth-form .form-check .form-check-input { flex: none; float: none; margin: 0; }
+.auth-form .form-check label { color: var(--text, inherit); font-size: 1rem; font-weight: 400; letter-spacing: 0; margin-top: 0; text-transform: none; }
+.auth-form fieldset { margin-top: 0.8rem; }
+
+/* A form button that looks like the green links beside it (Reactivate). */
+.link-button { background: none; border: 0; color: var(--brand); cursor: pointer; font: inherit; padding: 0; text-decoration: underline; }
+.link-button:hover, .link-button:focus-visible { color: var(--brand-dark); }

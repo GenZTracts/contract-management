@@ -47,7 +47,7 @@ def status_counts(contracts: list[dict]) -> dict:
 # never an individual contract.
 VIEWS = {
     SUPERVISOR: {
-        "heading": "My contracts",
+        "heading": "My department's contracts",
         "breakdown": "contract_type",
         "breakdown_title": "Spending by contract type",
         "breakdown_kind": "bars",
@@ -84,9 +84,7 @@ VIEWS = {
 def scope_text(user: dict, vp_departments: list[str]) -> str:
     """One line telling the user whose contracts they are looking at."""
     role = user["role"]
-    if role == SUPERVISOR:
-        return "Contracts you loaded"
-    if role == MANAGER:
+    if role in (SUPERVISOR, MANAGER):
         name = user.get("department_name")
         return f"All contracts in {name}" if name else "No department assigned"
     if role == VICE_PRESIDENT:

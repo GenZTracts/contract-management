@@ -53,7 +53,17 @@ DETAIL_COLUMNS = (
 
 
 def can(user: dict | None, action: str) -> bool:
-    return action in PERMISSIONS.get((user or {}).get("role"), ())
+    """True if the person's role allows the action, or it was granted to them or to
+    one of their active groups (user["granted_permissions"]).
+
+    A grant only adds the right to act. Which contracts the person can see still
+    comes from their role and department in visibility_clause, so a grant never
+    widens that. "Manage users" cannot be granted: it is not in ACTIONS.
+    """
+    user = user or {}
+    return action in PERMISSIONS.get(user.get("role"), ()) or (
+        action in ACTIONS and action in (user.get("granted_permissions") or ())
+    )
 
 
 def _require(user: dict | None, action: str) -> None:
@@ -63,8 +73,7 @@ def _require(user: dict | None, action: str) -> None:
 
 # --- Visibility: which contracts each role sees -----------------------------
 #   Contract Admin, Legal, Finance   every contract
-#   Manager, VP                      contracts in their own department(s)
-#   Supervisor                       contracts they uploaded themselves
+#   Supervisor, Manager, VP          contracts in their own department(s)
 #   User Admin                       none
 
 
@@ -83,10 +92,6 @@ def visibility_clause(user: dict | None) -> tuple[str, list]:
         return "1 = 0", []
     if user["role"] in ALL_CONTRACT_ROLES:
         return "1 = 1", []
-    if user["role"] == "Supervisor":
-        if user.get("user_id") is None:
-            return "1 = 0", []
-        return "c.created_by = ?", [user["user_id"]]
     ids = department_ids(user)
     if not ids:
         return "1 = 0", []

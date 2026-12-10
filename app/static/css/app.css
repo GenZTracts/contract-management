@@ -751,3 +751,7 @@ a.stat-link:hover .money-card { box-shadow: var(--shadow-raised); }
 .heatmap { border-spacing: 2px; }
 .heatmap th { padding: 0.35rem 0.2rem; font-size: 0.72rem; }
 .heatmap td.hm { font-size: 0.72rem; padding: 0 0.15rem; }
+
+/* The contract name in the Contracts tab opens the contract's detail page */
+.contract-link { color: var(--brand); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.contract-link:hover { color: var(--brand-dark); }

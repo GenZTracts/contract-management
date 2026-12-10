@@ -1,0 +1,35 @@
+{% extends "access_base.html" %}
+{% block section %}
+<div class="auth-card bank-card">
+  <h2 class="h5 bank-title">Add a user</h2>
+  <form method="post" action="/access/users/new" class="auth-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="first_name">First name</label>
+    <input id="first_name" name="first_name" maxlength="100" autocomplete="off" value="{{ form.get('first_name', '') }}">
+    <label for="middle_name">Middle name (optional)</label>
+    <input id="middle_name" name="middle_name" maxlength="100" autocomplete="off" value="{{ form.get('middle_name', '') }}">
+    <label for="last_name">Last name</label>
+    <input id="last_name" name="last_name" maxlength="100" autocomplete="off" value="{{ form.get('last_name', '') }}">
+    <label for="email">Work email</label>
+    <input id="email" name="email" type="email" required maxlength="255" autocomplete="off" value="{{ form.get('email', '') }}">
+    <label for="password">Temporary password (12 or more characters)</label>
+    <input id="password" name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password">
+    <label for="role">Role</label>
+    <select id="role" name="role" required>
+      <option value="">Choose a role</option>
+      {% for value, label in role_labels.items() %}<option value="{{ value }}"{% if form.get('role') == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <fieldset>
+      <legend class="h6">Departments (one for Supervisor or Manager, one or more for VP)</legend>
+      {% for d in departments %}
+      <div class="form-check">
+        <input class="form-check-input" type="checkbox" id="dept_{{ d.department_id }}" name="dept_{{ d.department_id }}" value="1"{% if ('dept_' ~ d.department_id) in form %} checked{% endif %}>
+        <label class="form-check-label" for="dept_{{ d.department_id }}">{{ d.name }}</label>
+      </div>
+      {% endfor %}
+    </fieldset>
+    <button type="submit" class="auth-button btn btn-primary">Add user</button>
+    <a href="/access/users" class="mt-2">Cancel</a>
+  </form>
+</div>
+{% endblock %}

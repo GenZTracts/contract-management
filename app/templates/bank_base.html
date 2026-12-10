@@ -19,19 +19,18 @@
         {% if user %}
         <span class="bar-user">{{ user.display_name }} &middot; {{ role_labels.get(user.role, user.role) }}</span>
         {% endif %}
-        {% if user and user.role == "User Admin" %}<a href="/approvals">Account requests</a>{% endif %}
-        {% if user and user.role == "User Admin" %}<a href="/admin/users">Manage users</a>{% endif %}
+        {% if user and user.role == "User Admin" %}<a href="/access/users">Manage users</a>{% endif %}
+        {% if user and user.role == "User Admin" %}<a href="/access/users">User and Groups</a>{% endif %}
         {% if user %}
         <form method="post" action="/logout" class="bar-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <button type="submit" class="bar-link">Sign out</button>
         </form>
         {% endif %}
-        {% if not user %}<a href="/about">About</a>{% endif %}
-        {% if not user %}
+        {% if not user %}{% block guest_nav %}
+        <a href="/about">About</a>
         <a href="/login">Log in</a>
-        <a href="/signup">Sign up</a>
-        {% endif %}
+        {% endblock %}{% endif %}
       </nav>
     </div>
   </header>

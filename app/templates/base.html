@@ -19,6 +19,11 @@
       <div class="app-brand-group">
         <a class="app-logo" href="/"><img src="{{ url_for('static', path='img/gifford-logo-white.png') }}" alt="Gifford Health Care"></a>
         <a class="app-brand" href="/">Hospital Contract Management</a>
+        {% if user and user.role == "User Admin" %}
+        <nav class="app-nav" aria-label="User and Groups">
+          <a href="/access/users"{% if section %} aria-current="page"{% endif %}>User and Groups</a>
+        </nav>
+        {% endif %}
       </div>
       <div class="app-header-right">
       {% if tabs %}
@@ -31,11 +36,7 @@
       {# Aditi's header: user icon, name and role, a Sign out button. #}
       <nav class="app-nav" aria-label="Account">
         {% if user and user.role == "User Admin" %}
-        {% set n = new_access_requests or 0 %}
-        <a href="/approvals">Account requests
-          <span class="{{ 'due-badge due-30' if n else 'dept-count' }}" title="New access requests: {{ n }}"><span class="visually-hidden">New access requests:</span> {{ n }}</span>
-        </a>
-        <a href="/admin/users">Manage users</a>
+        <a href="/access/users">Manage users</a>
         {% endif %}
       </nav>
       {% if user %}
