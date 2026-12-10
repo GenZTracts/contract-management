@@ -1,4 +1,4 @@
-"""SQL for access requests, login and sessions. All SQL lives in the db folder.
+"""SQL for users, login and sessions. All SQL lives in the db folder.
 
 Every query is parameterized; never build SQL from user input.
 """
@@ -51,9 +51,13 @@ def _with_departments(cursor, user: dict) -> dict:
     if user["department_name"]:
         names.add(user["department_name"])
     user["department_names"] = sorted(names)
-    ids = {r.department_id for r in cursor.execute(
-        "SELECT department_id FROM user_departments WHERE user_id = ?", user["user_id"]
-    ).fetchall()}
+    ids = {
+        r.department_id
+        for r in cursor.execute(
+            "SELECT department_id FROM user_departments WHERE user_id = ?",
+            user["user_id"],
+        ).fetchall()
+    }
     if user.get("department_id") is not None:
         ids.add(user["department_id"])
     user["department_ids"] = sorted(ids)
@@ -71,95 +75,45 @@ def get_user_by_email(email: str) -> dict | None:
         return _with_departments(cursor, _user(row, with_hash=True))
 
 
-def create_access_request(
-    email: str,
-    display_name: str,
-    department_id: int,
-    reason: str,
-    password_hash: str,
-) -> None:
-    """Save a Pending request.
-
-    Does nothing if the email already has an account (active or not) or an open
-    request. The caller is not told which, so the page cannot reveal it.
-    """
-    sql = (
-        "INSERT INTO access_requests "
-        "(email, display_name, department_id, reason, password_hash) "
-        "SELECT ?, ?, ?, ?, ? "
-        "WHERE NOT EXISTS (SELECT 1 FROM users WHERE email = ?) "
-        "AND NOT EXISTS (SELECT 1 FROM access_requests "
-        "WHERE email = ? AND status = 'Pending')"
-    )
-    try:
-        with get_connection() as conn:
-            conn.cursor().execute(
-                sql,
-                email,
-                display_name,
-                department_id,
-                reason,
-                password_hash,
-                email,
-                email,
-            )
-    except pyodbc.IntegrityError:  # the same email submitted twice at once
-        pass
-
-
-def get_latest_request(email: str) -> dict | None:
-    """The newest request for this email, with its password hash."""
-    sql = (
-        "SELECT TOP (1) request_id, status, password_hash, decision_note "
-        "FROM access_requests WHERE email = ? ORDER BY request_id DESC"
-    )
-    with get_connection() as conn:
-        row = conn.cursor().execute(sql, email).fetchone()
-    if row is None:
-        return None
-    return {
-        "request_id": row.request_id,
-        "status": row.status,
-        "password_hash": row.password_hash,
-        "decision_note": row.decision_note,
-    }
-
-
-def mark_notified(email: str) -> bool:
-    """True the first time an approved person logs in, so they can be told."""
-    sql = (
-        "UPDATE access_requests SET notified_at = SYSUTCDATETIME() "
-        "WHERE email = ? AND status = 'Approved' AND notified_at IS NULL"
-    )
-    with get_connection() as conn:
-        return conn.cursor().execute(sql, email).rowcount > 0
-
-
 def create_user(
     email: str,
     role: str,
     department_ids: list[int],
     password_hash: str,
+    first_name: str | None = None,
+    middle_name: str | None = None,
+    last_name: str | None = None,
 ) -> bool:
     """A user admin adds a staff account directly.
 
-    False if the email already has an account or an open request.
+    Give first_name and last_name (middle_name may be None) to store the name
+    parts; display_name is then "First Last". Without them the name columns are
+    not used, so this still works before migration 020 has run.
+
+    False if the email already has an account.
     """
+    columns = "email, display_name, role, department_id, is_active, password_hash"
+    marks = "?, ?, ?, ?, 1, ?"
+    display = email[:100]
+    name_values: list = []
+    if first_name is not None or last_name is not None:
+        columns += ", first_name, middle_name, last_name"
+        marks += ", ?, ?, ?"
+        name_values = [first_name, middle_name, last_name]
+        display = f"{first_name or ''} {last_name or ''}".strip()[:100] or display
+    # Only fixed strings are joined into the SQL; every value is a ? parameter.
     sql = (
-        "INSERT INTO users "
-        "(email, display_name, role, department_id, is_active, password_hash) "
+        f"INSERT INTO users ({columns}) "
         "OUTPUT INSERTED.user_id "
-        "SELECT ?, ?, ?, ?, 1, ? "
-        "WHERE NOT EXISTS (SELECT 1 FROM users WHERE email = ?) "
-        "AND NOT EXISTS (SELECT 1 FROM access_requests "
-        "WHERE email = ? AND status = 'Pending')"
+        f"SELECT {marks} "
+        "WHERE NOT EXISTS (SELECT 1 FROM users WHERE email = ?)"
     )
     first = department_ids[0] if department_ids else None
     try:
         with get_connection() as conn:
             cursor = conn.cursor()
             row = cursor.execute(
-                sql, email, email[:100], role, first, password_hash, email, email
+                sql, email, display, role, first, password_hash, *name_values, email
             ).fetchone()
             if row is None:
                 return False
@@ -176,11 +130,28 @@ def create_user(
 
 
 def list_users() -> list[dict]:
-    sql = _SELECT_USER + _FROM_USER + " ORDER BY u.email"
+    """Everyone, with the columns the Users list shows.
+
+    Needs migration 020 (the name columns). The sign-in queries do not use them.
+    """
+    sql = (
+        _SELECT_USER
+        + ", u.first_name, u.middle_name, u.last_name, u.created_at"
+        + _FROM_USER
+        + " ORDER BY u.email"
+    )
     with get_connection() as conn:
         cursor = conn.cursor()
         rows = cursor.execute(sql).fetchall()
-        return [_with_departments(cursor, _user(r)) for r in rows]
+        users = []
+        for r in rows:
+            user = _user(r)
+            user["first_name"] = r.first_name
+            user["middle_name"] = r.middle_name
+            user["last_name"] = r.last_name
+            user["created_at"] = r.created_at
+            users.append(_with_departments(cursor, user))
+        return users
 
 
 def create_admin(email: str, display_name: str, password_hash: str) -> int | None:
@@ -232,103 +203,3 @@ def get_user_by_session(token_hash: str) -> dict | None:
 def delete_session(token_hash: str) -> None:
     with get_connection() as conn:
         conn.cursor().execute("DELETE FROM sessions WHERE token_hash = ?", token_hash)
-
-
-_SELECT_REQUEST = (
-    "r.request_id, r.email, r.display_name, r.department_id, "
-    "d.name AS department_name, r.reason, "
-    "r.status, r.submitted_at, r.decided_by, r.decided_at, r.decision_note "
-    "FROM access_requests r "
-    "JOIN departments d ON d.department_id = r.department_id"
-)
-
-
-def _requests(sql: str, *params) -> list[dict]:
-    with get_connection() as conn:
-        cursor = conn.cursor().execute(sql, *params)
-        names = [column[0] for column in cursor.description]
-        return [dict(zip(names, row)) for row in cursor.fetchall()]
-
-
-def list_pending_requests() -> list[dict]:
-    return _requests(
-        "SELECT "
-        + _SELECT_REQUEST
-        + " WHERE r.status = 'Pending' ORDER BY r.submitted_at"
-    )
-
-
-def list_decided_requests() -> list[dict]:
-    """The 50 most recent decisions."""
-    return _requests(
-        "SELECT TOP 50 "
-        + _SELECT_REQUEST
-        + " WHERE r.status <> 'Pending' ORDER BY r.decided_at DESC"
-    )
-
-
-def get_request(request_id: int) -> dict | None:
-    found = _requests(
-        "SELECT " + _SELECT_REQUEST + " WHERE r.request_id = ?", request_id
-    )
-    return found[0] if found else None
-
-
-def approve_request(
-    request_id: int,
-    role: str,
-    keep_department: bool,
-    extra_department_ids: list[int],
-    decided_by: str,
-    note: str,
-) -> bool:
-    """Create the account and record the decision, both or neither.
-
-    False if the request is not Pending, or the email already has an account.
-    """
-    claim = (
-        "UPDATE access_requests SET status = 'Approved', decided_by = ?, "
-        "decided_at = SYSUTCDATETIME(), decision_note = ? "
-        "WHERE request_id = ? AND status = 'Pending'"
-    )
-    add_user = (
-        "INSERT INTO users "
-        "(email, display_name, role, department_id, is_active, password_hash) "
-        "OUTPUT INSERTED.user_id "
-        "SELECT email, display_name, ?, CASE WHEN ? = 1 THEN department_id END, "
-        "1, password_hash FROM access_requests WHERE request_id = ?"
-    )
-    clear = "UPDATE access_requests SET password_hash = NULL WHERE request_id = ?"
-    with get_connection() as conn:
-        cursor = conn.cursor()
-        if cursor.execute(claim, decided_by, note or None, request_id).rowcount == 0:
-            return False
-        try:
-            row = cursor.execute(
-                add_user, role, int(keep_department), request_id
-            ).fetchone()
-        except pyodbc.IntegrityError:
-            conn.rollback()
-            return False
-        for department_id in extra_department_ids:
-            cursor.execute(
-                "INSERT INTO user_departments (user_id, department_id) VALUES (?, ?)",
-                row.user_id,
-                department_id,
-            )
-        cursor.execute(clear, request_id)
-    return True
-
-
-def deny_request(request_id: int, decided_by: str, note: str) -> bool:
-    """False if the request is not Pending.
-
-    The password hash stays so the person can log in to read the reason.
-    """
-    sql = (
-        "UPDATE access_requests SET status = 'Denied', decided_by = ?, "
-        "decided_at = SYSUTCDATETIME(), decision_note = ? "
-        "WHERE request_id = ? AND status = 'Pending'"
-    )
-    with get_connection() as conn:
-        return conn.cursor().execute(sql, decided_by, note, request_id).rowcount > 0

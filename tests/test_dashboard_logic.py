@@ -241,7 +241,9 @@ def test_supervisor_and_manager_have_no_department_filter(role):
 
 
 def test_scope_text_per_role():
-    assert scope_text(user("Supervisor"), []) == "Contracts you loaded"
+    assert scope_text(user("Supervisor", department_name="Synthetic Cardiology"), []) == (
+        "All contracts in Synthetic Cardiology"
+    )
     assert scope_text(user("Manager", department_name="Synthetic Cardiology"), []) == (
         "All contracts in Synthetic Cardiology"
     )

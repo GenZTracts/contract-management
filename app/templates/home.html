@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ {"home": "Home", "contracts": "Contracts", "dashboard": "Dashboard"}[tab] }} - Gifford Contracts{% endblock %}
 {% block content %}
-{% if just_approved %}<div class="info-panel mb-3" role="status">Your access request was approved. Welcome.</div>{% endif %}
 <header class="page-hero">
   {% if not allowed and user.role == "User Admin" %}
   <h1>User administration</h1>
@@ -33,10 +32,6 @@
 {% elif not allowed and user.role == "User Admin" %}
   <p class="scope-note">As a <strong>User admin</strong> you manage who can use the system. You do not see contracts.</p>
   <div class="row g-3">
-    <div class="col-md-6"><article class="app-card p-4 h-100">
-      <h2 class="section-title">Account requests</h2>
-      <p>Approve new people and choose their role and department.</p>
-      <a href="/approvals">Go to account requests &raquo;</a></article></div>
     <div class="col-md-6"><article class="app-card p-4 h-100">
       <h2 class="section-title">Manage users</h2>
       <p>Add a person with a role and department, and see everyone who has access.</p>
