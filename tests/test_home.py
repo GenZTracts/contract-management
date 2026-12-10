@@ -157,7 +157,7 @@ def test_what_each_role_may_do(role, allowed):
 
 
 def test_what_each_role_sees(db):
-    assert seen(SUPERVISOR) == {1}  # only what they uploaded
+    assert seen(SUPERVISOR) == {1, 2}  # their department, like a Manager
     assert seen(MANAGER) == {1, 2}  # their department
     assert seen(VP) == {3}
     for user in (CONTRACT_ADMIN, LEGAL, FINANCE):
@@ -254,7 +254,7 @@ def listed(page):
 
 
 def test_home_page_lists_only_the_logged_in_users_contracts(db, monkeypatch):
-    assert listed(home_as(monkeypatch, SUPERVISOR)) == {"Alpha"}
+    assert listed(home_as(monkeypatch, SUPERVISOR)) == {"Alpha", "Bravo"}
     assert listed(home_as(monkeypatch, MANAGER)) == {"Alpha", "Bravo"}
     assert listed(home_as(monkeypatch, VP)) == {"Charlie"}
     assert listed(home_as(monkeypatch, CONTRACT_ADMIN)) == {"Alpha", "Bravo", "Charlie"}
@@ -300,7 +300,7 @@ def get_pdf(monkeypatch, user, contract_id):
 @pytest.mark.parametrize(
     "user,allowed",
     [
-        (SUPERVISOR, {1}),
+        (SUPERVISOR, {1, 2}),
         (MANAGER, {1, 2}),
         (VP, {3}),
         (CONTRACT_ADMIN, {1, 2, 3}),
@@ -384,7 +384,7 @@ def test_every_page_has_the_three_tabs_and_no_javascript(detailed, monkeypatch, 
 @pytest.mark.parametrize(
     "user,allowed",
     [
-        (SUPERVISOR, {"Pinewood"}),
+        (SUPERVISOR, {"Pinewood", "Quartz"}),
         (MANAGER, {"Pinewood", "Quartz"}),
         (VP, {"Rosewood"}),
         (CONTRACT_ADMIN, {"Pinewood", "Quartz", "Rosewood"}),
@@ -444,9 +444,9 @@ def test_dashboard_draws_the_charts(detailed, monkeypatch):
 
 def test_dashboard_copes_with_one_contract_or_none(detailed, monkeypatch):
     assert "Biggest contracts" in open_page(monkeypatch, VP, "/dashboard")
-    nobody = {**SUPERVISOR, "user_id": 555}
+    nobody = {**SUPERVISOR, "user_id": 555, "department_id": 999}  # a department with no contracts
     page = open_page(monkeypatch, nobody, "/dashboard")
-    assert "My contracts" in page and "No spend data" in page  # an empty dashboard, not an error
+    assert "My department&#39;s contracts" in page and "No spend data" in page  # an empty dashboard, not an error
 
 
 def test_home_tab_lists_the_next_contracts_to_expire_and_those_pending_approval(
@@ -465,7 +465,7 @@ def test_home_tab_lists_the_next_contracts_to_expire_and_those_pending_approval(
 @pytest.mark.parametrize(
     "user,heading,breakdown",
     [
-        (SUPERVISOR, "My contracts", "Spending by contract type"),
+        (SUPERVISOR, "My department&#39;s contracts", "Spending by contract type"),
         (MANAGER, "My department&#39;s contracts", "Spending by supervisor"),
         (VP, "My departments&#39; contracts", "Spending by department"),
         (CONTRACT_ADMIN, "All contracts", "Spending by department"),

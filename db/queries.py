@@ -63,8 +63,7 @@ def _require(user: dict | None, action: str) -> None:
 
 # --- Visibility: which contracts each role sees -----------------------------
 #   Contract Admin, Legal, Finance   every contract
-#   Manager, VP                      contracts in their own department(s)
-#   Supervisor                       contracts they uploaded themselves
+#   Supervisor, Manager, VP          contracts in their own department(s)
 #   User Admin                       none
 
 
@@ -83,10 +82,6 @@ def visibility_clause(user: dict | None) -> tuple[str, list]:
         return "1 = 0", []
     if user["role"] in ALL_CONTRACT_ROLES:
         return "1 = 1", []
-    if user["role"] == "Supervisor":
-        if user.get("user_id") is None:
-            return "1 = 0", []
-        return "c.created_by = ?", [user["user_id"]]
     ids = department_ids(user)
     if not ids:
         return "1 = 0", []
