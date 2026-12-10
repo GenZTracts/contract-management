@@ -1,0 +1,22 @@
+{% extends "access_base.html" %}
+{% block section %}
+<p class="bank-subtitle">The latest changes made to users, groups and permissions, newest first. Entries are never edited or removed.</p>
+<div class="bank-card">
+  <table class="bank-table">
+    <thead><tr><th>When (UTC)</th><th>Who</th><th>What</th><th>About</th><th>Detail</th></tr></thead>
+    <tbody>
+      {% for e in entries %}
+      <tr>
+        <td>{{ e.acted_at.strftime("%Y-%m-%d %H:%M") }}</td>
+        <td>{{ e.acted_by }}</td>
+        <td>{{ e.action }}</td>
+        <td>{{ e.target_label or "" }}</td>
+        <td>{{ e.detail or "" }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5">Nothing has been recorded yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

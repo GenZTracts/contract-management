@@ -3,11 +3,14 @@
 Every query is parameterized; never build SQL from user input.
 """
 
+import logging
 from datetime import datetime
 
 import pyodbc
 
 from db.connection import get_connection
+
+log = logging.getLogger(__name__)
 
 _SELECT_USER = (
     "SELECT u.user_id, u.email, u.display_name, u.role, u.is_active, "
@@ -57,6 +60,65 @@ def _with_departments(cursor, user: dict) -> dict:
     if user.get("department_id") is not None:
         ids.add(user["department_id"])
     user["department_ids"] = sorted(ids)
+    return user
+
+
+def _audit(
+    cursor,
+    acted_by: str,
+    action: str,
+    target_type: str,
+    target_id: int | None,
+    target_label: str | None,
+    detail: str | None = None,
+    optional: bool = False,
+) -> None:
+    """Add one row to the change log, in the same transaction as the change itself.
+
+    optional=True is for the older sign-up flows: if migration 014 has not run
+    yet there is no log table, and the sign-up must still work.
+    """
+    sql = (
+        "INSERT INTO audit_log "
+        "(acted_by, action, target_type, target_id, target_label, detail) "
+        "VALUES (?, ?, ?, ?, ?, ?)"
+    )
+    try:
+        cursor.execute(
+            sql,
+            acted_by[:255],
+            action,
+            target_type,
+            target_id,
+            (target_label or "")[:255] or None,
+            (detail or "")[:500] or None,
+        )
+    except pyodbc.ProgrammingError:
+        if not optional:
+            raise
+        log.warning("audit_log is missing; run the database migrations")
+
+
+def _with_grants(cursor, user: dict) -> dict:
+    """Adds granted_permissions: what this person may do beyond their role.
+
+    It comes from permissions given to them and to their active groups. Before
+    migration 014 has run the tables do not exist, so nothing is granted.
+    """
+    sql = (
+        "SELECT permission FROM user_permissions WHERE user_id = ? "
+        "UNION "
+        "SELECT gp.permission FROM group_members gm "
+        "JOIN user_groups g ON g.group_id = gm.group_id AND g.is_active = 1 "
+        "JOIN group_permissions gp ON gp.group_id = g.group_id "
+        "WHERE gm.user_id = ?"
+    )
+    try:
+        rows = cursor.execute(sql, user["user_id"], user["user_id"]).fetchall()
+    except pyodbc.ProgrammingError:
+        log.warning("Permission tables are missing; run the database migrations")
+        rows = []
+    user["granted_permissions"] = sorted(r.permission for r in rows)
     return user
 
 
@@ -140,6 +202,7 @@ def create_user(
     role: str,
     department_ids: list[int],
     password_hash: str,
+    acted_by: str | None = None,
 ) -> bool:
     """A user admin adds a staff account directly.
 
@@ -169,6 +232,11 @@ def create_user(
                     "VALUES (?, ?)",
                     row.user_id,
                     department_id,
+                )
+            if acted_by:
+                _audit(
+                    cursor, acted_by, "user.create", "user", row.user_id, email,
+                    f"role {role}", optional=True,
                 )
     except pyodbc.IntegrityError:
         return False
@@ -226,7 +294,9 @@ def get_user_by_session(token_hash: str) -> dict | None:
     with get_connection() as conn:
         cursor = conn.cursor()
         row = cursor.execute(sql, token_hash).fetchone()
-        return None if row is None else _with_departments(cursor, _user(row))
+        if row is None:
+            return None
+        return _with_grants(cursor, _with_departments(cursor, _user(row)))
 
 
 def delete_session(token_hash: str) -> None:
@@ -317,6 +387,10 @@ def approve_request(
                 department_id,
             )
         cursor.execute(clear, request_id)
+        _audit(
+            cursor, decided_by, "request.approve", "request", request_id, None,
+            f"role {role}", optional=True,
+        )
     return True
 
 
@@ -331,4 +405,11 @@ def deny_request(request_id: int, decided_by: str, note: str) -> bool:
         "WHERE request_id = ? AND status = 'Pending'"
     )
     with get_connection() as conn:
-        return conn.cursor().execute(sql, decided_by, note, request_id).rowcount > 0
+        cursor = conn.cursor()
+        if cursor.execute(sql, decided_by, note, request_id).rowcount == 0:
+            return False
+        _audit(
+            cursor, decided_by, "request.decline", "request", request_id, None,
+            optional=True,
+        )
+        return True

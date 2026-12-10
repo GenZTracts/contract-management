@@ -1,0 +1,41 @@
+{% extends "access_base.html" %}
+{% block section %}
+<div class="bank-card mb-4">
+  <table class="bank-table">
+    <thead><tr><th>Group</th><th>Members</th><th>Permissions</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody>
+      {% for g in groups %}
+      <tr>
+        <td><a href="/access/groups/{{ g.group_id }}">{{ g.name }}</a>{% if g.description %}<br><small class="text-muted">{{ g.description }}</small>{% endif %}</td>
+        <td>{{ g.member_count }}</td>
+        <td>{{ g.permissions|map("capitalize")|join(", ") or "None" }}</td>
+        <td>{{ "Active" if g.is_active else "Not active" }}</td>
+        <td>
+          <a href="/access/groups/{{ g.group_id }}">Edit</a>
+          {% if g.is_active %}&middot; <a href="/access/groups/{{ g.group_id }}/deactivate">Deactivate</a>
+          {% else %}
+          <form method="post" action="/access/groups/{{ g.group_id }}/activate" class="d-inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="bar-link">Reactivate</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5">There are no groups yet. Create the first one below.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<div class="auth-card bank-card">
+  <h2 class="h5 bank-title">New group</h2>
+  <form method="post" action="/access/groups" class="auth-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="name">Name</label>
+    <input id="name" name="name" type="text" required maxlength="100" value="{{ form.get('name', '') }}">
+    <label for="description">Description (optional)</label>
+    <textarea id="description" name="description" rows="2" maxlength="500">{{ form.get('description', '') }}</textarea>
+    <button type="submit" class="auth-button btn btn-primary">Create group</button>
+  </form>
+</div>
+{% endblock %}

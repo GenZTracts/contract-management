@@ -30,6 +30,23 @@ Read [CLAUDE.md](CLAUDE.md) for the stack and project rules. Use synthetic data 
    `dev.useradmin@`, `dev.legal@` or `dev.finance@` + `example.test`.
 7. The first User admin in production: `python -m scripts.create_admin`.
 
+## User and Groups (User admin only)
+
+The **User and Groups** tab (migration `014_user_groups.sql`) has four sections:
+Users, Permissions, Groups and Activity.
+
+- A User admin can add a user, edit their name, role and departments, reset their
+  password, and **deactivate** or reactivate them. Nobody is ever deleted. A
+  deactivated person cannot log in and is signed out at once.
+- Groups are named sets of people. Permissions (View, Upload, Approve, Edit) can be given
+  to a person or to a group. They **add to** the person's role. They never change which
+  contracts the person can see (that is still `visibility_clause`), a Contract admin still
+  approves only Facilities contracts, and "Manage users" cannot be given.
+- You cannot deactivate yourself or change your own role, and the last active User admin
+  cannot be deactivated or changed to another role.
+- Every change is written to `audit_log` and shown under Activity.
+- Until the migration has run, the app still works; it just has no groups or grants.
+
 ## Run
 
 ```

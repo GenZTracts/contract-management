@@ -21,7 +21,6 @@ from app.templating import (
     templates,
 )
 from db import auth_queries as aq
-from db.queries import ACTIONS, CONTRACT_ADMIN_APPROVES, PERMISSIONS
 
 LANDING_PAGE = "/"  # where people go after logging in
 router = APIRouter()
@@ -404,6 +403,31 @@ def _users_page(
     )
 
 
+def role_department_error(role: str, chosen: list) -> str | None:
+    """The rule for how many departments a role needs, shared by every user form."""
+    if role not in ROLE_LABELS:
+        return "Choose a role."
+    if role == "VP" and not chosen:
+        return "Tick at least one department for a VP."
+    if role in ("Supervisor", "Manager") and len(chosen) != 1:
+        return "Tick exactly one department for this role."
+    return None
+
+
+def check_new_user(email: str, password: str, role: str, chosen: list) -> list[str]:
+    errors = []
+    if not _EMAIL.match(email) or len(email) > 255:
+        errors.append("Enter a valid email address.")
+    if not MIN_PASSWORD <= len(password) <= MAX_PASSWORD:
+        errors.append(
+            f"Password must be {MIN_PASSWORD} to {MAX_PASSWORD} characters long."
+        )
+    problem = role_department_error(role, chosen)
+    if problem:
+        errors.append(problem)
+    return errors
+
+
 @router.get("/admin/users")
 def users(request: Request):
     user = current_user(request)
@@ -429,105 +453,17 @@ async def add_user(request: Request):
         if f"dept_{d['department_id']}" in form
     ]
 
-    errors = []
-    if not _EMAIL.match(email) or len(email) > 255:
-        errors.append("Enter a valid email address.")
-    if not MIN_PASSWORD <= len(password) <= MAX_PASSWORD:
-        errors.append(
-            f"Password must be {MIN_PASSWORD} to {MAX_PASSWORD} characters long."
-        )
-    if role not in ROLE_LABELS:
-        errors.append("Choose a role.")
-    elif role == "VP" and not chosen:
-        errors.append("Tick at least one department for a VP.")
-    elif role in ("Supervisor", "Manager") and len(chosen) != 1:
-        errors.append("Tick exactly one department for this role.")
+    errors = check_new_user(email, password, role, chosen)
     if errors:
         return _users_page(request, user, errors, 400)
 
     if role not in DEPARTMENT_ROLES:
         chosen = []  # these roles are not tied to a department
-    if not aq.create_user(email, role, chosen, security.hash_password(password)):
+    if not aq.create_user(
+        email, role, chosen, security.hash_password(password), user["email"]
+    ):
         return _users_page(
             request, user, ["That email already has an account or a request."], 409
         )
     return RedirectResponse("/admin/users", status_code=303)
 
-
-# --- Admin: the "User and Groups" tab -----------------------------------
-# Three read-only sections. Adding people and deciding requests stay on
-# /admin/users and /approvals.
-
-ACCESS_SECTIONS = (
-    ("users", "Users"),
-    ("permissions", "Permissions"),
-    ("groups", "Groups"),
-)
-# What each role sees. Written once here, shown on the Permissions section.
-ROLE_SCOPE = {
-    "Supervisor": "Contracts they uploaded",
-    "Manager": "Their department",
-    "VP": "Their departments",
-    "Contract Admin": "Every contract",
-    "User Admin": "No contracts",
-    "Legal": "Every contract",
-    "Finance": "Every contract",
-}
-
-
-def _permission_rows() -> list[dict]:
-    rows = []
-    for role, label in ROLE_LABELS.items():
-        allowed = PERMISSIONS.get(role, frozenset())
-        rows.append(
-            {
-                "label": label,
-                "scope": ROLE_SCOPE[role],
-                "actions": {a: a in allowed for a in ACTIONS},
-                "approve_note": (
-                    f"{CONTRACT_ADMIN_APPROVES[0]} only"
-                    if role == "Contract Admin"
-                    else ""
-                ),
-                "manages_users": role == "User Admin",
-            }
-        )
-    return rows
-
-
-def _group_rows(people: list[dict], departments: list[dict]) -> list[dict]:
-    """One group per department, with the people who belong to it."""
-    return [
-        {
-            "name": d["name"],
-            "members": [
-                p for p in people if d["name"] in (p.get("department_names") or [])
-            ],
-        }
-        for d in departments
-    ]
-
-
-@router.get("/access")
-def access_index():
-    return RedirectResponse("/access/users", status_code=303)
-
-
-@router.get("/access/{section}")
-def access(request: Request, section: str):
-    user = current_user(request)
-    if user is None:
-        return RedirectResponse("/login", status_code=303)
-    _require_admin(user)
-    if section not in dict(ACCESS_SECTIONS):
-        raise HTTPException(status_code=404)
-    context = {"section": section, "sections": ACCESS_SECTIONS}
-    if section in ("users", "groups"):
-        people = aq.list_users()
-        context["users"] = people
-        if section == "groups":
-            context["groups"] = _group_rows(people, aq.list_departments())
-    else:
-        context["permission_rows"] = _permission_rows()
-        context["actions"] = ACTIONS
-    return render(request, "access.html", context, user=user)

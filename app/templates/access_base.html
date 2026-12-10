@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}User and Groups - Gifford Contracts{% endblock %}
+{% block content %}
+<header class="page-hero">
+  <h1>User and Groups</h1>
+  <p>Manage who has an account, which groups they are in, and what each person and group may do.</p>
+</header>
+<nav class="tabs" aria-label="User and Groups">
+  {% for key, label in sections %}
+  <a href="/access/{{ key }}" class="tab{% if key == section %} tab-active{% endif %}"{% if key == section %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+{% if saved %}<div class="info-panel mb-3" role="status">{{ saved }}</div>{% endif %}
+{% if errors %}
+<div class="error-panel mb-3" role="alert">
+  <ul class="mb-0">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% block section %}{% endblock %}
+{% endblock %}

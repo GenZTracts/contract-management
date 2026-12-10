@@ -1,0 +1,17 @@
+{% extends "access_base.html" %}
+{% block section %}
+<div class="auth-card bank-card">
+  <h2 class="h5 bank-title">Deactivate {{ what }} {{ name }}?</h2>
+  {% if problem %}
+  <div class="error-panel mb-3" role="alert">{{ problem }}</div>
+  <a href="{{ back }}">&laquo; Go back</a>
+  {% else %}
+  <ul>{% for c in consequences %}<li>{{ c }}</li>{% endfor %}</ul>
+  <form method="post" action="{{ action }}" class="auth-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="auth-button btn btn-outline-danger">Yes, deactivate</button>
+    <a href="{{ back }}" class="mt-2">No, go back</a>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}
