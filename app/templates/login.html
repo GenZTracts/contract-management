@@ -1,6 +1,6 @@
 {% extends "bank_base.html" %}
 {% block title %}Log in - Gifford Contracts{% endblock %}
-{# The header already has Log in; Sign up is under the form. Keep only About here. #}
+{# No Sign up here: new users are created by a User Admin. Keep only About. #}
 {% block guest_nav %}<a href="/about">About</a>{% endblock %}
 {% block content %}
 <div class="login-split">
@@ -24,7 +24,6 @@
       <input id="password" name="password" type="password" required autocomplete="current-password" maxlength="128">
       <button type="submit" class="auth-button btn btn-primary login-button">Log in</button>
     </form>
-    <p class="auth-alt">No account? <a href="/signup">Sign up</a></p>
   </section>
 </div>
 {% endblock %}

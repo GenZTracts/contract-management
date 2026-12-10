@@ -31,10 +31,6 @@
       {# Aditi's header: user icon, name and role, a Sign out button. #}
       <nav class="app-nav" aria-label="Account">
         {% if user and user.role == "User Admin" %}
-        {% set n = new_access_requests or 0 %}
-        <a href="/approvals">Account requests
-          <span class="{{ 'due-badge due-30' if n else 'dept-count' }}" title="New access requests: {{ n }}"><span class="visually-hidden">New access requests:</span> {{ n }}</span>
-        </a>
         <a href="/admin/users">Manage users</a>
         {% endif %}
       </nav>
