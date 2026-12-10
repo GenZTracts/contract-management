@@ -1,0 +1,41 @@
+{% extends "access_base.html" %}
+{% block section %}
+<div class="controls-row">
+  <nav aria-label="Filter users">
+    {% for key, label in (("all", "Everyone"), ("active", "Active"), ("inactive", "Not active")) %}
+    <a href="/access/users?show={{ key }}"{% if key == show %} aria-current="true"{% endif %}>{% if key == show %}<strong>{{ label }}</strong>{% else %}{{ label }}{% endif %}</a>{% if not loop.last %} &middot; {% endif %}
+    {% endfor %}
+  </nav>
+  <a class="auth-button btn btn-primary" href="/access/users/new">Add user</a>
+</div>
+<div class="bank-card">
+  <table class="bank-table">
+    <thead><tr><th>Email</th><th>Role</th><th>Departments</th><th>Groups</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody>
+      {% for p in people %}
+      <tr>
+        <td>{{ p.email }}</td>
+        <td>{{ role_labels.get(p.role, p.role) }}</td>
+        <td>{{ p.department_names|join(", ") or "None" }}</td>
+        <td>{% for g in p.groups %}<a href="/access/groups/{{ g.group_id }}">{{ g.name }}</a>{% if not g.is_active %} (not active){% endif %}{% if not loop.last %}, {% endif %}{% else %}None{% endfor %}</td>
+        <td>{{ "Active" if p.is_active else "Not active" }}</td>
+        <td>
+          <a href="/access/users/{{ p.user_id }}/edit">Edit</a>
+          {% if p.is_active %}
+          {% if p.user_id != user.user_id %}&middot; <a href="/access/users/{{ p.user_id }}/deactivate">Deactivate</a>{% endif %}
+          {% else %}
+          &middot; <form method="post" action="/access/users/{{ p.user_id }}/activate" class="d-inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="link-button">Reactivate</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6">No users to show.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="bank-subtitle mt-3">New sign-ups wait under <a href="/approvals">Account requests</a>. Nobody is deleted: a deactivated person keeps their history and can be turned back on.</p>
+{% endblock %}

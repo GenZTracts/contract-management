@@ -86,6 +86,11 @@ def _client_key(request: Request, email: str) -> str:
 # --- Log in / sign out ------------------------------------------------------
 
 
+def _text(form: dict[str, str], name: str) -> str:
+    """A form field with line endings tidied and spaces trimmed (used by the user admin pages)."""
+    return form.get(name, "").replace("\r\n", "\n").strip()
+
+
 @router.get("/login")
 def login_form(request: Request):
     if is_signed_in(current_user(request)):
@@ -191,6 +196,31 @@ def _users_page(
     )
 
 
+def role_department_error(role: str, chosen: list) -> str | None:
+    """The rule for how many departments a role needs, shared by every user form."""
+    if role not in ROLE_LABELS:
+        return "Choose a role."
+    if role == "VP" and not chosen:
+        return "Tick at least one department for a VP."
+    if role in ("Supervisor", "Manager") and len(chosen) != 1:
+        return "Tick exactly one department for this role."
+    return None
+
+
+def check_new_user(email: str, password: str, role: str, chosen: list) -> list[str]:
+    errors = []
+    if not _EMAIL.match(email) or len(email) > 255:
+        errors.append("Enter a valid email address.")
+    if not MIN_PASSWORD <= len(password) <= MAX_PASSWORD:
+        errors.append(
+            f"Password must be {MIN_PASSWORD} to {MAX_PASSWORD} characters long."
+        )
+    problem = role_department_error(role, chosen)
+    if problem:
+        errors.append(problem)
+    return errors
+
+
 @router.get("/admin/users")
 def users(request: Request):
     user = current_user(request)
@@ -216,26 +246,17 @@ async def add_user(request: Request):
         if f"dept_{d['department_id']}" in form
     ]
 
-    errors = []
-    if not _EMAIL.match(email) or len(email) > 255:
-        errors.append("Enter a valid email address.")
-    if not MIN_PASSWORD <= len(password) <= MAX_PASSWORD:
-        errors.append(
-            f"Password must be {MIN_PASSWORD} to {MAX_PASSWORD} characters long."
-        )
-    if role not in ROLE_LABELS:
-        errors.append("Choose a role.")
-    elif role == "VP" and not chosen:
-        errors.append("Tick at least one department for a VP.")
-    elif role in ("Supervisor", "Manager") and len(chosen) != 1:
-        errors.append("Tick exactly one department for this role.")
+    errors = check_new_user(email, password, role, chosen)
     if errors:
         return _users_page(request, user, errors, 400)
 
     if role not in DEPARTMENT_ROLES:
         chosen = []  # these roles are not tied to a department
-    if not aq.create_user(email, role, chosen, security.hash_password(password)):
+    if not aq.create_user(
+        email, role, chosen, security.hash_password(password), user["email"]
+    ):
         return _users_page(
             request, user, ["That email already has an account."], 409
         )
     return RedirectResponse("/admin/users", status_code=303)
+

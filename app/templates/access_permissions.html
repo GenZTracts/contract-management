@@ -1,0 +1,66 @@
+{% extends "access_base.html" %}
+{% block section %}
+<h2 class="h5 bank-title">What each role may do</h2>
+<p class="bank-subtitle">A person has exactly one role, and only a User admin sets it. A contract outside a person's view is treated as if it does not exist.</p>
+<div class="bank-card mb-4">
+  <table class="bank-table">
+    <thead>
+      <tr>
+        <th>Role</th><th>Sees</th>
+        {% for a in actions %}<th>{{ a|capitalize }}</th>{% endfor %}
+        <th>Manage users</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in role_rows %}
+      <tr>
+        <th scope="row">{{ r.label }}</th>
+        <td>{{ r.scope }}</td>
+        {% for a in actions %}
+        <td>{% if r.actions[a] %}Yes{% if a == "approve" and r.approve_note %} ({{ r.approve_note }}){% endif %}{% else %}No{% endif %}</td>
+        {% endfor %}
+        <td>{{ "Yes" if r.manages_users else "No" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<h2 class="h5 bank-title">What each group gives</h2>
+<p class="bank-subtitle">Given on top of a member's role. A group that is not active gives nothing. Edit these on the <a href="/access/groups">Groups</a> page.</p>
+<div class="bank-card mb-4">
+  <table class="bank-table">
+    <thead><tr><th>Group</th><th>Status</th>{% for a in actions %}<th>{{ a|capitalize }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% for g in groups %}
+      <tr>
+        <th scope="row"><a href="/access/groups/{{ g.group_id }}">{{ g.name }}</a></th>
+        <td>{{ "Active" if g.is_active else "Not active" }}</td>
+        {% for a in actions %}<td>{{ "Yes" if a in g.permissions else "No" }}</td>{% endfor %}
+      </tr>
+      {% else %}
+      <tr><td colspan="{{ 2 + actions|length }}">There are no groups yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<h2 class="h5 bank-title">Where each person's rights come from</h2>
+<p class="bank-subtitle">Active people only. "Role" is their role, "Given to them" is set on their Edit page, and "Group" is an active group they are in. A dash means they may not.</p>
+<div class="bank-card">
+  <table class="bank-table">
+    <thead><tr><th>Person</th><th>Role</th>{% for a in actions %}<th>{{ a|capitalize }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% for p, sources in people %}
+      <tr>
+        <td><a href="/access/users/{{ p.user_id }}/edit">{{ p.email }}</a></td>
+        <td>{{ role_labels.get(p.role, p.role) }}</td>
+        {% for a in actions %}<td>{{ sources[a]|join(", ") or "–" }}</td>{% endfor %}
+      </tr>
+      {% else %}
+      <tr><td colspan="{{ 2 + actions|length }}">There are no active people.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

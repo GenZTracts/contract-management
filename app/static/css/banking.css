@@ -229,3 +229,13 @@ body > main { flex: 1 0 auto; }
 .login-hero .hero-title { margin: 0 0 1rem; }
 .login-side { padding: 2rem 2.2rem; }
 .login-title { margin-bottom: 0.75rem; }
+
+/* Tick boxes in forms: normal-case text, box and text on one line. */
+.auth-form .form-check { align-items: center; display: flex; gap: 0.6rem; margin: 0.15rem 0; min-height: 0; padding-left: 0; }
+.auth-form .form-check .form-check-input { flex: none; float: none; margin: 0; }
+.auth-form .form-check label { color: var(--text, inherit); font-size: 1rem; font-weight: 400; letter-spacing: 0; margin-top: 0; text-transform: none; }
+.auth-form fieldset { margin-top: 0.8rem; }
+
+/* A form button that looks like the green links beside it (Reactivate). */
+.link-button { background: none; border: 0; color: var(--brand); cursor: pointer; font: inherit; padding: 0; text-decoration: underline; }
+.link-button:hover, .link-button:focus-visible { color: var(--brand-dark); }

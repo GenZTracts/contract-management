@@ -1,0 +1,62 @@
+{% extends "access_base.html" %}
+{% block section %}
+{% set f = form if form is not none else {} %}
+<h2 class="h4 bank-title">{{ group.name }} <small class="text-muted">&middot; {{ "Active" if group.is_active else "Not active" }}</small></h2>
+{% if not group.is_active %}<div class="warn-panel p-3 mb-3">This group is not active, so it gives its members nothing right now.</div>{% endif %}
+
+<div class="auth-card bank-card mb-3">
+  <h3 class="h5 bank-title">Details</h3>
+  <form method="post" action="/access/groups/{{ group.group_id }}/details" class="auth-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="name">Name</label>
+    <input id="name" name="name" type="text" required maxlength="100" value="{{ f.get('name', group.name) }}">
+    <label for="description">Description (optional)</label>
+    <textarea id="description" name="description" rows="2" maxlength="500">{{ f.get('description', group.description) }}</textarea>
+    <button type="submit" class="auth-button btn btn-primary">Save details</button>
+  </form>
+</div>
+
+<div class="auth-card bank-card mb-3">
+  <h3 class="h5 bank-title">Permissions this group gives its members</h3>
+  <p class="bank-subtitle">These add to what each member's role allows. They never change which contracts a member can see.</p>
+  <form method="post" action="/access/groups/{{ group.group_id }}/permissions" class="auth-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% for a in actions %}
+    <div class="form-check">
+      <input class="form-check-input" type="checkbox" id="perm_{{ a }}" name="perm_{{ a }}" value="1"{% if a in group.permissions %} checked{% endif %}>
+      <label class="form-check-label" for="perm_{{ a }}">{{ a|capitalize }}</label>
+    </div>
+    {% endfor %}
+    <button type="submit" class="auth-button btn btn-primary">Save permissions</button>
+  </form>
+</div>
+
+<div class="auth-card bank-card mb-3">
+  <h3 class="h5 bank-title">Members ({{ group.member_count }})</h3>
+  <form method="post" action="/access/groups/{{ group.group_id }}/members" class="auth-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% for p in everyone %}
+    <div class="form-check">
+      <input class="form-check-input" type="checkbox" id="member_{{ p.user_id }}" name="member_{{ p.user_id }}" value="1"{% if p.user_id in member_ids %} checked{% endif %}>
+      <label class="form-check-label" for="member_{{ p.user_id }}">{{ p.email }} <small class="text-muted">({{ role_labels.get(p.role, p.role) }}{% if not p.is_active %}, not active{% endif %})</small></label>
+    </div>
+    {% else %}
+    <p>There are no users yet.</p>
+    {% endfor %}
+    <button type="submit" class="auth-button btn btn-primary">Save members</button>
+  </form>
+</div>
+
+<div class="auth-card bank-card mb-3">
+  <h3 class="h5 bank-title">Access</h3>
+  {% if group.is_active %}
+  <a class="auth-button btn btn-outline-danger" href="/access/groups/{{ group.group_id }}/deactivate">Deactivate this group</a>
+  {% else %}
+  <form method="post" action="/access/groups/{{ group.group_id }}/activate">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="auth-button btn btn-primary">Reactivate this group</button>
+  </form>
+  {% endif %}
+</div>
+<p><a href="/access/groups">&laquo; Back to groups</a></p>
+{% endblock %}
