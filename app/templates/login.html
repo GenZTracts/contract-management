@@ -1,19 +1,20 @@
 {% extends "bank_base.html" %}
 {% block title %}Log in - Gifford Contracts{% endblock %}
+{# The header already has Log in; Sign up is under the form. Keep only About here. #}
+{% block guest_nav %}<a href="/about">About</a>{% endblock %}
 {% block content %}
 <div class="login-split">
   <section class="login-hero" aria-label="About Gifford Contracts">
-    <img src="{{ url_for('static', path='img/gifford-logo-white.svg') }}" alt="Gifford Health Care" width="170" height="174">
     <p class="hero-title">Every contract,<br>in one place.</p>
     <ul class="hero-list">
-      <li>See what is ending soon</li>
-      <li>Know where the money goes</li>
-      <li>Catch cancel-by dates in time</li>
+      <li>Get ahead of renewals</li>
+      <li>Compare total contract value across departments</li>
+      <li>Find any vendor agreement in seconds</li>
+      <li>Track every request from manager to signature</li>
     </ul>
   </section>
   <section class="login-side">
     <h1 class="wordmark login-title">Welcome back</h1>
-    <p class="bank-subtitle">Log in to Gifford Contracts.</p>
     {% if error %}<div class="error-panel mb-3" role="alert">{{ error }}</div>{% endif %}
     <form method="post" action="/login" class="auth-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

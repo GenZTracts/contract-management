@@ -220,3 +220,12 @@ a.page-btn:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px;
 /* Same lettering everywhere: header items one size, every button in the same capitals */
 .app-nav a, .bar-link, .bar-user, .brand .wordmark { font-size: 1rem; line-height: 1.5; }
 .auth-button { font-size: 0.875rem; letter-spacing: 0.04em; text-transform: uppercase; }
+
+/* Login page: tighter card, and the footer note stays at the bottom of the window. */
+body { display: flex; flex-direction: column; min-height: 100vh; }
+body > main { flex: 1 0 auto; }
+.login-split { margin-top: 0; }
+.login-hero { padding: 2rem 2.2rem; }
+.login-hero .hero-title { margin: 0 0 1rem; }
+.login-side { padding: 2rem 2.2rem; }
+.login-title { margin-bottom: 0.75rem; }

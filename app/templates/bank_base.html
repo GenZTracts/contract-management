@@ -27,11 +27,11 @@
           <button type="submit" class="bar-link">Sign out</button>
         </form>
         {% endif %}
-        {% if not user %}<a href="/about">About</a>{% endif %}
-        {% if not user %}
+        {% if not user %}{% block guest_nav %}
+        <a href="/about">About</a>
         <a href="/login">Log in</a>
         <a href="/signup">Sign up</a>
-        {% endif %}
+        {% endblock %}{% endif %}
       </nav>
     </div>
   </header>
