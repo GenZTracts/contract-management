@@ -509,3 +509,9 @@ def test_adding_a_user_logs_who_did_it(fake_db, admin):
     r = send(client, "/access/users/new", new_user_form(email="old.way@example.test"))
     assert r.status_code == 303
     assert log_of(fake_db, "user.create")[0]["target_label"] == "old.way@example.test"
+
+
+def test_the_users_page_has_no_link_to_the_removed_sign_up_pages(fake_db, admin):
+    client, _ = admin
+    page = client.get("/access/users").text
+    assert "/approvals" not in page and "sign-up" not in page.lower()
