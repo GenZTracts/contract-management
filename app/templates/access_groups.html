@@ -14,9 +14,9 @@
           <a href="/access/groups/{{ g.group_id }}">Edit</a>
           {% if g.is_active %}&middot; <a href="/access/groups/{{ g.group_id }}/deactivate">Deactivate</a>
           {% else %}
-          <form method="post" action="/access/groups/{{ g.group_id }}/activate" class="d-inline">
+          &middot; <form method="post" action="/access/groups/{{ g.group_id }}/activate" class="d-inline">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <button type="submit" class="bar-link">Reactivate</button>
+            <button type="submit" class="link-button">Reactivate</button>
           </form>
           {% endif %}
         </td>

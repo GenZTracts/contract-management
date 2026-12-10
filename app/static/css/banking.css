@@ -226,3 +226,7 @@ a.page-btn:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px;
 .auth-form .form-check .form-check-input { flex: none; float: none; margin: 0; }
 .auth-form .form-check label { color: var(--text, inherit); font-size: 1rem; font-weight: 400; letter-spacing: 0; margin-top: 0; text-transform: none; }
 .auth-form fieldset { margin-top: 0.8rem; }
+
+/* A form button that looks like the green links beside it (Reactivate). */
+.link-button { background: none; border: 0; color: var(--brand); cursor: pointer; font: inherit; padding: 0; text-decoration: underline; }
+.link-button:hover, .link-button:focus-visible { color: var(--brand-dark); }

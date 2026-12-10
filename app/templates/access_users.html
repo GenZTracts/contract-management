@@ -24,9 +24,9 @@
           {% if p.is_active %}
           {% if p.user_id != user.user_id %}&middot; <a href="/access/users/{{ p.user_id }}/deactivate">Deactivate</a>{% endif %}
           {% else %}
-          <form method="post" action="/access/users/{{ p.user_id }}/activate" class="d-inline">
+          &middot; <form method="post" action="/access/users/{{ p.user_id }}/activate" class="d-inline">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <button type="submit" class="bar-link">Reactivate</button>
+            <button type="submit" class="link-button">Reactivate</button>
           </form>
           {% endif %}
         </td>
