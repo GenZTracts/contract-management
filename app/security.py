@@ -1,4 +1,4 @@
-"""Password hashing, form (CSRF) tokens and a failed-login limiter.
+"""Password hashing and form (CSRF) tokens.
 
 Standard library only. Secrets come from environment variables, never from code.
 """
@@ -8,7 +8,6 @@ import hashlib
 import hmac
 import os
 import secrets
-import time
 
 # scrypt parameters (memory-hard, salted). Stored with each hash so they can change.
 _N, _R, _P = 2**14, 8, 1
@@ -88,30 +87,3 @@ def csrf_is_valid(cookie_token: str | None, form_token: str | None) -> bool:
     return hmac.compare_digest(cookie_token, form_token) and csrf_token_is_signed(
         cookie_token
     )
-
-
-class LoginThrottle:
-    """Blocks a key (email + address) after too many failures in a time window.
-
-    In memory, so it resets when the app restarts and is per server process.
-    """
-
-    def __init__(self, max_failures: int = 5, window_seconds: int = 900):
-        self.max_failures = max_failures
-        self.window = window_seconds
-        self._failures: dict[str, list[float]] = {}
-
-    def _recent(self, key: str) -> list[float]:
-        cutoff = time.monotonic() - self.window
-        recent = [t for t in self._failures.get(key, []) if t > cutoff]
-        self._failures[key] = recent
-        return recent
-
-    def blocked(self, key: str) -> bool:
-        return len(self._recent(key)) >= self.max_failures
-
-    def record_failure(self, key: str) -> None:
-        self._recent(key).append(time.monotonic())
-
-    def reset(self, key: str) -> None:
-        self._failures.pop(key, None)

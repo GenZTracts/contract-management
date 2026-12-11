@@ -13,10 +13,14 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import access, auth, contracts, dept_filter, drill
+from app import access, auth, contracts, dept_filter, drill, password_reset, uploads
 from app.auth import current_user
 from app.dashboard import build_dashboard as build_role_dashboard
+from app.compliance import build_compliance
+from app.fake_stage_times import SAMPLE_STAGE_DAYS  # TEMPORARY
+from app.fake_workflow import COMPLIANCE_FIGURES, add_samples  # TEMPORARY
 from app.home_summary import build_summary
+from app.stage_times import build_stage_times
 from app.templating import render
 from db.queries import (
     ACTIONS,
@@ -32,7 +36,9 @@ app = FastAPI(title="Hospital Contract Management")
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 app.include_router(auth.router)
 app.include_router(access.router)
+app.include_router(password_reset.router)
 app.include_router(contracts.router)
+app.include_router(uploads.router)
 log = logging.getLogger(__name__)
 
 
@@ -139,7 +145,7 @@ def search_contracts(contracts: list[dict], filters: dict) -> list[dict]:
         c
         for c in contracts
         if (not text or any(text in str(c[k] or "").casefold() for k in SEARCHED))
-        and filters["department"] in ("", c["department"])
+        and (not filters["department"] or c["department"] in filters["department"])
         and filters["contract_type"] in ("", c["contract_type"])
         and (
             not filters["status"]
@@ -474,13 +480,16 @@ def show_tab(request: Request, tab: str):
         return RedirectResponse("/login", status_code=303)
 
     def link(path: str, **params) -> str:
+        # doseq: a list such as department=[A, B] becomes ?department=A&department=B
         query = urlencode(params, doseq=True, quote_via=quote)
         return f"{path}?{query}" if query else path
 
     allowed_actions = [a for a in ACTIONS if can(user, a)]
     context = {
         "tab": tab,
-        "tabs": [(key, label, link(path)) for key, label, path in TABS if allowed_actions],
+        "tabs": [
+            (key, label, link(path)) for key, label, path in TABS if allowed_actions
+        ],
         "link": link,
         "db_ok": True,
         "user": user,
@@ -506,19 +515,34 @@ def show_tab(request: Request, tab: str):
         # Aditi's department filter: repeat ?department=Name. Names that do not exist are
         # ignored, and every box ticked means no filter.
         names = sorted({c["department"] for c in contracts})
-        chosen = [n for n in names if n in request.query_params.getlist("department")]
+        # "Select all" only ticks the boxes: the page keeps showing the filter that was last
+        # applied (sent back as ?applied=) and leaves the menu open.
+        select_all = request.query_params.get("select_all") == "1"
+        asked = request.query_params.getlist("applied" if select_all else "department")
+        chosen = [n for n in names if n in asked]
         if len(chosen) == len(names):
             chosen = []
         shown = [c for c in contracts if not chosen or c["department"] in chosen]
-        context["summary"] = build_summary(shown)
+        context["summary"] = build_summary(shown, today())
+        context["summary"]["pending"] = add_samples(  # TEMPORARY
+            context["summary"]["pending"], chosen, today()
+        )
+        context["compliance"] = build_compliance(shown, COMPLIANCE_FIGURES)  # TEMPORARY figures
         context["home_departments"] = names
         context["selected_departments"] = chosen
+        context["select_all"] = select_all
+        context["expand_all"] = request.query_params.get("expand") == "all"
 
     if tab == "contracts":
         asked = request.query_params
         filters = {
-            name: asked.get(name, "").strip()[:100]
-            for name in ("q", "department", "contract_type", "status")
+            "q": asked.get("q", "").strip()[:100],
+            # One or more departments: ?department=A&department=B
+            "department": [
+                d.strip()[:100] for d in asked.getlist("department") if d.strip()
+            ][:20],
+            "contract_type": asked.get("contract_type", "").strip()[:100],
+            "status": asked.get("status", "").strip()[:100],
         }
         sort = asked.get("sort")
         sort = sort if sort in dict(COLUMNS) else "end_date"
@@ -545,8 +569,12 @@ def show_tab(request: Request, tab: str):
     if tab == "dashboard":
         # Myra's role-based view: it gets only the contracts this person may see.
         shown = [
-            {**c, "value": Decimal(str(c["value"])), "loaded_by": c["loaded_by"] or "Unknown",
-             "contract_type": c["contract_type"] or "Not set"}
+            {
+                **c,
+                "value": Decimal(str(c["value"])),
+                "loaded_by": c["loaded_by"] or "Unknown",
+                "contract_type": c["contract_type"] or "Not set",
+            }
             for c in complete
             if c["value"] is not None
         ]
@@ -566,8 +594,11 @@ def show_tab(request: Request, tab: str):
         usable = drill.population(complete, "charts")
         context["dash"] = build_dashboard(usable, today())
         context["to_list"] = partial(drill.link, picked=picked or [])
+        context["stage_times"] = build_stage_times(SAMPLE_STAGE_DAYS)  # TEMPORARY figures
 
-    response = render(request, "home.html", context, user=context["user"], status_code=status_code)
+    response = render(
+        request, "home.html", context, user=context["user"], status_code=status_code
+    )
     response.headers["Cache-Control"] = "no-store"
     if tab == "dashboard" and new_choice and context.get("role_dashboard"):
         dept_filter.remember(response, user, context["role_dashboard"]["selected_departments"])

@@ -15,6 +15,10 @@
 </div>
 {% endif %}
 
+{% if can_edit %}
+<p class="mb-3"><a class="btn btn-primary" href="#edit-title">Edit contract</a></p>
+{% endif %}
+
 <section class="panel" aria-labelledby="summary-title">
   <h2 id="summary-title">At a glance</h2>
   <dl class="row detail-list mb-0">

@@ -1,9 +1,12 @@
 {% extends "access_base.html" %}
 {% block section %}
 {% set f = form if form is not none else {} %}
-<h2 class="h4 bank-title">{{ group.name }} <small class="text-muted">&middot; {{ "Active" if group.is_active else "Not active" }}</small></h2>
+<p class="back-link"><a href="/access/groups">&laquo; Back to groups</a></p>
+<h2 class="h4 bank-title edit-title">{{ group.name }} <span class="state-badge {{ 'state-on' if group.is_active else 'state-off' }}">{{ "Active" if group.is_active else "Not active" }}</span></h2>
 {% if not group.is_active %}<div class="warn-panel p-3 mb-3">This group is not active, so it gives its members nothing right now.</div>{% endif %}
 
+<div class="row g-3">
+<div class="col-lg-6">
 <div class="auth-card bank-card mb-3">
   <h3 class="h5 bank-title">Details</h3>
   <form method="post" action="/access/groups/{{ group.group_id }}/details" class="auth-form">
@@ -32,6 +35,19 @@
 </div>
 
 <div class="auth-card bank-card mb-3">
+  <h3 class="h5 bank-title">Access</h3>
+  {% if group.is_active %}
+  <a class="auth-button btn btn-outline-danger" href="/access/groups/{{ group.group_id }}/deactivate">Deactivate this group</a>
+  {% else %}
+  <form method="post" action="/access/groups/{{ group.group_id }}/activate">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="auth-button btn btn-primary">Reactivate this group</button>
+  </form>
+  {% endif %}
+</div>
+</div>
+<div class="col-lg-6">
+<div class="auth-card bank-card mb-3">
   <h3 class="h5 bank-title">Members ({{ group.member_count }})</h3>
   <form method="post" action="/access/groups/{{ group.group_id }}/members" class="auth-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -46,17 +62,6 @@
     <button type="submit" class="auth-button btn btn-primary">Save members</button>
   </form>
 </div>
-
-<div class="auth-card bank-card mb-3">
-  <h3 class="h5 bank-title">Access</h3>
-  {% if group.is_active %}
-  <a class="auth-button btn btn-outline-danger" href="/access/groups/{{ group.group_id }}/deactivate">Deactivate this group</a>
-  {% else %}
-  <form method="post" action="/access/groups/{{ group.group_id }}/activate">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <button type="submit" class="auth-button btn btn-primary">Reactivate this group</button>
-  </form>
-  {% endif %}
 </div>
-<p><a href="/access/groups">&laquo; Back to groups</a></p>
+</div>
 {% endblock %}

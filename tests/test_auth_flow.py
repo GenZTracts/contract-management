@@ -77,16 +77,6 @@ def test_account_without_a_password_cannot_log_in(client, fake_db):
     assert r.status_code == 401
 
 
-def test_repeated_failures_lock_out_even_the_right_password(client, fake_db):
-    fake_db.add_user("a@example.test", password_hash=PASSWORD_HASH)
-    for _ in range(5):
-        r = post(client, "/login", {"email": "a@example.test", "password": "wrong" * 4})
-        assert r.status_code == 401
-    r = post(client, "/login", {"email": "a@example.test", "password": PASSWORD})
-    assert r.status_code == 429 and "Too many attempts" in r.text
-    assert fake_db.sessions == {}
-
-
 # --- access and sign out -----------------------------------------------------
 
 
@@ -129,7 +119,7 @@ def test_site_title_is_gifford_contracts(client, fake_db):
         text = client.get(path).text
         assert "<title>" in text and "Gifford Contracts</title>" in text
         assert 'alt="Gifford Health Care"' in text
-        assert '<span class="wordmark">Contracts</span></a>' in text
+        assert '<span class="wordmark">Contract Management</span></a>' in text
     uid = fake_db.add_user("a@example.test")
     client.cookies.set("session", fake_db.start_session(uid))
     assert "Gifford Contracts</title>" in client.get("/contracts").text

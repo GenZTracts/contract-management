@@ -1,13 +1,10 @@
 {% extends "base.html" %}
 {% block title %}{{ {"home": "Home", "contracts": "Contracts", "dashboard": "Dashboard"}[tab] }} - Gifford Contracts{% endblock %}
 {% block content %}
+{# The Home tab has no banner. The other tabs keep theirs. #}
+{% if tab != "home" %}
 <header class="page-hero{% if tab == "dashboard" %} page-hero-plain{% endif %}">
-  {% if not allowed and user.role == "User Admin" %}
-  <h1>User administration</h1>
-  <p>Approve accounts and manage roles.</p>
-  {% elif tab == "home" %}
-  <h1>Every agreement, easy to find and easy to follow.</h1>
-  <p>See who each contract is with, what it is worth, and how many days are left before it ends.</p>
+  {% if tab == "home" %}
   {% elif tab == "contracts" %}
   <h1>Contracts</h1>
   <p>Search, filter and sort your contracts, and open each PDF.</p>
@@ -16,6 +13,7 @@
   <p>Your contracts at a glance.</p>
   {% endif %}
 </header>
+{% endif %}
 
 {% if not db_ok %}
   <div class="alert alert-danger" role="alert">
@@ -26,24 +24,11 @@
 {% if not db_ok %}
 {% elif not user %}
   <p class="warn-panel p-3">Please log in to see your contracts.</p>
-{% elif not allowed and user.role == "User Admin" %}
-  <p class="scope-note">As a <strong>User admin</strong> you manage who can use the system. You do not see contracts.</p>
-  <div class="row g-3">
-    <div class="col-md-6"><article class="app-card p-4 h-100">
-      <h2 class="section-title">Manage users</h2>
-      <p>Add a person with a role and department, and see everyone who has access.</p>
-      <a href="/access/users">Go to manage users &raquo;</a></article></div>
-  </div>
 {% elif not allowed %}
   <p class="warn-panel p-3">Your role does not have access to contracts.</p>
 {% else %}
-  {% if tab != "dashboard" %}
-  <p class="scope-note">As a <strong>{{ user.role }}</strong> you can: <strong>{{ allowed|join(", ") }}</strong>.
-    Contracts visible: <strong>{{ total }}</strong>.</p>
-  {% endif %}
-
   {% if tab == "home" %}
-  {# The Home tab below is Aditi's: welcome, department filter, value cards, next to expire, pending approval. #}
+  {# The Home tab below is Aditi's: welcome, department filter, value cards, pending approval. #}
   {% macro stat_card(label, count, text, tone, href) %}
   <div class="col-sm-6 col-lg-3">
     <a class="stat-link text-decoration-none" href="{{ href }}">
@@ -63,7 +48,7 @@
         method="get" action="/">
     <h2 class="page-title mb-0">Welcome, {{ user.display_name }}</h2>
     {% if home_departments | length > 1 %}
-    <details class="position-relative">
+    <details class="position-relative"{% if select_all %} open{% endif %}>
       <summary class="btn btn-outline-primary">
         Departments:
         {% if not selected_departments %}All
@@ -71,18 +56,20 @@
         {% else %}{{ selected_departments|length }} selected{% endif %}
       </summary>
       <div class="card app-card position-absolute end-0 mt-2 p-3 text-nowrap z-3">
+        {% for name in selected_departments %}<input type="hidden" name="applied" value="{{ name }}">{% endfor %}
+        {% if expand_all %}<input type="hidden" name="expand" value="all">{% endif %}
+        <button type="submit" name="select_all" value="1" class="btn btn-outline-primary btn-sm mb-2">Select all</button>
         <p class="form-text mt-0">Uncheck a department to hide it, then press Apply.</p>
         {% for name in home_departments %}
         <div class="form-check">
           <input class="form-check-input" type="checkbox" name="department" value="{{ name }}"
                  id="dept-{{ loop.index }}"
-                 {% if not selected_departments or name in selected_departments %}checked{% endif %}>
+                 {% if select_all or not selected_departments or name in selected_departments %}checked{% endif %}>
           <label class="form-check-label" for="dept-{{ loop.index }}">{{ name }}</label>
         </div>
         {% endfor %}
         <div class="d-flex align-items-center gap-3 mt-3">
           <button type="submit" class="btn btn-primary btn-sm">Apply</button>
-          <a href="/">Clear</a>
         </div>
       </div>
     </details>
@@ -90,50 +77,78 @@
   </form>
 
   <section class="row g-3 mb-4" aria-label="Contracts at a glance">
-    {{ stat_card("All contracts", s.total, s.total_value ~ " in total value", "", link('/contracts')) }}
-    {{ stat_card("Expired", s.status_counts["Expired"], s.status_values["Expired"] ~ " ended before today", "stat-expired", link('/contracts', status='expired')) }}
-    {{ stat_card("Coming due", s.status_counts["Coming due"], s.status_values["Coming due"] ~ " ends within 30 days", "stat-due", link('/contracts', status='soon')) }}
-    {{ stat_card("Active", s.status_counts["Active"], s.status_values["Active"] ~ " ends later than that", "stat-active", link('/contracts', status='ok')) }}
+    {{ stat_card("All contracts", s.total, s.total_value ~ " in total value", "", link('/contracts', department=selected_departments)) }}
+    {{ stat_card("Expired", s.status_counts["Expired"], s.status_values["Expired"] ~ " ended before today", "stat-expired", link('/contracts', status='expired', department=selected_departments)) }}
+    {{ stat_card("Coming due", s.status_counts["Coming due"], s.status_values["Coming due"] ~ " ends within 30 days", "stat-due", link('/contracts', status='soon', department=selected_departments)) }}
+    {{ stat_card("Active", s.status_counts["Active"], s.status_values["Active"] ~ " ends later than that", "stat-active", link('/contracts', status='ok', department=selected_departments)) }}
+  </section>
+
+  <section class="mb-4" aria-labelledby="risk-title">
+    <h2 class="section-title" id="risk-title">Compliance and Risk</h2>
+    <div class="row g-3">
+      {% for t in compliance %}
+      <div class="col-sm-6 col-lg-4">
+        <div class="card app-card risk-tile risk-{{ t.tone }} h-100">
+          <div class="card-body py-3">
+            <div class="stat-label">{{ t.label }}{% if t.sample %} <span class="badge text-bg-secondary">Sample</span>{% endif %}</div>
+            <div class="risk-figure">{{ t.value }}</div>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
   </section>
 
   <section class="row g-3">
-    <div class="col-md-6">
-      <div class="card app-card h-100" id="next-to-expire">
-        <div class="card-body">
-          <h2 class="section-title">Next contracts to expire</h2>
-          {% if s.upcoming %}
-          <ul class="attention-list">
-            {% for u in s.upcoming %}
-            <li>
-              <span>
-                <a href="{{ link('/contracts/' ~ u.contract_id ~ '/pdf') }}">{{ u.vendor }}</a><br>
-                <small class="text-muted">{{ u.end_date }}</small>
-              </span>
-              <span class="status-badge {{ 'status-coming-due' if u.status == 'Coming due' else 'status-active' }}">{{ u.days_label }}</span>
-            </li>
-            {% endfor %}
-          </ul>
-          {% else %}
-          <div class="info-panel">No contracts are waiting to expire.</div>
-          {% endif %}
-        </div>
-      </div>
-    </div>
-
-    <div class="col-md-6">
+    <div class="col-12">
       <div class="card app-card h-100" id="pending-approval">
         <div class="card-body">
-          <h2 class="section-title">Pending approval</h2>
-          <div class="display-6 mb-2">{{ s.pending.count }}</div>
+          <div class="pending-head">
+            <div class="d-flex align-items-baseline justify-content-between gap-3">
+              <h2 class="section-title mb-0">Pending approval <span class="pending-count">{{ s.pending.count }}</span></h2>
+              {% if s.pending.rows %}
+              <span class="btn-group expand-control" role="group" aria-label="Expand or collapse all">
+                <a class="btn btn-outline-primary btn-sm expand-toggle{% if expand_all %} active{% endif %}"
+                   href="{{ link('/', department=selected_departments, expand='all') }}#pending-approval"
+                   title="Expand all" aria-label="Expand all"{% if expand_all %} aria-pressed="true"{% endif %}>+</a>
+                <a class="btn btn-outline-primary btn-sm expand-toggle{% if not expand_all %} active{% endif %}"
+                   href="{{ link('/', department=selected_departments) }}#pending-approval"
+                   title="Collapse all" aria-label="Collapse all"{% if not expand_all %} aria-pressed="true"{% endif %}>&minus;</a>
+              </span>
+              {% endif %}
+            </div>
+            {% if s.pending.rows %}
+            <ul class="tr-key" aria-label="Tracker key">
+              <li><span class="tr-dot tr-done"></span>Complete</li>
+              <li><span class="tr-dot tr-current"></span>In progress</li>
+              <li><span class="tr-dot tr-waiting"></span>Not started</li>
+            </ul>
+            {% endif %}
+          </div>
           {% if s.pending.rows %}
-          <ul class="attention-list">
-            {% for p in s.pending.rows %}
-            <li>
-              <span>{{ p.vendor }}<br><small class="text-muted">Ends {{ p.end_date }}</small></span>
-              <span class="status-badge status-needs-review">{{ p.contract_type }}</span>
-            </li>
-            {% endfor %}
-          </ul>
+          <div>
+            <table class="pending-table">
+              <thead>
+                <tr><th scope="col">Priority</th><th scope="col">Contract</th>
+                    <th scope="col">Deadline</th></tr>
+              </thead>
+              {% for p in s.pending.rows %}
+              <tbody class="pending-item">
+                <tr class="pending-main{% if p.workflow %} has-tracker{% endif %}">
+                  <td><span class="priority priority-{{ p.priority|lower }}">{{ p.priority }}</span></td>
+                  <td><strong>{{ p.title }}</strong>
+                    {% if p.vendor %}<br><small class="text-muted">{{ p.vendor }}</small>{% endif %}</td>
+                  <td>{{ p.deadline }}<br><small class="text-muted">{{ p.days_text }}</small></td>
+                </tr>
+                {% if p.workflow %}
+                <tr class="pending-tracker">
+                  <td colspan="3">{% with w = p.workflow %}{% include "_workflow_status.html" %}{% endwith %}</td>
+                </tr>
+                {% endif %}
+              </tbody>
+              {% endfor %}
+            </table>
+          </div>
           {% else %}
           <div class="info-panel">Nothing is waiting for approval right now.</div>
           {% endif %}
@@ -151,6 +166,21 @@
     <a href="{{ link('/contracts') }}">Show all contracts</a>
   </div>
   {% endif %}
+  {% if "upload" in allowed %}
+  <details class="upload-box mb-3">
+    <summary class="btn btn-primary">Upload contract</summary>
+    <form method="post" action="/contracts/upload" enctype="multipart/form-data" class="panel mt-2">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-8">
+          <label class="form-label" for="file">Contract PDF (up to 25 MB)</label>
+          <input class="form-control" type="file" id="file" name="file" accept=".pdf,application/pdf" required>
+        </div>
+        <div class="col-auto"><button class="btn btn-primary" type="submit">Read contract</button></div>
+      </div>
+    </form>
+  </details>
+  {% endif %}
   <form class="search-panel" method="get" action="/contracts" role="search">
     {% for key, value in drill.items() %}{% for item in (value if key == "dept" else [value]) %}
     <input type="hidden" name="{{ key }}" value="{{ item }}">
@@ -165,10 +195,15 @@
     </div>
     <div class="filter-row">
       <label>Department
+        {% if filters.department|length > 1 %}
+        <span class="form-control-plaintext">{{ filters.department|join(", ") }}</span>
+        {% for d in filters.department %}<input type="hidden" name="department" value="{{ d }}">{% endfor %}
+        {% else %}
         <select name="department">
           <option value="">All departments</option>
-          {% for d in departments %}<option{% if filters.department == d %} selected{% endif %}>{{ d }}</option>{% endfor %}
+          {% for d in departments %}<option{% if d in filters.department %} selected{% endif %}>{{ d }}</option>{% endfor %}
         </select>
+        {% endif %}
       </label>
       <label>Contract type
         <select name="contract_type">
@@ -375,6 +410,7 @@
 </section>
 
   {% endif %}
+  {% include "_stage_times.html" %}
   {% endif %}
 {% endif %}
 {% endblock %}

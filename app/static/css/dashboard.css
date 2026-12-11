@@ -82,3 +82,8 @@ a.drill:focus-visible { outline: 2px solid var(--accent); }
 /* The summary boxes are links too: lift the box on hover instead of underlining. */
 a.stat-link.drill:hover { filter: none; text-decoration: none; }
 a.stat-link.drill:hover .card { box-shadow: var(--shadow-raised); background: var(--tint); }
+
+/* Expired is red on the Dashboard (this file only loads there; Home and Contracts keep
+   the theme's amber): the donut section and legend, and the summary box's top edge. */
+:root { --lv-expired: var(--bad-line); }
+.stat-expired { border-top-color: var(--bad-line); }

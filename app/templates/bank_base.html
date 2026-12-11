@@ -14,12 +14,11 @@
 <body>
   <header class="app-header">
     <div class="container app-header-inner">
-      <a href="/" class="brand"><img src="{{ url_for('static', path='img/gifford-logo-white.png') }}" alt="Gifford Health Care" width="225" height="40"><span class="wordmark">Contracts</span></a>
+      <a href="{% if user and user.role == "User Admin" %}/access/users{% else %}/{% endif %}" class="brand"><img src="{{ url_for('static', path='img/gifford-logo-white.png') }}" alt="Gifford Health Care" width="225" height="40"><span class="wordmark">Contract Management</span></a>
       <nav class="app-nav" aria-label="Account">
         {% if user %}
         <span class="bar-user">{{ user.display_name }} &middot; {{ role_labels.get(user.role, user.role) }}</span>
         {% endif %}
-        {% if user and user.role == "User Admin" %}<a href="/access/users">Manage users</a>{% endif %}
         {% if user and user.role == "User Admin" %}<a href="/access/users">User and Groups</a>{% endif %}
         {% if user %}
         <form method="post" action="/logout" class="bar-form">

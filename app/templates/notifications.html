@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Notifications - Gifford Contracts{% endblock %}
+{% block content %}
+<header class="page-hero">
+  <h1>Notifications</h1>
+  <p>Password requests and locked accounts waiting for a User Admin.</p>
+</header>
+{% if error %}<div class="error-panel mb-3" role="alert">{{ error }}</div>{% endif %}
+{% if not items %}
+<p class="bank-empty">Nothing is waiting.</p>
+{% else %}
+<div class="bank-card">
+  <table class="bank-table">
+    <thead><tr><th>When</th><th>What</th><th>Person</th><th>Note</th><th>Actions</th></tr></thead>
+    <tbody>
+      {% for n in items %}
+      <tr>
+        <td>{{ n.created_at.strftime("%Y-%m-%d %H:%M") }} UTC</td>
+        <td>{% if n.kind == locked %}Account locked after 3 wrong passwords{% else %}Forgot password request{% endif %}</td>
+        <td>{{ n.display_name }}<br><small>{{ n.email }}</small></td>
+        <td>{{ n.note or "" }}</td>
+        <td>
+          {% if n.kind == locked %}
+          <form method="post" action="/admin/notifications/{{ n.notification_id }}/unlock" class="d-inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn btn-primary btn-sm">Unlock and create reset link</button>
+          </form>
+          {% else %}
+          <form method="post" action="/admin/notifications/{{ n.notification_id }}/approve" class="d-inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn btn-primary btn-sm">Approve</button>
+          </form>
+          <form method="post" action="/admin/notifications/{{ n.notification_id }}/decline" class="d-inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn btn-outline-secondary btn-sm">Decline</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

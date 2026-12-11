@@ -1,6 +1,7 @@
 import pytest
 
-from app import auth, security
+from app import security
+from db import password_reset
 from tests.fake_auth_db import install
 
 PASSWORD = "correct horse battery staple"
@@ -15,7 +16,8 @@ def _env(monkeypatch):
         "DEV_SKIP_LOGIN", raising=False
     )  # a developer's .env must not leak in
     monkeypatch.setenv("APP_ENV", "test")
-    monkeypatch.setattr(auth, "throttle", security.LoginThrottle())
+    # The header's notification badge must never reach a real database in tests.
+    monkeypatch.setattr(password_reset, "count_open_notifications", lambda: 0)
 
 
 @pytest.fixture

@@ -325,14 +325,6 @@ def test_the_list_marks_not_active_groups(fake_db, admin):
 # --- the permissions overview -----------------------------------------------------------------
 
 
-def test_the_permissions_page_shows_the_role_table(fake_db, admin):
-    client, _ = admin
-    page = client.get("/access/permissions").text
-    for role in ("Supervisor", "Manager", "VP", "Contract admin", "User admin", "Legal", "Finance"):
-        assert role in page or role.replace("admin", "Admin") in page
-    assert "Yes (Facilities only)" in page
-
-
 def test_the_role_table_matches_the_rules_the_app_enforces():
     from db.queries import ACTIONS, PERMISSIONS
 
@@ -345,13 +337,23 @@ def test_the_role_table_matches_the_rules_the_app_enforces():
     assert sum(r["manages_users"] for r in rows.values()) == 1
 
 
+def test_the_permissions_page_has_only_the_per_person_table(fake_db, admin):
+    client, _ = admin
+    page = client.get("/access/permissions").text
+    assert page.count("<table") == 1
+    for gone in ("What each role may do", "What each group gives", "Where each person's rights come from</h2>"):
+        assert gone not in page
+
+
 def test_the_page_shows_where_each_persons_rights_come_from(fake_db, admin):
     client, _ = admin
     a = person(fake_db, "a@example.test", "Legal")
     make_group(fake_db, "Radiology Leads", members=[a], permissions=["approve"])
     fake_db.set_user_permissions(a, ["upload"], "x")
     page = client.get("/access/permissions").text
-    assert "Group: Radiology Leads" in page and "Given to them" in page and "Role" in page
+    section = page.split("<table")[1]
+    assert "mark-yes" in section and "mark-no" in section
+    assert "Group: Radiology Leads" not in section and "Given to them" not in section
 
 
 def test_permission_sources_name_role_direct_and_group():
@@ -396,6 +398,25 @@ def test_the_activity_page_lists_changes_newest_first(fake_db, admin):
     page = client.get("/access/activity").text
     assert page.index("Second") < page.index("First")
     assert "admin@example.test" in page and "group.create" in page
+
+
+def test_the_eastern_filter_follows_daylight_saving():
+    from datetime import datetime
+
+    from app.templating import eastern
+
+    assert eastern(datetime(2026, 1, 15, 15, 0)) == "2026-01-15 10:00"  # EST, 5 hours
+    assert eastern(datetime(2026, 7, 15, 15, 0)) == "2026-07-15 11:00"  # EDT, 4 hours
+
+
+def test_the_activity_page_shows_eastern_time_after_the_detail(fake_db, admin):
+    client, _ = admin
+    send(client, "/access/groups", {"name": "First"})
+    page = client.get("/access/activity").text
+    head = page.split("<thead>")[1].split("</thead>")[0]
+    assert "UTC" not in head
+    cells = [c.split("</th>")[0] for c in head.split("<th>")[1:]]
+    assert cells == ["Who", "What", "About", "Detail", "When (EST)"]
 
 
 def test_the_activity_page_cannot_be_used_to_change_anything(fake_db, admin):

@@ -1,0 +1,29 @@
+{# Average days at each approval stage (see app/stage_times.py). A plain bar graph: no drill-down. #}
+<section class="card app-card mt-4" id="stage-times" aria-labelledby="stage-times-title">
+  <div class="card-body">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+      <h2 class="section-title mb-0" id="stage-times-title">Average days at each approval stage</h2>
+      {# TEMPORARY: remove with app/fake_stage_times.py #}
+      <span class="badge text-bg-secondary">Sample data</span>
+    </div>
+    <div class="row g-4">
+      {% for g in stage_times %}
+      <div class="col-12 col-xl-6">
+        <h3 class="h6 mb-2">{{ g.name }} <span class="text-muted fw-normal">&middot; {{ g.total }} days in all</span></h3>
+        <table class="table bar-table align-middle mb-0">
+          <thead class="visually-hidden"><tr><th scope="col">Stage</th><th scope="col">Bar</th><th scope="col">Average days</th></tr></thead>
+          <tbody>
+            {% for b in g.bars %}
+            <tr>
+              <th scope="row" class="fw-normal">{{ b.label }}{% if b.who %}<small class="d-block text-muted">{{ b.who }}</small>{% endif %}</th>
+              <td class="bar-cell"><progress class="bar" max="100" value="{{ b.width }}" aria-hidden="true"></progress></td>
+              <td class="text-end text-nowrap">{{ "%.1f"|format(b.days) }} days</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>

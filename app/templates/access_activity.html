@@ -1,22 +1,29 @@
 {% extends "access_base.html" %}
 {% block section %}
-<p class="bank-subtitle">The latest changes made to users, groups and permissions, newest first. Entries are never edited or removed.</p>
+<form class="filter-bar" method="get" action="/access/activity" role="search">
+  <label class="visually-hidden" for="q">Search the activity log</label>
+  <input id="q" type="search" name="q" value="{{ q }}" maxlength="100" placeholder="Search by person, action or detail">
+  {% if per_page_kept %}<input type="hidden" name="per_page" value="{{ per_page_kept }}">{% endif %}
+  <button type="submit" class="btn btn-primary">Search</button>
+  {% if q %}<a class="filter-clear" href="/access/activity">Clear</a>{% endif %}
+</form>
 <div class="bank-card">
   <table class="bank-table">
-    <thead><tr><th>When (UTC)</th><th>Who</th><th>What</th><th>About</th><th>Detail</th></tr></thead>
+    <thead><tr><th>Who</th><th>What</th><th>About</th><th>Detail</th><th>When (EST)</th></tr></thead>
     <tbody>
       {% for e in entries %}
       <tr>
-        <td>{{ e.acted_at.strftime("%Y-%m-%d %H:%M") }}</td>
         <td>{{ e.acted_by }}</td>
         <td>{{ e.action }}</td>
         <td>{{ e.target_label or "" }}</td>
         <td>{{ e.detail or "" }}</td>
+        <td>{{ e.acted_at|eastern }}</td>
       </tr>
       {% else %}
-      <tr><td colspan="5">Nothing has been recorded yet.</td></tr>
+      <tr><td colspan="5" class="empty-row">{% if q %}Nothing matches. <a href="/access/activity">Clear the search</a>{% else %}Nothing has been recorded yet.{% endif %}</td></tr>
       {% endfor %}
     </tbody>
   </table>
+  {% include "_access_pager.html" %}
 </div>
 {% endblock %}

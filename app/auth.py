@@ -20,10 +20,20 @@ from app.templating import (
     templates,
 )
 from db import auth_queries as aq
+from db import password_reset as pr
 
 LANDING_PAGE = "/"  # where people go after logging in
+ADMIN_LANDING_PAGE = "/access/users"  # a User admin sees no contracts, so they start here
+
+
+def landing_page(user: dict | None) -> str:
+    return ADMIN_LANDING_PAGE if user and user["role"] == "User Admin" else LANDING_PAGE
 router = APIRouter()
-throttle = security.LoginThrottle()
+
+LOCKED_MESSAGE = "Please contact the User Admin to reset your password."
+DECLINED_MESSAGE = (
+    "Your password reset request was declined. Please contact the User Admin."
+)
 
 SESSION_HOURS = 8
 MIN_PASSWORD = 12
@@ -78,11 +88,6 @@ def is_signed_in(user: dict | None) -> bool:
     return user is not None
 
 
-def _client_key(request: Request, email: str) -> str:
-    host = request.client.host if request.client else "unknown"
-    return f"{email}|{host}"
-
-
 # --- Log in / sign out ------------------------------------------------------
 
 
@@ -93,8 +98,9 @@ def _text(form: dict[str, str], name: str) -> str:
 
 @router.get("/login")
 def login_form(request: Request):
-    if is_signed_in(current_user(request)):
-        return RedirectResponse(LANDING_PAGE, status_code=303)
+    signed_in = current_user(request)
+    if is_signed_in(signed_in):
+        return RedirectResponse(landing_page(signed_in), status_code=303)
     return render(request, "login.html", {"email": ""})
 
 
@@ -112,50 +118,49 @@ def _signed_in_response(token: str, location: str = LANDING_PAGE) -> RedirectRes
     return response
 
 
+def _login_error(request, email, message, status_code=401):
+    return render(
+        request, "login.html", {"email": email, "error": message}, status_code=status_code
+    )
+
+
 @router.post("/login")
 async def login(request: Request):
     form = await read_form(request)
     email = form.get("email", "").strip().lower()
     password = form.get("password", "")
-    key = _client_key(request, email)
-
-    if throttle.blocked(key):
-        return render(
-            request,
-            "login.html",
-            {"email": email, "error": "Too many attempts. Try again in 15 minutes."},
-            status_code=429,
-        )
 
     user = aq.get_user_by_email(email)
     stored = (user or {}).get("password_hash") or security.dummy_hash()
     password_ok = security.verify_password(password, stored)
-    if user is None or not user.get("password_hash") or not password_ok:
-        throttle.record_failure(key)
-        return render(
-            request,
-            "login.html",
-            {"email": email, "error": "Invalid email or password."},
-            status_code=401,
-        )
+    if user is None or not user.get("password_hash"):
+        # Unknown emails never lock or notify anyone, and look like a wrong password.
+        return _login_error(request, email, "Invalid email or password.")
+    if user.get("locked_at"):
+        # Locked until a User Admin unlocks it, even if this password is right.
+        return _login_error(request, email, LOCKED_MESSAGE, 403)
+    if pr.consume_declined_notice(user["user_id"]):
+        return _login_error(request, email, DECLINED_MESSAGE, 403)
+    if not password_ok:
+        if pr.record_failed_login(user["user_id"]):
+            return _login_error(request, email, LOCKED_MESSAGE, 403)
+        return _login_error(request, email, "Invalid email or password.")
     if not user["is_active"]:
-        return render(
+        return _login_error(
             request,
-            "login.html",
-            {
-                "email": email,
-                "error": "Your account is not active. Contact a user admin.",
-            },
-            status_code=403,
+            email,
+            "Your account is not active. Contact a user admin.",
+            403,
         )
 
-    throttle.reset(key)
+    if user.get("failed_login_count"):
+        pr.reset_failed_logins(user["user_id"])
     token = secrets.token_urlsafe(32)
     expires = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(
         hours=SESSION_HOURS
     )
     aq.create_session(user["user_id"], security.hash_token(token), expires)
-    return _signed_in_response(token)
+    return _signed_in_response(token, landing_page(user))
 
 
 @router.post("/logout")

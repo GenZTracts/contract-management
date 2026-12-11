@@ -1,24 +1,35 @@
 {% extends "access_base.html" %}
+{% block actions %}<a class="btn btn-primary" href="/access/users/new">Add user</a>{% endblock %}
 {% block section %}
-<div class="controls-row">
-  <nav aria-label="Filter users">
-    {% for key, label in (("all", "Everyone"), ("active", "Active"), ("inactive", "Not active")) %}
-    <a href="/access/users?show={{ key }}"{% if key == show %} aria-current="true"{% endif %}>{% if key == show %}<strong>{{ label }}</strong>{% else %}{{ label }}{% endif %}</a>{% if not loop.last %} &middot; {% endif %}
-    {% endfor %}
-  </nav>
-  <a class="auth-button btn btn-primary" href="/access/users/new">Add user</a>
-</div>
+<form class="filter-bar" method="get" action="/access/users" role="search">
+  <label class="visually-hidden" for="q">Search users</label>
+  <input id="q" type="search" name="q" value="{{ q }}" maxlength="100" placeholder="Search by email or name">
+  <label class="visually-hidden" for="role">Role</label>
+  <select id="role" name="role">
+    <option value="">All roles</option>
+    {% for value, label in role_labels.items() %}<option value="{{ value }}"{% if role == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  {% if show != "all" %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
+  {% if per_page_kept %}<input type="hidden" name="per_page" value="{{ per_page_kept }}">{% endif %}
+  <button type="submit" class="btn btn-primary">Search</button>
+  {% if filtering %}<a class="filter-clear" href="/access/users">Clear</a>{% endif %}
+</form>
+<nav class="filter-pills" aria-label="Filter users">
+  {% for key, label in (("all", "Everyone"), ("active", "Active"), ("inactive", "Not active")) %}
+  <a class="filter-pill{% if key == show %} filter-pill-on{% endif %}" href="{{ pill_links[key] }}"{% if key == show %} aria-current="true"{% endif %}>{{ label }}<span class="filter-pill-n">{{ totals[key] }}</span></a>
+  {% endfor %}
+</nav>
 <div class="bank-card">
   <table class="bank-table">
     <thead><tr><th>Email</th><th>Role</th><th>Departments</th><th>Groups</th><th>Status</th><th>Actions</th></tr></thead>
     <tbody>
       {% for p in people %}
       <tr>
-        <td>{{ p.email }}</td>
+        <td>{{ p.email }}{% if p.display_name %}<br><small class="text-muted">{{ p.display_name }}</small>{% endif %}</td>
         <td>{{ role_labels.get(p.role, p.role) }}</td>
         <td>{{ p.department_names|join(", ") or "None" }}</td>
         <td>{% for g in p.groups %}<a href="/access/groups/{{ g.group_id }}">{{ g.name }}</a>{% if not g.is_active %} (not active){% endif %}{% if not loop.last %}, {% endif %}{% else %}None{% endfor %}</td>
-        <td>{{ "Active" if p.is_active else "Not active" }}</td>
+        <td><span class="state-badge {{ 'state-on' if p.is_active else 'state-off' }}">{{ "Active" if p.is_active else "Not active" }}</span></td>
         <td>
           <a href="/access/users/{{ p.user_id }}/edit">Edit</a>
           {% if p.is_active %}
@@ -32,10 +43,10 @@
         </td>
       </tr>
       {% else %}
-      <tr><td colspan="6">No users to show.</td></tr>
+      <tr><td colspan="6" class="empty-row">{% if filtering %}No users match. <a href="/access/users">Clear the search and filters</a>{% else %}No users yet.{% endif %}</td></tr>
       {% endfor %}
     </tbody>
   </table>
+  {% include "_access_pager.html" %}
 </div>
-<p class="bank-subtitle mt-3">Nobody is deleted: a deactivated person keeps their history and can be turned back on.</p>
 {% endblock %}

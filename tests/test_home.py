@@ -2,10 +2,8 @@ import re
 import sqlite3
 from datetime import date
 from types import SimpleNamespace
-
 import pytest
 from fastapi.testclient import TestClient
-
 from app import main
 from db import queries
 
@@ -39,17 +37,27 @@ def test_home_page_warns_only_when_the_database_is_down(monkeypatch):
     assert "Cannot reach the database" in response.text
 
 
-# --- Roles and permissions ----------------------------------------------------
-# The real query functions run against an in-memory SQLite database. Synthetic data.
-
 SUPERVISOR = {"role": "Supervisor", "user_id": 10, "department_id": 1}
+
+
 MANAGER = {"role": "Manager", "user_id": 20, "department_id": 1}
+
+
 VP = {"role": "VP", "user_id": 30, "department_id": 2}
+
+
 CONTRACT_ADMIN = {"role": "Contract Admin", "user_id": 40, "department_id": None}
+
+
 USER_ADMIN = {"role": "User Admin", "user_id": 50, "department_id": None}  # users only
+
+
 LEGAL = {"role": "Legal", "user_id": 60, "department_id": None}  # views everything
+
+
 FINANCE = {"role": "Finance", "user_id": 70, "department_id": None}  # views everything
-# Nobody here may see or do anything with contracts.
+
+
 OUTSIDERS = [
     None,
     USER_ADMIN,
@@ -58,7 +66,11 @@ OUTSIDERS = [
     {"role": "Super VP", "user_id": 10, "department_id": 1},
     {"role": "supervisor", "user_id": 10, "department_id": 1},
 ]
+
+
 EVERY_CONTRACT = {1, 2, 3, 4}
+
+
 FACILITIES_CONTRACT = 4
 
 
@@ -260,8 +272,8 @@ def test_home_page_lists_only_the_logged_in_users_contracts(db, monkeypatch):
     assert listed(home_as(monkeypatch, CONTRACT_ADMIN)) == {"Alpha", "Bravo", "Charlie"}
     page = home_as(monkeypatch, OUTSIDERS[2])
     assert "does not have access" in page and not listed(page)
-    page = home_as(monkeypatch, USER_ADMIN)  # manages users, sees no contracts, no contract tabs
-    assert "/approvals" not in page and "/access/users" in page and not listed(page)
+    page = home_as(monkeypatch, USER_ADMIN)  # sees no contracts and no contract tabs
+    assert "/approvals" not in page and "/access" in page and not listed(page)
     assert 'aria-label="Main"' not in page
     monkeypatch.setattr(main, "current_user", lambda request: None)
     response = TestClient(main.app).get("/contracts", follow_redirects=False)
@@ -272,9 +284,6 @@ def test_the_user_comes_only_from_the_login_module():
     from app import auth
 
     assert main.current_user is auth.current_user
-
-
-# --- Contract PDFs -------------------------------------------------------------
 
 
 @pytest.fixture
@@ -334,8 +343,6 @@ def test_each_listed_contract_links_to_its_pdf(pdfs, monkeypatch):
     assert "/contracts/3/pdf" not in page
 
 
-# --- Tabs, search and charts ----------------------------------------------------
-
 VENDORS = "Pinewood|Quartz|Rosewood"
 
 
@@ -379,6 +386,16 @@ def test_every_page_has_the_three_tabs_and_no_javascript(detailed, monkeypatch, 
         assert href in page
     assert page.count('aria-current="page"') == 1
     assert "<script" not in page
+
+
+def test_the_home_page_has_no_banner_but_the_other_tabs_keep_theirs(
+    detailed, monkeypatch
+):
+    home = open_page(monkeypatch, MANAGER, "/")
+    assert "page-hero" not in home
+    assert "easy to find" not in home and "how many days are left" not in home
+    for path in ("/contracts", "/dashboard"):
+        assert "page-hero" in open_page(monkeypatch, MANAGER, path)
 
 
 @pytest.mark.parametrize(
@@ -426,7 +443,9 @@ def test_search_filters_and_sorting(detailed, monkeypatch):
 
 
 def test_dashboard_draws_the_charts(detailed, monkeypatch):
-    detailed.execute("UPDATE contracts SET status = 'Approved'")  # two charts count approved only
+    detailed.execute(
+        "UPDATE contracts SET status = 'Approved'"
+    )  # two charts count approved only
     page = open_page(monkeypatch, CONTRACT_ADMIN, "/dashboard")
     for heading in (
         "Contracts by status",
@@ -441,22 +460,102 @@ def test_dashboard_draws_the_charts(detailed, monkeypatch):
 
 def test_dashboard_copes_with_one_contract_or_none(detailed, monkeypatch):
     assert "Biggest contracts" in open_page(monkeypatch, VP, "/dashboard")
-    nobody = {**SUPERVISOR, "user_id": 555, "department_id": 999}  # a department with no contracts
+    nobody = {
+        **SUPERVISOR,
+        "user_id": 555,
+        "department_id": 999,
+    }  # a department with no contracts
     page = open_page(monkeypatch, nobody, "/dashboard")
-    assert "My department&#39;s contracts" in page and "No spend data" in page  # an empty dashboard, not an error
+    assert (
+        "My department&#39;s contracts" in page and "No spend data" in page
+    )  # an empty dashboard, not an error
 
 
-def test_home_tab_lists_the_next_contracts_to_expire_and_those_pending_approval(
-    detailed, monkeypatch
-):
+def test_home_tab_lists_the_contracts_pending_approval(detailed, monkeypatch):
     detailed.execute("UPDATE contracts SET status = 'Approved' WHERE contract_id != 2")
     page = open_page(monkeypatch, CONTRACT_ADMIN, "/")
-    soon = page.split('id="next-to-expire"')[1].split('id="pending-approval"')[0]
     waiting = page.split('id="pending-approval"')[1]
-    # Pinewood ended before today (2026-12-08), so only the other two are "next to expire", soonest first.
-    assert "Pinewood" not in soon
-    assert soon.index("Quartz") < soon.index("Rosewood")
-    assert "Quartz" in waiting and "Rosewood" not in waiting  # only Quartz is still a Draft
+    assert (
+        "Quartz" in waiting and "Rosewood" not in waiting
+    )  # only Quartz is still a Draft
+
+
+def test_home_tab_has_no_next_to_expire_panel_and_no_role_summary_line(
+    detailed, monkeypatch
+):
+    for user in (CONTRACT_ADMIN, MANAGER, SUPERVISOR):
+        page = open_page(monkeypatch, user, "/")
+        assert "Next contracts to expire" not in page
+        assert "next-to-expire" not in page
+        assert "you can:" not in page and "Contracts visible" not in page
+    from app.home_summary import build_summary
+
+    assert "upcoming" not in build_summary([])
+
+
+def test_select_all_only_ticks_the_boxes(detailed, monkeypatch):
+    path = "/?department=Radiology+Test"
+    page = open_page(monkeypatch, CONTRACT_ADMIN, path)
+    assert 'name="select_all"' in page and "Radiology Test" in page
+    # The button sends the boxes plus the filter that was last applied.
+    after = open_page(
+        monkeypatch, CONTRACT_ADMIN, "/?select_all=1&applied=Radiology+Test"
+    )
+    boxes = re.findall(r'<input[^>]*name="department"[^>]*>', after)
+    assert len(boxes) >= 2 and all("checked" in box for box in boxes)
+    assert '<details class="position-relative" open>' in after  # menu stays open
+    assert re.search(r"Departments:\s+Radiology Test", after)  # nothing was applied
+    assert "$600 in total value" not in after
+
+
+def test_pending_contracts_show_their_workflow_status(detailed, monkeypatch):
+    page = open_page(monkeypatch, CONTRACT_ADMIN, "/")
+    assert "In progress: Department VP review" in page and "Sample" in page
+    assert "Declined by Department VP" in page and "The requestor was notified." in page
+    assert "Waiting on IT, Budget / finance" in page
+    assert "Pre-contract approval" in page and "Contract workflow" in page
+
+
+def test_cards_pass_the_chosen_department_on_to_the_contract_list(
+    detailed, monkeypatch
+):
+    page = open_page(monkeypatch, CONTRACT_ADMIN, "/?department=Radiology+Test")
+    for href in (
+        'href="/contracts?department=Radiology%20Test"',
+        'href="/contracts?status=expired&amp;department=Radiology%20Test"',
+        'href="/contracts?status=soon&amp;department=Radiology%20Test"',
+        'href="/contracts?status=ok&amp;department=Radiology%20Test"',
+    ):
+        assert href in page
+
+
+def test_filtered_cards_open_a_list_with_both_the_status_and_the_department(
+    detailed, monkeypatch
+):
+    def rows(query):
+        page = open_page(monkeypatch, CONTRACT_ADMIN, "/contracts" + query)
+        if "<tbody>" not in page:
+            return []
+        return re.findall(VENDORS, page.split("<tbody>")[1])
+
+    # Pinewood (expired) and Quartz (coming due) are Cardiology; Rosewood (active) is Radiology.
+    assert rows("?status=expired&department=Cardiology+Test") == ["Pinewood"]
+    assert rows("?status=expired&department=Radiology+Test") == []
+    assert rows("?status=ok&department=Radiology+Test") == ["Rosewood"]
+    assert rows("?department=Cardiology+Test") == ["Pinewood", "Quartz"]
+    both = "&department=Cardiology+Test&department=Radiology+Test"
+    assert rows("?status=expired" + both) == ["Pinewood"]
+    assert rows("?" + both[1:]) == ["Pinewood", "Quartz", "Rosewood"]
+
+
+def test_the_contract_list_keeps_several_chosen_departments(detailed, monkeypatch):
+    page = open_page(
+        monkeypatch,
+        CONTRACT_ADMIN,
+        "/contracts?department=Cardiology+Test&department=Radiology+Test",
+    )
+    assert "Cardiology Test, Radiology Test" in page
+    assert page.count('type="hidden" name="department"') == 2
 
 
 @pytest.mark.parametrize(
@@ -470,43 +569,42 @@ def test_home_tab_lists_the_next_contracts_to_expire_and_those_pending_approval(
         (FINANCE, "All contracts", "Gifford Contracts Heat Map"),
     ],
 )
-def test_each_role_gets_its_own_dashboard_view(detailed, monkeypatch, user, heading, breakdown):
+def test_each_role_gets_its_own_dashboard_view(
+    detailed, monkeypatch, user, heading, breakdown
+):
     page = open_page(monkeypatch, user, "/dashboard")
     assert heading in page and breakdown in page
     assert "Total contract value" in page and "Coming due within 30 days" in page
 
 
-@pytest.mark.parametrize("user", [SUPERVISOR, MANAGER, VP, CONTRACT_ADMIN])
-def test_the_dashboard_shows_each_graph_only_once(detailed, monkeypatch, user):
-    detailed.execute("UPDATE contracts SET status = 'Approved'")
-    page = open_page(monkeypatch, user, "/dashboard")
-    for heading in ("Contracts by status", "Contracts ending each year", "Biggest contracts", "Gifford Contracts Heat Map"):
-        assert page.count(f">{heading}</h3>") == 1, heading
-    for removed in ("Contract value by department", "Contracts per department", "Spend over time by department", "Spending by department", "Share of each department", "Total spending over time", "Value in force over time", "Needs attention"):
-        assert removed not in page, removed
-    # A Supervisor's value by contract type is their bars; everyone else gets the pie.
-    by_type = page.count(">Spending by contract type</h2>") + page.count(">Value by contract type</h3>")
-    assert by_type == 1
-
-
 def test_manager_dashboard_groups_spending_by_who_loaded_it(detailed, monkeypatch):
     page = open_page(monkeypatch, MANAGER, "/dashboard")
-    assert "Sam Supervisor" in page and "Pat Other" in page  # Alpha by user 10, Bravo by user 99
+    assert (
+        "Sam Supervisor" in page and "Pat Other" in page
+    )  # Alpha by user 10, Bravo by user 99
 
 
-def test_the_department_filter_is_only_for_roles_that_see_several_departments(detailed, monkeypatch):
-    assert 'name="department"' not in open_page(monkeypatch, SUPERVISOR, "/dashboard").split('class="chart-grid"')[0]
-    page = open_page(monkeypatch, CONTRACT_ADMIN, "/dashboard?department=Cardiology+Test")
+def test_the_department_filter_is_only_for_roles_that_see_several_departments(
+    detailed, monkeypatch
+):
+    assert (
+        'name="department"'
+        not in open_page(monkeypatch, SUPERVISOR, "/dashboard").split(
+            'class="chart-grid"'
+        )[0]
+    )
+    page = open_page(
+        monkeypatch, CONTRACT_ADMIN, "/dashboard?department=Cardiology+Test"
+    )
     assert "Showing: Cardiology Test." in page
     # a department the person cannot see is ignored, never an error or a leak
     page = open_page(monkeypatch, VP, "/dashboard?department=Cardiology+Test")
     assert "Showing: Cardiology Test." not in page
 
 
-# --- Aditi's Home tab: value cards, welcome and the department filter --------------
-
-
-def test_home_cards_show_counts_and_the_dollar_value_of_each_status(detailed, monkeypatch):
+def test_home_cards_show_counts_and_the_dollar_value_of_each_status(
+    detailed, monkeypatch
+):
     page = open_page(monkeypatch, CONTRACT_ADMIN, "/")
     assert "Welcome, " in page
     assert "$600 in total value" in page  # 100 + 200 + 300
@@ -517,23 +615,35 @@ def test_home_cards_show_counts_and_the_dollar_value_of_each_status(detailed, mo
 
 def test_home_cards_link_to_the_matching_contract_list(detailed, monkeypatch):
     page = open_page(monkeypatch, CONTRACT_ADMIN, "/")
-    for href in ('href="/contracts"', 'href="/contracts?status=expired"',
-                 'href="/contracts?status=soon"', 'href="/contracts?status=ok"'):
+    for href in (
+        'href="/contracts"',
+        'href="/contracts?status=expired"',
+        'href="/contracts?status=soon"',
+        'href="/contracts?status=ok"',
+    ):
         assert href in page
 
 
 def test_home_department_filter_narrows_the_numbers(detailed, monkeypatch):
     all_depts = open_page(monkeypatch, CONTRACT_ADMIN, "/")
-    assert 'name="department"' in all_depts and "Departments:" in all_depts and "All" in all_depts
+    assert (
+        'name="department"' in all_depts
+        and "Departments:" in all_depts
+        and "All" in all_depts
+    )
     page = open_page(monkeypatch, CONTRACT_ADMIN, "/?department=Radiology+Test")
     assert "$300 in total value" in page  # only Rosewood is in Radiology
     assert "Departments:\n        Radiology Test" in page
 
 
-def test_every_box_ticked_is_no_filter_and_unknown_names_are_ignored(detailed, monkeypatch):
+def test_every_box_ticked_is_no_filter_and_unknown_names_are_ignored(
+    detailed, monkeypatch
+):
     both = "/?department=Cardiology+Test&department=Radiology+Test"
     assert "$600 in total value" in open_page(monkeypatch, CONTRACT_ADMIN, both)
-    assert "$600 in total value" in open_page(monkeypatch, CONTRACT_ADMIN, "/?department=Nope")
+    assert "$600 in total value" in open_page(
+        monkeypatch, CONTRACT_ADMIN, "/?department=Nope"
+    )
 
 
 def test_the_department_filter_is_hidden_with_one_department(detailed, monkeypatch):
@@ -546,21 +656,80 @@ def test_home_summary_functions():
     from app.home_summary import build_summary, pending_approval
 
     def row(label, headline, value, status="Approved", end=date(2027, 1, 1)):
-        return {"contract_id": 1, "vendor": "V", "title": "T", "contract_type": "x", "status": status,
-                "value": value, "start_date": date(2026, 1, 1), "end_date": end,
-                "state": {"label": label, "headline": headline}}
+        return {
+            "contract_id": 1,
+            "vendor": "V",
+            "title": "T",
+            "contract_type": "x",
+            "status": status,
+            "value": value,
+            "start_date": date(2026, 1, 1),
+            "end_date": end,
+            "state": {"label": label, "headline": headline},
+        }
 
-    rows = [row("Expired", "Expired 3 days ago", 10, end=date(2026, 1, 2)),
-            row("Active", "100 days left", 20, status="Draft"), row("Coming due", "5 days left", 30, end=date(2026, 12, 10))]
+    rows = [
+        row("Expired", "Expired 3 days ago", 10, end=date(2026, 1, 2)),
+        row("Active", "100 days left", 20, status="Draft"),
+        row("Coming due", "5 days left", 30, end=date(2026, 12, 10)),
+    ]
     summary = build_summary(rows)
     assert summary["total"] == 3 and summary["total_value"] == "$60"
     assert summary["status_counts"] == {"Expired": 1, "Coming due": 1, "Active": 1}
-    assert [u["status"] for u in summary["upcoming"]] == ["Coming due", "Active"]  # soonest first, none expired
     assert pending_approval(rows)["count"] == 1
     assert build_summary([])["total_value"] == "$0"
 
 
-# --- one Dashboard tab --------------------------------
+def test_pending_status_is_a_tracker_with_colours_per_stage(detailed, monkeypatch):
+    page = open_page(monkeypatch, CONTRACT_ADMIN, "/")
+    assert 'class="tracker"' in page
+    assert "tr-step tr-done" in page and "tr-step tr-current" in page
+    assert "tr-step tr-waiting" in page and "tr-step tr-declined" in page
+    # In a parallel step, reviewers who have not answered are amber.
+    assert "tr-member tr-m-pending" in page and "tr-member tr-m-approved" in page
+
+
+def test_home_shows_the_compliance_and_risk_tiles(detailed, monkeypatch):
+    page = open_page(monkeypatch, CONTRACT_ADMIN, "/")
+    for label in (
+        "Required BAA compliance",
+        "Missing required BAAs",
+        "Expired insurance certificates",
+        "Security reviews pending",
+        "High-risk contracts",
+        "Contracts without owners",
+    ):
+        assert label in page
+    assert "risk-tile risk-good" in page and "risk-tile risk-bad" in page
+
+
+@pytest.mark.parametrize("user", [SUPERVISOR, MANAGER, VP, CONTRACT_ADMIN])
+def test_the_dashboard_shows_each_graph_only_once(detailed, monkeypatch, user):
+    detailed.execute("UPDATE contracts SET status = 'Approved'")
+    page = open_page(monkeypatch, user, "/dashboard")
+    for heading in (
+        "Contracts by status",
+        "Contracts ending each year",
+        "Biggest contracts",
+        "Gifford Contracts Heat Map",
+    ):
+        assert page.count(f">{heading}</h3>") == 1, heading
+    for removed in (
+        "Contract value by department",
+        "Contracts per department",
+        "Spend over time by department",
+        "Spending by department",
+        "Share of each department",
+        "Total spending over time",
+        "Value in force over time",
+        "Needs attention",
+    ):
+        assert removed not in page, removed
+    # A Supervisor's value by contract type is their bars; everyone else gets the pie.
+    by_type = page.count(">Spending by contract type</h2>") + page.count(
+        ">Value by contract type</h3>"
+    )
+    assert by_type == 1
 
 
 def test_there_is_one_dashboard_tab_and_no_statistics_tab(detailed, monkeypatch):
@@ -577,9 +746,17 @@ def test_the_old_statistics_address_goes_to_the_dashboard():
 def test_the_department_filter_applies_to_every_chart(detailed, monkeypatch):
     detailed.execute("UPDATE contracts SET status = 'Approved'")
     everything = open_page(monkeypatch, CONTRACT_ADMIN, "/dashboard")
-    assert "Cardiology Test" in everything and vendors(everything) == {"Pinewood", "Quartz", "Rosewood"}
-    narrowed = open_page(monkeypatch, CONTRACT_ADMIN, "/dashboard?department=Radiology+Test")
-    charts = narrowed.split('action="/dashboard"')[1].split("</form>", 1)[1]  # below the filter
+    assert "Cardiology Test" in everything and vendors(everything) == {
+        "Pinewood",
+        "Quartz",
+        "Rosewood",
+    }
+    narrowed = open_page(
+        monkeypatch, CONTRACT_ADMIN, "/dashboard?department=Radiology+Test"
+    )
+    charts = narrowed.split('action="/dashboard"')[1].split("</form>", 1)[
+        1
+    ]  # below the filter
     assert "Radiology Test" in charts and "Cardiology Test" not in charts
     assert vendors(charts) == {"Rosewood"}  # biggest contracts and so on
     assert 'class="donut-total" x="90" y="92" text-anchor="middle">1<' in charts
@@ -589,19 +766,25 @@ def test_the_department_filter_is_checkboxes(detailed, monkeypatch):
     def boxes(path):
         page = open_page(monkeypatch, CONTRACT_ADMIN, path)
         assert "<select" not in page.split('action="/dashboard"')[1].split("</form>")[0]
-        return re.findall(r'name="department" value="([^"]+)" id="[^"]+"\s*(checked)?>', page)
+        return re.findall(
+            r'name="department" value="([^"]+)" id="[^"]+"\s*(checked)?>', page
+        )
 
-    assert boxes("/dashboard") == [("Cardiology Test", "checked"), ("Radiology Test", "checked")]
-    assert boxes("/dashboard?department=Radiology+Test") == [("Cardiology Test", ""), ("Radiology Test", "checked")]
+    assert boxes("/dashboard") == [
+        ("Cardiology Test", "checked"),
+        ("Radiology Test", "checked"),
+    ]
+    assert boxes("/dashboard?department=Radiology+Test") == [
+        ("Cardiology Test", ""),
+        ("Radiology Test", "checked"),
+    ]
     both = "/dashboard?department=Cardiology+Test&department=Radiology+Test"
     assert "Showing: All departments." in open_page(monkeypatch, CONTRACT_ADMIN, both)
 
 
-def test_only_the_dashboard_drops_the_permissions_line(detailed, monkeypatch):
-    assert "you can:" not in open_page(monkeypatch, CONTRACT_ADMIN, "/dashboard")
-    assert "Contracts visible" not in open_page(monkeypatch, CONTRACT_ADMIN, "/dashboard")
-    for path in ("/", "/contracts"):
-        assert "Contracts visible" in open_page(monkeypatch, CONTRACT_ADMIN, path)
+def test_the_dashboard_has_no_permissions_line(detailed, monkeypatch):
+    page = open_page(monkeypatch, CONTRACT_ADMIN, "/dashboard")
+    assert "you can:" not in page and "Contracts visible" not in page
 
 
 def test_graph_descriptions_are_hover_tooltips_not_subtitles(detailed, monkeypatch):
@@ -628,11 +811,24 @@ def test_the_department_filter_is_a_dropdown_of_checkboxes(detailed, monkeypatch
         return page.split('action="/dashboard"')[1].split("</form>")[0]
 
     closed = form("/dashboard")
-    assert "<details" in closed and "<details open" not in closed and "<select" not in closed
-    assert closed.index("<summary") < closed.index('type="checkbox"') < closed.index("</details>")
+    assert (
+        "<details" in closed
+        and "<details open" not in closed
+        and "<select" not in closed
+    )
+    assert (
+        closed.index("<summary")
+        < closed.index('type="checkbox"')
+        < closed.index("</details>")
+    )
     summary = closed.split("<summary")[1].split("</summary>")[0]
     assert "Departments:" in summary and "All" in summary
-    assert "Radiology Test" in form("/dashboard?department=Radiology+Test").split("<summary")[1].split("</summary>")[0]
+    assert (
+        "Radiology Test"
+        in form("/dashboard?department=Radiology+Test")
+        .split("<summary")[1]
+        .split("</summary>")[0]
+    )
 
 
 def test_tooltips_are_sage_with_black_text():
@@ -642,7 +838,9 @@ def test_tooltips_are_sage_with_black_text():
 
 
 def test_only_the_dashboard_title_loses_the_green_box(detailed, monkeypatch):
-    assert 'class="page-hero page-hero-plain"' in open_page(monkeypatch, CONTRACT_ADMIN, "/dashboard")
+    assert 'class="page-hero page-hero-plain"' in open_page(
+        monkeypatch, CONTRACT_ADMIN, "/dashboard"
+    )
     for path in ("/", "/contracts"):
         assert "page-hero-plain" not in open_page(monkeypatch, CONTRACT_ADMIN, path)
     css = (main.APP_DIR / "static" / "css" / "dashboard.css").read_text()
@@ -654,3 +852,20 @@ def test_the_top_bar_stays_visible_when_scrolling():
     css = (main.APP_DIR / "static" / "css" / "app.css").read_text()
     rule = re.search(r"\n\.app-header \{([^}]*)\}", css)[1]
     assert "position: sticky" in rule and "top: 0" in rule and "z-index" in rule
+
+
+def test_expand_all_opens_every_tracker_and_collapse_all_closes_them(detailed, monkeypatch):
+    closed = open_page(monkeypatch, CONTRACT_ADMIN, "/")
+    assert "Expand all" in closed and 'class="wf" open' not in closed
+    opened = open_page(monkeypatch, CONTRACT_ADMIN, "/?expand=all")
+    assert "Collapse all" in opened and opened.count('class="wf" open') >= 5
+    assert "&#9656;" not in closed  # no arrow drawn on the row
+
+
+def test_expired_is_red_on_the_dashboard(detailed, monkeypatch):
+    css = (main.APP_DIR / "static" / "css" / "dashboard.css").read_text()
+    assert "--lv-expired: var(--bad-line);" in css
+    assert ".stat-expired { border-top-color: var(--bad-line); }" in css
+    assert "dashboard.css" in open_page(monkeypatch, CONTRACT_ADMIN, "/dashboard")
+    for path in ("/", "/contracts"):
+        assert "dashboard.css" not in open_page(monkeypatch, CONTRACT_ADMIN, path)
