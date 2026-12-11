@@ -35,6 +35,7 @@ FIELD_LABELS = {
     "value": "Value",
     "status": "Approval",
     "owner": "Owner",
+    "pdf_path": "Contract file",
 }
 
 

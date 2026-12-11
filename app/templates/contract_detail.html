@@ -15,6 +15,62 @@
 </div>
 {% endif %}
 
+{% if can_upload and review %}
+<section class="panel" aria-labelledby="review-title">
+  <h2 id="review-title">Check what was read from the PDF</h2>
+  {% if review.scanned %}
+  <p class="chart-note">This PDF is a scan, so its text could not be read. Type the values in.</p>
+  {% else %}
+  <p class="chart-note">Correct anything that is wrong. A blank field was not found in the PDF.
+    Nothing changes until you save.</p>
+  {% endif %}
+  {% if review.state %}
+  <p class="mb-3">Status: <span class="status status-{{ review.state.level }}">{{ review.state.label }}</span>
+    {{ review.state.headline }} &middot; {{ review.state.detail }}</p>
+  {% endif %}
+  <form method="post" action="/contracts/{{ c.contract_id }}/upload/save" class="row g-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="version" value="{{ c.version }}">
+    <input type="hidden" name="file" value="{{ review.file }}">
+    <div class="col-12">
+      <label class="form-label" for="found_vendor">Vendor</label>
+      <input class="form-control" id="found_vendor" name="vendor" maxlength="200" required value="{{ review.vendor }}">
+    </div>
+    <div class="col-md-4">
+      <label class="form-label" for="found_start">Start date</label>
+      <input class="form-control" type="date" id="found_start" name="start_date" required value="{{ review.start_date }}">
+    </div>
+    <div class="col-md-4">
+      <label class="form-label" for="found_end">End date</label>
+      <input class="form-control" type="date" id="found_end" name="end_date" required value="{{ review.end_date }}">
+    </div>
+    <div class="col-md-4">
+      <label class="form-label" for="found_value">Value ($)</label>
+      <input class="form-control" id="found_value" name="value" inputmode="decimal" required value="{{ review.value }}">
+    </div>
+    <div class="col-12 d-flex gap-2">
+      <button class="btn btn-primary" type="submit">Save to this contract</button>
+      <a class="btn btn-outline-secondary" href="/contracts/{{ c.contract_id }}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% elif can_upload %}
+<details class="upload-box mb-3">
+  <summary class="btn btn-primary">Upload contract</summary>
+  <form method="post" action="/contracts/{{ c.contract_id }}/upload" enctype="multipart/form-data"
+        class="panel mt-2">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="row g-2 align-items-end">
+    <div class="col-md-8">
+      <label class="form-label" for="file">Contract PDF (up to 25 MB)</label>
+      <input class="form-control" type="file" id="file" name="file" accept=".pdf,application/pdf" required>
+    </div>
+    <div class="col-auto"><button class="btn btn-primary" type="submit">Read contract</button></div>
+    </div>
+  </form>
+</details>
+{% endif %}
+
 <section class="panel" aria-labelledby="summary-title">
   <h2 id="summary-title">At a glance</h2>
   <dl class="row detail-list mb-0">

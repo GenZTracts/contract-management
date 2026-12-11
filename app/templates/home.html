@@ -144,6 +144,21 @@
   </section>
 
   {% elif tab == "contracts" %}
+  {% if user.role == "Contract Admin" %}
+  <details class="upload-box mb-3">
+    <summary class="btn btn-primary">Upload contract</summary>
+    <form method="post" action="/contracts/upload" enctype="multipart/form-data" class="panel mt-2">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-8">
+          <label class="form-label" for="file">Contract PDF (up to 25 MB)</label>
+          <input class="form-control" type="file" id="file" name="file" accept=".pdf,application/pdf" required>
+        </div>
+        <div class="col-auto"><button class="btn btn-primary" type="submit">Read contract</button></div>
+      </div>
+    </form>
+  </details>
+  {% endif %}
   <form class="search-panel" method="get" action="/contracts" role="search">
     <input type="hidden" name="sort" value="{{ sort }}">
     <input type="hidden" name="dir" value="{{ dir }}">
