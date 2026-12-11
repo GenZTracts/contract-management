@@ -1,0 +1,20 @@
+{% extends "bank_base.html" %}
+{% block title %}Set a new password - Gifford Contracts{% endblock %}
+{% block content %}
+<div class="auth-card bank-card">
+  <h1 class="h4 bank-title">Set a new password</h1>
+  {% if errors %}
+  <div class="error-panel mb-3" role="alert">
+    <ul class="mb-0">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+  <form method="post" action="/reset/{{ token }}" class="auth-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="password">New password (12 or more characters)</label>
+    <input id="password" name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password">
+    <label for="password_confirm">Type it again</label>
+    <input id="password_confirm" name="password_confirm" type="password" required minlength="12" maxlength="128" autocomplete="new-password">
+    <button type="submit" class="auth-button btn btn-primary">Save password</button>
+  </form>
+</div>
+{% endblock %}

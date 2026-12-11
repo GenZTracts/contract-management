@@ -35,6 +35,14 @@
       </nav>
       {% endif %}
       {# Aditi's header: user icon, name and role, a Sign out button. #}
+      <nav class="app-nav" aria-label="Account">
+        {% if user and user.role == "User Admin" %}
+        {% set n = open_notification_count() %}
+        <a href="/admin/notifications">Notifications
+          <span class="{{ 'due-badge due-30' if n else 'dept-count' }}" title="Waiting: {{ n }}"><span class="visually-hidden">Waiting:</span> {{ n }}</span>
+        </a>
+        {% endif %}
+      </nav>
       {% if user %}
       <div class="app-user">
         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"

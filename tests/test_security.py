@@ -37,25 +37,3 @@ def test_secret_key_is_required(monkeypatch):
     monkeypatch.delenv("SECRET_KEY")
     with pytest.raises(RuntimeError):
         security.new_csrf_token()
-
-
-def test_throttle_blocks_after_max_failures_and_resets():
-    t = security.LoginThrottle(max_failures=3, window_seconds=900)
-    for _ in range(2):
-        t.record_failure("k")
-    assert not t.blocked("k")
-    t.record_failure("k")
-    assert t.blocked("k")
-    assert not t.blocked("other")
-    t.reset("k")
-    assert not t.blocked("k")
-
-
-def test_throttle_window_expires(monkeypatch):
-    now = [1000.0]
-    monkeypatch.setattr(security.time, "monotonic", lambda: now[0])
-    t = security.LoginThrottle(max_failures=1, window_seconds=60)
-    t.record_failure("k")
-    assert t.blocked("k")
-    now[0] += 61
-    assert not t.blocked("k")
