@@ -1,9 +1,9 @@
-import calendar
 import logging
 import os
 from collections import Counter, defaultdict
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
+from functools import partial
 from math import ceil, cos, floor, log10, pi, sin
 from pathlib import Path
 from urllib.parse import quote, urlencode
@@ -13,11 +13,10 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import access, auth, contracts
+from app import access, auth, contracts, dept_filter, drill
 from app.auth import current_user
 from app.dashboard import build_dashboard as build_role_dashboard
 from app.home_summary import build_summary
-from app.stats_view import build_stats
 from app.templating import render
 from db.queries import (
     ACTIONS,
@@ -162,45 +161,10 @@ def sort_contracts(contracts: list[dict], key: str, direction: str) -> list[dict
     return sorted(have, key=value, reverse=direction == "desc") + missing
 
 
-def value_by_department(contracts: list[dict]) -> list[dict]:
-    """Per department: total value, count, and the value split by status."""
-    depts: dict[str, list] = defaultdict(list)
-    for c in contracts:
-        depts[c["department"]].append(c)
-    totals = {n: sum(float(c["value"]) for c in rows) for n, rows in depts.items()}
-    biggest = max(totals.values(), default=0) or 1
-    result = []
-    for name in sorted(depts, key=lambda n: -totals[n]):
-        segments = []
-        for level, label in STATUS_ORDER:
-            rows = [c for c in depts[name] if c["state"]["level"] == level]
-            if rows:
-                value = sum(float(c["value"]) for c in rows)
-                segments.append(
-                    {
-                        "level": level,
-                        "label": label,
-                        "count": len(rows),
-                        "value": value,
-                        "width": round(value / biggest * 100, 1),
-                    }
-                )
-        result.append(
-            {
-                "department": name,
-                "total": totals[name],
-                "count": len(depts[name]),
-                "segments": segments,
-            }
-        )
-    return result
-
-
 # --- Dashboard chart geometry ------------------------------------------------
 # Numbers only; home.html draws them as plain SVG (no JavaScript).
 
 STATUS_ORDER = [("ok", "Active"), ("soon", "Coming due"), ("expired", "Expired")]
-STATUS_SHAPES = {"ok": "circle", "soon": "diamond", "expired": "square"}
 
 # Each contract type keeps one fixed color slot (color follows the entity, never its
 # rank). The slot colors live in app.css as .slot-1 ... .slot-7.
@@ -240,17 +204,6 @@ def _nice_step(span: float, target: int) -> float:
         if raw <= m * magnitude + 1e-12:
             return m * magnitude
     return 10 * magnitude
-
-
-def linear_ticks(lo: float, hi: float, target: int = 5) -> list[float]:
-    """Round tick values that fall inside [lo, hi]."""
-    step = _nice_step(hi - lo, target)
-    tick = ceil(lo / step - 1e-9) * step
-    ticks = []
-    while tick <= hi + 1e-9:
-        ticks.append(round(tick, 10))
-        tick += step
-    return ticks
 
 
 def nice_axis(top: float, target: int = 4) -> tuple[float, list[float]]:
@@ -343,6 +296,7 @@ def type_pie(contracts: list[dict]) -> dict:
     items = [
         {
             "label": t.title(),
+            "key": t,
             "slot": TYPE_SLOTS[t],
             "value": v,
             "count": counts[t],
@@ -355,6 +309,7 @@ def type_pie(contracts: list[dict]) -> dict:
         items.append(
             {
                 "label": "Other",
+                "key": None,
                 "slot": OTHER_SLOT,
                 "value": sum(values[t] for t in other),
                 "count": sum(counts[t] for t in other),
@@ -369,17 +324,7 @@ def type_pie(contracts: list[dict]) -> dict:
 # --- Columns -----------------------------------------------------------------
 
 
-def rounded_top(x: float, y: float, w: float, h: float, r: float = 4) -> str:
-    """A bar with rounded top corners and a square base (4px by default)."""
-    r = min(r, h, w / 2)
-    return (
-        f"M {x:.2f} {y + h:.2f} L {x:.2f} {y + r:.2f} Q {x:.2f} {y:.2f} {x + r:.2f} {y:.2f} "
-        f"L {x + w - r:.2f} {y:.2f} Q {x + w:.2f} {y:.2f} {x + w:.2f} {y + r:.2f} "
-        f"L {x + w:.2f} {y + h:.2f} Z"
-    )
-
-
-def ending_columns(contracts: list[dict]) -> dict:
+def ending_line(contracts: list[dict]) -> dict:
     """How many contracts end in each calendar year (zero years included)."""
     width, height = 480, 310
     left, right, top, bottom = 38, 8, 22, 30
@@ -390,21 +335,15 @@ def ending_columns(contracts: list[dict]) -> dict:
     plot_w, plot_h = width - left - right, height - top - bottom
     baseline = top + plot_h
     slot = plot_w / len(years)
-    bar_w = max(6, min(24, slot - 8))
-    columns = []
+    points = []
     for i, year in enumerate(years):
         count = per_year.get(year, 0)
-        bar_h = count / y_max * plot_h
-        x = left + slot * i + (slot - bar_w) / 2
-        columns.append(
+        points.append(
             {
                 "year": year,
                 "count": count,
-                "path": rounded_top(x, baseline - bar_h, bar_w, bar_h)
-                if count
-                else None,
-                "cx": round(x + bar_w / 2, 2),
-                "value_y": round(baseline - bar_h - 6, 2),
+                "x": round(left + slot * (i + 0.5), 2),
+                "y": round(baseline - count / y_max * plot_h, 2),
             }
         )
     return {
@@ -414,171 +353,12 @@ def ending_columns(contracts: list[dict]) -> dict:
         "plot_right": width - right,
         "baseline": baseline,
         "label_y": baseline + 18,
-        "columns": columns,
+        "points": points,
+        "line": " ".join(f"{p['x']},{p['y']}" for p in points),
         "ticks": [
             {"label": f"{t:g}", "y": round(baseline - t / y_max * plot_h, 2)}
             for t in tick_values
         ],
-    }
-
-
-# --- Time series (line and area) --------------------------------------------
-
-
-def quarter_end(d: date) -> date:
-    month = ((d.month - 1) // 3 + 1) * 3
-    return date(d.year, month, calendar.monthrange(d.year, month)[1])
-
-
-def quarter_ends(first: date, last: date) -> list[date]:
-    ends = []
-    q = quarter_end(first)
-    stop = quarter_end(last)
-    while q <= stop:
-        ends.append(q)
-        q = quarter_end(q + timedelta(days=1))
-    return ends
-
-
-def in_force_series(contracts: list[dict]) -> list[dict]:
-    """At each quarter-end: contracts in force and their combined value."""
-    points = []
-    quarters = quarter_ends(
-        min(c["start_date"] for c in contracts), max(c["end_date"] for c in contracts)
-    )
-    for q in quarters:
-        live = [c for c in contracts if c["start_date"] <= q <= c["end_date"]]
-        points.append(
-            {
-                "date": q,
-                "count": len(live),
-                "value": sum(float(c["value"]) for c in live),
-            }
-        )
-    return points
-
-
-def time_series(points: list[dict], key: str, as_of: date, noun: str) -> dict:
-    """Line/area geometry for one measure ("count" or "value") over quarter-ends."""
-    width, height = 560, 250
-    left, right, top, bottom = 48, 16, 28, 30
-    is_money = key == "value"
-    fmt = money_compact if is_money else (lambda v: f"{v:g}")
-    y_max, tick_values = nice_axis(max(p[key] for p in points), 4)
-    plot_w, plot_h = width - left - right, height - top - bottom
-    baseline = top + plot_h
-    n = len(points)
-
-    def x_at(i: int) -> float:
-        return left + (plot_w / 2 if n == 1 else plot_w * i / (n - 1))
-
-    def y_at(v: float) -> float:
-        return baseline - v / y_max * plot_h
-
-    coords = [(x_at(i), y_at(p[key])) for i, p in enumerate(points)]
-    line = "M " + " L ".join(f"{x:.2f} {y:.2f}" for x, y in coords)
-    area = f"{line} L {coords[-1][0]:.2f} {baseline:.2f} L {coords[0][0]:.2f} {baseline:.2f} Z"
-
-    dots = []
-    for (x, y), p in zip(coords, points):
-        shown = fmt(p[key]) if is_money else f"{p[key]:g}"
-        dots.append(
-            {
-                "x": round(x, 2),
-                "y": round(y, 2),
-                "title": f"{p['date'].strftime('%b %d, %Y')}: {shown} {noun}",
-            }
-        )
-
-    now = None
-    elapsed = [i for i, p in enumerate(points) if p["date"] <= as_of]
-    if elapsed:
-        i = elapsed[-1]
-        now = {
-            "x": dots[i]["x"],
-            "y": dots[i]["y"],
-            "label": f"Now: {fmt(points[i][key])}",
-            "anchor": "end" if i > n * 0.6 else "start",
-        }
-    return {
-        "width": width,
-        "height": height,
-        "left": left,
-        "plot_right": width - right,
-        "baseline": baseline,
-        "line": line,
-        "area": area,
-        "ticks": [{"label": fmt(t), "y": round(y_at(t), 2)} for t in tick_values],
-        "x_labels": [
-            {"label": str(p["date"].year), "x": dots[i]["x"]}
-            for i, p in enumerate(points)
-            if p["date"].month == 3
-        ],
-        "dots": dots,
-        "now": now,
-        "label_y": baseline + 18,
-    }
-
-
-# --- Scatter -----------------------------------------------------------------
-
-
-def scatter(contracts: list[dict]) -> dict:
-    """Each contract as a dot: days until it ends (x) against its value (y, log)."""
-    width, height = 560, 300
-    left, right, top, bottom = 52, 16, 18, 44
-    plot_w, plot_h = width - left - right, height - top - bottom
-    baseline = top + plot_h
-
-    days = [c["state"]["days_left"] for c in contracts]
-    lo, hi = min(days + [0]), max(days + [0])
-    pad = max((hi - lo) * 0.04, 1)
-    x_lo, x_hi = lo - pad, hi + pad
-
-    values = [float(c["value"]) for c in contracts]
-    e_lo, e_hi = floor(log10(min(values))), ceil(log10(max(values)))
-    if e_lo == e_hi:
-        e_hi += 1
-
-    def x_at(d: float) -> float:
-        return left + (d - x_lo) / (x_hi - x_lo) * plot_w
-
-    def y_at(v: float) -> float:
-        return baseline - (log10(v) - e_lo) / (e_hi - e_lo) * plot_h
-
-    points = []
-    for c, d, v in zip(contracts, days, values):
-        status = c["state"]
-        points.append(
-            {
-                "x": round(x_at(d), 2),
-                "y": round(y_at(v), 2),
-                "level": status["level"],
-                "shape": STATUS_SHAPES[status["level"]],
-                "title": (
-                    f"{c['vendor']} ({c['department']}): {status['label']}, "
-                    f"{status['headline']}, ${v:,.0f}"
-                ),
-            }
-        )
-    return {
-        "width": width,
-        "height": height,
-        "left": left,
-        "plot_right": width - right,
-        "top": top,
-        "baseline": baseline,
-        "label_y": baseline + 18,
-        "points": points,
-        "x_ticks": [
-            {"label": f"{t:g}", "x": round(x_at(t), 2)}
-            for t in linear_ticks(x_lo, x_hi, 10)
-        ],
-        "y_ticks": [
-            {"label": money_compact(10**e), "y": round(y_at(10**e), 2)}
-            for e in range(e_lo, e_hi + 1)
-        ],
-        "today_x": round(x_at(0), 2),
     }
 
 
@@ -627,6 +407,7 @@ def heatmap(contracts: list[dict]) -> dict:
         rows.append(
             {
                 "type": t.title(),
+                "key": t,
                 "cells": cells,
                 "total": money_compact(sum(x["value"] for x in cells)),
             }
@@ -639,6 +420,7 @@ def top_counterparties(contracts: list[dict], n: int = 5) -> list[dict]:
     biggest = float(ranked[0]["value"])
     return [
         {
+            "contract_id": c["contract_id"],
             "vendor": c["vendor"],
             "department": c["department"],
             "value": float(c["value"]),
@@ -669,16 +451,12 @@ def build_dashboard(contracts: list[dict], as_of: date) -> dict | None:
     """Everything the dashboard draws. Contracts must already carry a status."""
     if not contracts:
         return None
-    series = in_force_series(contracts)
     return {
         "kpis": headline_numbers(contracts),
         "status": status_donut(contracts),
         "types": type_pie(contracts),
-        "ending": ending_columns(contracts),
+        "ending": ending_line(contracts),
         "top": top_counterparties(contracts),
-        "line": time_series(series, "count", as_of, "contracts in force"),
-        "area": time_series(series, "value", as_of, "in force"),
-        "scatter": scatter(contracts),
         "heatmap": heatmap(contracts),
     }
 
@@ -687,16 +465,16 @@ def build_dashboard(contracts: list[dict], as_of: date) -> dict | None:
 
 TABS = [("home", "Home", "/"), ("contracts", "Contracts", "/contracts")]
 TABS.append(("dashboard", "Dashboard", "/dashboard"))
-TABS.append(("stats", "Statistics", "/stats"))
 
 
 def show_tab(request: Request, tab: str):
+    new_choice = False  # set when the dashboard's department filter is used
     user = current_user(request)
     if user is None:
         return RedirectResponse("/login", status_code=303)
 
     def link(path: str, **params) -> str:
-        query = urlencode(params, quote_via=quote)
+        query = urlencode(params, doseq=True, quote_via=quote)
         return f"{path}?{query}" if query else path
 
     allowed_actions = [a for a in ACTIONS if can(user, a)]
@@ -745,33 +523,26 @@ def show_tab(request: Request, tab: str):
         sort = asked.get("sort")
         sort = sort if sort in dict(COLUMNS) else "end_date"
         direction = "desc" if asked.get("dir") == "desc" else "asc"
+        rules = drill.read(asked)
+        listed = drill.apply(contracts, rules, TYPE_SLOTS) if rules else contracts
         context.update(
             columns=COLUMNS,
             filters=filters,
-            active_filters={k: v for k, v in filters.items() if v},
+            drill=rules,
+            drill_text=drill.describe(
+                rules, dict(STATUS_ORDER).get(filters["status"], ""), filters["contract_type"]
+            ),
+            active_filters={k: v for k, v in filters.items() if v} | rules,
             sort=sort,
             dir=direction,
             departments=sorted({c["department"] for c in contracts}),
             types=sorted({c["contract_type"] for c in contracts if c["contract_type"]}),
             status_choices=STATUS_ORDER,
             contracts=sort_contracts(
-                search_contracts(contracts, filters), sort, direction
+                search_contracts(listed, filters), sort, direction
             ),
         )
-    if tab == "stats":
-        # rakesh's statistics count approved contracts only (a Draft has not been agreed yet).
-        rows = [
-            {**c, "value": Decimal(str(c["value"]))}
-            for c in complete
-            if c["status"] != "Draft" and c["start_date"] and c["end_date"]
-        ]
-        context["stats"] = build_stats(rows, today(), request.query_params.get("metric"))
-        context["today"] = today()
-
     if tab == "dashboard":
-        usable = [c for c in complete if c["value"] > 0 and c["vendor"]]
-        context["dash"] = build_dashboard(usable, today())
-        context["chart"] = value_by_department(usable)
         # Myra's role-based view: it gets only the contracts this person may see.
         shown = [
             {**c, "value": Decimal(str(c["value"])), "loaded_by": c["loaded_by"] or "Unknown",
@@ -779,16 +550,27 @@ def show_tab(request: Request, tab: str):
             for c in complete
             if c["value"] is not None
         ]
+        # The ticked departments: from this request, or remembered from last time.
+        wanted, new_choice = dept_filter.asked(request, user)
         context["role_dashboard"] = build_role_dashboard(
             user,
             shown,
-            department=request.query_params.get("department", "").strip()[:100],
+            departments=wanted,
             vp_departments=user.get("department_names") or [],
             today=today(),
         )
+        # The department filter is global: every chart below uses only the chosen ones.
+        picked = (context["role_dashboard"] or {}).get("selected_departments")
+        if picked:
+            complete = [c for c in complete if c["department"] in picked]
+        usable = drill.population(complete, "charts")
+        context["dash"] = build_dashboard(usable, today())
+        context["to_list"] = partial(drill.link, picked=picked or [])
 
     response = render(request, "home.html", context, user=context["user"], status_code=status_code)
     response.headers["Cache-Control"] = "no-store"
+    if tab == "dashboard" and new_choice and context.get("role_dashboard"):
+        dept_filter.remember(response, user, context["role_dashboard"]["selected_departments"])
     return response
 
 
@@ -803,8 +585,9 @@ def contracts_tab(request: Request):
 
 
 @app.get("/stats")
-def stats_tab(request: Request):
-    return show_tab(request, "stats")
+def stats_tab():
+    """The old Statistics tab is now part of the Dashboard."""
+    return RedirectResponse("/dashboard", status_code=303)
 
 
 @app.get("/dashboard")

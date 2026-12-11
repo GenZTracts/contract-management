@@ -66,8 +66,8 @@
   --bs-secondary-color: var(--muted);
 
   /* Charts: one fixed colour per contract type, status colours and the heatmap ramp */
-  --slot-1: #2a78d6; --slot-2: #eb6834; --slot-3: #1baf7a; --slot-4: #eda100;
-  --slot-5: #e87ba4; --slot-6: #008300; --slot-7: #898781;
+  --slot-1: #a9cdee; --slot-2: #f2c200; --slot-3: #4f5661; --slot-4: #4a90d9;
+  --slot-5: #a87900; --slot-6: #1d4e89; --slot-7: #a3a9b1;
   --lv-ok: #00703e; --lv-soon: #e0a100; --lv-expired: #b3261e;
   --grid: #e1e0d9; --axis: #c3c2b7;
   --hm-0: #f1f4ee; --hm-1: #dcebc5; --hm-2: #b3d38a; --hm-3: #4d9a58; --hm-4: #005f2f;
@@ -90,7 +90,13 @@ strong, b { font-weight: 600; }
 .app-header {
   background: var(--brand);
   border-bottom: 4px solid var(--accent);
+  /* Stays at the top while the page scrolls. Above menus and tooltips. */
+  position: sticky;
+  top: 0;
+  z-index: 1020;
 }
+/* So a focused or linked-to item is not hidden behind the bar. */
+html { scroll-padding-top: 6rem; }
 .app-header-inner {
   display: flex;
   flex-wrap: wrap;

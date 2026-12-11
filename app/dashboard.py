@@ -8,7 +8,7 @@ and chart is computed from those rows alone.
 from datetime import date, timedelta
 from decimal import Decimal
 
-from app.charts import bar_rows, pie_slices, spending_by_year
+from app.charts import bar_rows
 
 # Our role names. The dashboard is built from the contracts a person may see (get_contracts
 # in db/queries.py), so it never decides who sees what.
@@ -50,32 +50,22 @@ VIEWS = {
         "heading": "My department's contracts",
         "breakdown": "contract_type",
         "breakdown_title": "Spending by contract type",
-        "breakdown_kind": "bars",
-        "trend": True,
         "filter": False,
     },
     MANAGER: {
         "heading": "My department's contracts",
         "breakdown": "loaded_by",
         "breakdown_title": "Spending by supervisor",
-        "breakdown_kind": "bars",
-        "trend": True,
         "filter": False,
     },
     VICE_PRESIDENT: {
         "heading": "My departments' contracts",
-        "breakdown": "department",
-        "breakdown_title": "Spending by department",
-        "breakdown_kind": "pie",
-        "trend": False,
+        "breakdown": None,  # the value-by-department bars below cover this
         "filter": True,
     },
     SUPERADMIN: {
         "heading": "All contracts",
-        "breakdown": "department",
-        "breakdown_title": "Spending by department",
-        "breakdown_kind": "pie",
-        "trend": False,
+        "breakdown": None,  # the value-by-department bars below cover this
         "filter": True,
     },
 }
@@ -107,7 +97,7 @@ def build_dashboard(
     user: dict,
     contracts: list[dict],
     *,
-    department: str = "",
+    departments: list[str] | None = None,
     vp_departments: list[str] | None = None,
     today: date | None = None,
 ) -> dict | None:
@@ -127,35 +117,31 @@ def build_dashboard(
         choices = sorted(
             {c["department"] for c in contracts} | set(vp_departments), key=str.lower
         )
-    selected = department if department in choices else ""
-    rows = [dict(c) for c in contracts if not selected or c["department"] == selected]
+    # Names the user cannot see are ignored. Every box ticked (or none) means no filter.
+    selected = [name for name in choices if name in (departments or [])]
+    if len(selected) == len(choices):
+        selected = []
+    rows = [dict(c) for c in contracts if not selected or c["department"] in selected]
     for c in rows:
         c["status"] = contract_status(c["end_date"], today)
 
-    groups = _group_totals(rows, view["breakdown"])
-    if view["breakdown_kind"] == "pie":
-        breakdown = {
-            "slices": pie_slices(
-                [{"department": g["label"], "total": g["total"]} for g in groups]
-            )
-        }
-    else:
-        breakdown = {"bars": bar_rows(groups)}
+    bars = []
+    if view["breakdown"]:
+        bars = bar_rows(_group_totals(rows, view["breakdown"]))
+    total = sum((c["value"] for c in rows), Decimal(0))
+    live = sum((c["value"] for c in rows if c["status"] != "Expired"), Decimal(0))
 
     scope = scope_text(user, vp_departments)
     if selected:
-        scope += f" (showing {selected} only)"
+        scope = ", ".join(selected)
     return {
         "view": view,
         "counts": status_counts(rows),
         "contract_count": len(rows),
-        "total_value": sum((c["value"] for c in rows), Decimal(0)),
-        "breakdown": breakdown,
-        "trend": spending_by_year(rows) if view["trend"] else None,
+        "total_value": total,
+        "in_force_pct": round(live / total * 100) if total else 0,
+        "bars": bars,
         "scope": scope,
         "department_choices": choices,
-        "department": selected,
-        "filter_all_label": (
-            "All departments" if user["role"] in SEES_ALL else "All of my departments"
-        ),
+        "selected_departments": selected,
     }
