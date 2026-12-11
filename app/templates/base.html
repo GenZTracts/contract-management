@@ -36,6 +36,10 @@
       {# Aditi's header: user icon, name and role, a Sign out button. #}
       <nav class="app-nav" aria-label="Account">
         {% if user and user.role == "User Admin" %}
+        {% set n = open_notification_count() %}
+        <a href="/admin/notifications">Notifications
+          <span class="{{ 'due-badge due-30' if n else 'dept-count' }}" title="Waiting: {{ n }}"><span class="visually-hidden">Waiting:</span> {{ n }}</span>
+        </a>
         <a href="/access/users">Manage users</a>
         {% endif %}
       </nav>

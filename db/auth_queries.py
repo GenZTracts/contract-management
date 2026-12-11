@@ -127,14 +127,23 @@ def _with_grants(cursor, user: dict) -> dict:
 
 
 def get_user_by_email(email: str) -> dict | None:
-    """Includes password_hash (None if the account has no password)."""
-    sql = _SELECT_USER + ", u.password_hash" + _FROM_USER + " WHERE u.email = ?"
+    """For signing in: includes password_hash (None if the account has no password)
+    and the lock state (needs migration 021)."""
+    sql = (
+        _SELECT_USER
+        + ", u.password_hash, u.failed_login_count, u.locked_at"
+        + _FROM_USER
+        + " WHERE u.email = ?"
+    )
     with get_connection() as conn:
         cursor = conn.cursor()
         row = cursor.execute(sql, email).fetchone()
         if row is None:
             return None
-        return _with_departments(cursor, _user(row, with_hash=True))
+        user = _user(row, with_hash=True)
+        user["failed_login_count"] = row.failed_login_count
+        user["locked_at"] = row.locked_at
+        return _with_departments(cursor, user)
 
 
 def create_user(
