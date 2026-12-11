@@ -35,12 +35,12 @@ SECTIONS = (
     ("groups", "Groups"),
     ("activity", "Activity"),
 )
-# The heading and one line of help for each section (the page header shows them).
+# The heading for each section, and an optional line of help (left empty, nothing is shown).
 SECTION_INFO = {
-    "users": ("Users", "Everyone with an account, their role and where they work."),
+    "users": ("Users", ""),
     "permissions": ("Permissions", ""),
-    "groups": ("Groups", "Collections of people that are given permissions together."),
-    "activity": ("Activity", "Every change made here, newest first. Nothing is edited or removed."),
+    "groups": ("Groups", ""),
+    "activity": ("Activity", ""),
 }
 MAX_SEARCH = 100
 # What each role sees. Written once here, shown on the Permissions section.
