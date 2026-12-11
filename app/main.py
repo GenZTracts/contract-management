@@ -756,6 +756,7 @@ def show_tab(request: Request, tab: str):
         context["home_departments"] = names
         context["selected_departments"] = chosen
         context["select_all"] = select_all
+        context["expand_all"] = request.query_params.get("expand") == "all"
 
     if tab == "contracts":
         asked = request.query_params

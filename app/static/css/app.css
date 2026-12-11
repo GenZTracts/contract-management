@@ -40,6 +40,7 @@
   --warn-bg: #fff3cd;     --warn-text: #6b4e00;   --warn-line: #b7791f;
   --bad-bg: #fbe3e1;      --bad-text: #8a1f1f;    --bad-line: #b3261e;
   --amber-text: #6b4e00;
+  --corn: #fbec5d;  --corn-line: #bfa100;  --corn-text: #4a3d00;  /* in progress */
   --expired-bg: #ffdf9e;  --expired-text: #5c3a00;  --expired-line: #b36b00;  /* amber, deeper than Coming due */
   --info-bg: #e5eef8;     --info-text: #1d4f8c;   --info-line: #2f6db3;
 
@@ -756,21 +757,31 @@ a.stat-link:hover .money-card { box-shadow: var(--shadow-raised); }
 
 /* Workflow tracker of a pending contract (Home tab) */
 .wf { min-width: 22rem; }
-.wf-head { font-size: 0.95rem; margin-bottom: 0.6rem; cursor: pointer; }
-.wf-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.75rem; list-style: none; }
-.wf-head::-webkit-details-marker { display: none; }
-.wf-head::before { content: "\25B8"; color: var(--muted); }
-.wf[open] > .wf-head::before { content: "\25BE"; }
+.wf-wrap { position: relative; }
+.wf-head {
+  position: absolute; left: 2.1rem; right: 0; top: 0.15rem; font-size: 0.95rem;
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.75rem;
+}
+/* The arrow is the whole summary: a small square on the left of the status text. */
+.wf-toggle {
+  display: flex; align-items: center; justify-content: center; list-style: none; cursor: pointer;
+  width: 1.9rem; height: 1.9rem; margin-bottom: 0.6rem; border-radius: var(--radius-sm);
+  border: 1px solid var(--border); background: var(--surface); color: var(--brand);
+}
+.wf-toggle::-webkit-details-marker { display: none; }
+.wf-toggle::before { content: "\25B8"; font-size: 1rem; }
+.wf[open] > .wf-toggle::before { content: "\25BE"; }
+.wf-toggle:hover { background: var(--tint-strong); border-color: var(--brand); }
 .wf-head small { color: var(--muted); }
 .wf-declined > strong { color: var(--bad-text); }
-.wf-review > strong { color: var(--amber-text); }
+.wf-review > strong { color: var(--corn-text); }
 .tracker-wrap { width: 100%; }
 /* Domino's style: a row of round checkpoints joined by a progress line, labels below. */
 .tracker { list-style: none; margin: 0; padding: 0; display: flex; counter-reset: stage; width: 100%; }
 .tr-step {
   --tone: var(--bad-line); --tone-bg: var(--bad-bg); --tone-text: var(--bad-text);
   counter-increment: stage; flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; position: relative; text-align: center;
-  padding: 2.3rem 0.25rem 0; font-size: 0.75rem; line-height: 1.25; color: var(--text);
+  padding: 2.6rem 0.25rem 0; font-size: 0.75rem; line-height: 1.25; color: var(--text);
 }
 .tr-step.tr-done { --tone: var(--ok-line); --tone-bg: var(--ok-bg); --tone-text: var(--ok-text); }
 .tr-step.tr-current { --tone: var(--warn-line); --tone-bg: var(--warn-bg); --tone-text: var(--warn-text); }
@@ -803,7 +814,6 @@ a.stat-link:hover .money-card { box-shadow: var(--shadow-raised); }
 }
 @media (prefers-reduced-motion: reduce) { .tr-current .tr-node { animation: none; } }
 .tr-label { font-weight: 600; display: block; }
-.tr-current .tr-label, .tr-declined .tr-label { color: var(--tone-text); }
 .tr-detail { display: block; color: var(--muted); }
 .tr-members {
   list-style: none; margin: 0.35rem 0 0; padding: 0.35rem; display: flex; flex-direction: row; gap: 4px;
@@ -812,7 +822,8 @@ a.stat-link:hover .money-card { box-shadow: var(--shadow-raised); }
 .tr-members .tr-member { flex: 1 1 0; min-width: 0; border-radius: var(--radius-sm); padding: 0.25rem 0.2rem; }
 .tr-member { border-radius: var(--radius-pill); padding: 0.1rem 0.4rem; border: 1px solid transparent; font-weight: 500; }
 .tr-m-approved { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok-text); }
-.tr-m-pending { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-text); }
+.tr-m-pending { background: var(--corn); border-color: var(--corn-line); color: var(--corn-text); }
+.tr-m-cancelled { background: var(--border-soft); border-color: var(--switch-off); color: var(--muted); }
 .tr-m-waiting, .tr-m-declined { background: var(--bad-bg); border-color: var(--bad-line); color: var(--bad-text); }
 .tr-key { list-style: none; display: flex; gap: 1rem; margin: 0.4rem 0 0; padding: 0; font-size: 0.75rem; color: var(--muted); }
 .tr-dot { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 50%; margin-right: 0.3rem; border: 1px solid; }
@@ -829,7 +840,7 @@ a.stat-link:hover .money-card { box-shadow: var(--shadow-raised); }
 .priority-low { background: var(--ok-bg); color: var(--ok-text); border: 1px solid var(--ok-line); }
 
 .tr-dot.tr-done { background: var(--ok-line); border-color: var(--ok-line); }
-.tr-dot.tr-current { background: var(--warn-bg); border-color: var(--warn-line); }
+.tr-dot.tr-current { background: var(--corn); border-color: var(--corn-line); }
 .tr-dot.tr-waiting { background: var(--bad-bg); border-color: var(--bad-line); }
 
 /* Compliance and risk tiles (Home tab) */
@@ -846,15 +857,56 @@ a.stat-link:hover .money-card { box-shadow: var(--shadow-raised); }
 .pending-table tr.has-tracker td { border-bottom: 0; padding-bottom: 0.25rem; }
 .pending-table tr.pending-tracker td { padding-top: 0.25rem; padding-bottom: 1rem; }
 
-/* In progress must stand out at a glance: bigger, solid amber, a ring and a highlighted label. */
-.tr-current .tr-node {
+/* In progress (corn yellow) and declined (red) are the two points that need attention:
+   both are bigger, solid, pulsing, with a highlighted label. */
+.tr-step.tr-current { --tone: var(--corn-line); --tone-bg: var(--corn); --tone-text: var(--corn-text); }
+.tr-current .tr-node, .tr-declined .tr-node {
   width: 2.5rem; height: 2.5rem; top: -0.2rem; font-size: 1rem;
-  background: var(--warn-line); border-color: var(--warn-text); color: #fff;
+  animation: tr-pulse 1.6s ease-out infinite;
 }
-.tr-current .tr-label {
-  display: inline-block; background: var(--warn-line); color: #fff; border-radius: var(--radius-pill);
-  padding: 0.1rem 0.6rem; margin-top: 0.15rem;
-}
-.tr-current::before, .tr-current::after { top: 0.85rem; }
-.tr-dot.tr-current { background: var(--warn-line); border-color: var(--warn-text); }
+.tr-current .tr-node { background: var(--corn); border-color: var(--corn-line); color: var(--corn-text); }
+.tr-declined .tr-node { background: var(--bad-line); border-color: var(--bad-text); color: #fff; }
+.tr-dot.tr-current { background: var(--corn); border-color: var(--corn-line); }
+/* After a decline nothing else will happen: grey out the line and every later step. */
+.tr-step.tr-cancelled { --tone: var(--switch-off); --tone-bg: var(--border-soft); --tone-text: var(--muted); color: var(--muted); }
+.tr-cancelled .tr-node { animation: none; }
+.tr-step.tr-cancelled::before, .tr-step.tr-cancelled::after,
+.tr-step.tr-declined::after, .tr-step.tr-declined + .tr-step::before { background: var(--switch-off); }
 .tr-key { margin: 0 0 0.75rem; }
+
+/* Sticky bars (wide screens only: a wrapped header on a phone would be too tall) */
+.pending-count {
+  display: inline-block; min-width: 1.9rem; text-align: center; margin-left: 0.4rem; padding: 0 0.55rem;
+  border-radius: var(--radius-pill); background: var(--tint-strong); color: var(--brand); font-size: 1.1rem;
+}
+@media (min-width: 992px) {
+  :root { --header-h: 4.2rem; }
+  .app-header { position: sticky; top: 0; z-index: 1030; }
+  .pending-head {
+    position: sticky; top: var(--header-h); z-index: 1020;
+    background: var(--surface); padding: 0.75rem 0 0.25rem; margin-top: -0.75rem;
+    border-bottom: 2px solid var(--border-soft);
+  }
+}
+.pending-head .tr-key { margin-bottom: 0.5rem; }
+
+/* Pending approval header: every word one point (1pt) bigger */
+.pending-head .section-title { font-size: calc(1.2rem + 1pt); }
+.pending-head .pending-count { font-size: calc(1.1rem + 1pt); }
+.pending-head .btn-sm { font-size: calc(0.875rem + 1pt); }
+.pending-head .tr-key { font-size: calc(0.75rem + 1pt); }
+.pending-head .tr-dot { width: calc(0.7rem + 1pt); height: calc(0.7rem + 1pt); }
+/* The usual [ + | - ] control: two small square boxes side by side, neutral grey, plain glyphs. */
+.expand-control { display: inline-flex; gap: 0; flex: none; }
+.expand-control .expand-toggle {
+  --bs-btn-padding-x: 0; --bs-btn-padding-y: 0; --bs-btn-border-radius: 0;
+  width: 1.75rem; height: 1.75rem; padding: 0; margin: 0; display: inline-flex; align-items: center; justify-content: center;
+  font-family: Arial, Helvetica, sans-serif; font-size: 1.15rem; font-weight: 400; line-height: 1;
+  color: var(--text); background: var(--surface); border: 1px solid var(--switch-off); border-radius: 0;
+  text-decoration: none;
+}
+.expand-control .expand-toggle + .expand-toggle { margin-left: -1px; }
+.expand-control .expand-toggle:first-child { border-radius: 3px 0 0 3px; }
+.expand-control .expand-toggle:last-child { border-radius: 0 3px 3px 0; }
+.expand-control .expand-toggle:hover { background: var(--border-soft); color: var(--text); border-color: var(--switch-off); }
+.expand-control .expand-toggle.active { background: var(--border); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25); }

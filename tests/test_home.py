@@ -735,3 +735,11 @@ def test_home_shows_the_compliance_and_risk_tiles(detailed, monkeypatch):
     ):
         assert label in page
     assert "risk-tile risk-good" in page and "risk-tile risk-bad" in page
+
+
+def test_expand_all_opens_every_tracker_and_collapse_all_closes_them(detailed, monkeypatch):
+    closed = open_page(monkeypatch, CONTRACT_ADMIN, "/")
+    assert "Expand all" in closed and 'class="wf" open' not in closed
+    opened = open_page(monkeypatch, CONTRACT_ADMIN, "/?expand=all")
+    assert "Collapse all" in opened and opened.count('class="wf" open') >= 5
+    assert "&#9656;" not in closed  # no arrow drawn on the row

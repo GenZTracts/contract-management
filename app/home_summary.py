@@ -56,7 +56,8 @@ def pending_approval(contracts: list[dict], today: date | None = None) -> dict:
         "rows": [
             {
                 "contract_id": c["contract_id"],
-                "vendor": c["vendor"] or c["title"],
+                "title": c["title"],
+                "vendor": c["vendor"] or "",
                 "contract_type": c["contract_type"] or "Draft",
                 "end_date": c["end_date"].isoformat() if c["end_date"] else "not set",
                 **deadline_info(c["end_date"], today),
