@@ -16,7 +16,6 @@ from app.auth import current_user, read_form
 from app.templating import render
 from db import contracts as store
 from db.queries import can
-from db.uploads import may_replace
 
 router = APIRouter()
 
@@ -93,7 +92,6 @@ def _page(
     form: dict | None = None,
     errors: list[str] | None = None,
     message: str = "",
-    review: dict | None = None,
     status_code: int = 200,
 ):
     # The main module owns the tabs and the status wording; import it when needed
@@ -110,8 +108,6 @@ def _page(
         "c": contract,
         "state": state,
         "can_edit": can_edit,
-        "can_upload": may_replace(user),
-        "review": review,
         "form": form,
         "errors": errors or [],
         "message": message,
@@ -164,9 +160,6 @@ def contract_detail(request: Request, contract_id: int):
         "owner": "The owner was changed.",
         "same": "Nothing was changed.",
         "added": "The contract was added. It is a Draft until it is approved.",
-        "uploaded": (
-            "The contract file was saved. The contract is a Draft until it is approved."
-        ),
     }.get(asked.get("done", ""), "")
     return _page(request, user, contract, message=message)
 
