@@ -3,14 +3,14 @@
 {% block content %}
 {# The Home tab has no banner. The other tabs keep theirs. #}
 {% if tab != "home" %}
-<header class="page-hero">
+<header class="page-hero{% if tab == "contracts" %} page-hero-plain{% endif %}">
   {% if tab == "home" %}
   {% elif tab == "stats" %}
   <h1>Statistics</h1>
   <p>How the contracts are spread across departments and over time.</p>
   {% elif tab == "contracts" %}
   <h1>Contracts</h1>
-  <p>Search, filter and sort your contracts, and open each PDF.</p>
+  <p>Search, filter, sort your contracts, and open each PDF.</p>
   {% else %}
   <h1>Dashboard</h1>
   <p>Your contracts at a glance.</p>
