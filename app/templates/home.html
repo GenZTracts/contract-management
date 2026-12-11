@@ -2,10 +2,7 @@
 {% block title %}{{ {"home": "Home", "contracts": "Contracts", "dashboard": "Dashboard"}[tab] }} - Gifford Contracts{% endblock %}
 {% block content %}
 <header class="page-hero">
-  {% if not allowed and user.role == "User Admin" %}
-  <h1>User administration</h1>
-  <p>Approve accounts and manage roles.</p>
-  {% elif tab == "home" %}
+  {% if tab == "home" %}
   <h1>Every agreement, easy to find and easy to follow.</h1>
   <p>See who each contract is with, what it is worth, and how many days are left before it ends.</p>
   {% elif tab == "stats" %}
@@ -29,14 +26,6 @@
 {% if not db_ok %}
 {% elif not user %}
   <p class="warn-panel p-3">Please log in to see your contracts.</p>
-{% elif not allowed and user.role == "User Admin" %}
-  <p class="scope-note">As a <strong>User admin</strong> you manage who can use the system. You do not see contracts.</p>
-  <div class="row g-3">
-    <div class="col-md-6"><article class="app-card p-4 h-100">
-      <h2 class="section-title">Manage users</h2>
-      <p>Add a person with a role and department, and see everyone who has access.</p>
-      <a href="/access/users">Go to manage users &raquo;</a></article></div>
-  </div>
 {% elif not allowed %}
   <p class="warn-panel p-3">Your role does not have access to contracts.</p>
 {% else %}

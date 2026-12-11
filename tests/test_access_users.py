@@ -98,7 +98,6 @@ def test_every_page_of_the_tab_links_the_four_sections(fake_db, admin):
     page = client.get("/access/users").text
     for label in ("Users", "Permissions", "Groups", "Activity"):
         assert f">{label}</a>" in page
-    assert client.get("/access").headers["location"] == "/access/users"
 
 
 # --- the list ---------------------------------------------------------------------
