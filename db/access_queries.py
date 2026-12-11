@@ -6,6 +6,8 @@ Each change writes a row to audit_log in the same transaction, so a change and
 its log entry are saved together or not at all.
 """
 
+from math import ceil
+
 import pyodbc
 
 from db.auth_queries import _audit, _user, _with_departments
@@ -25,6 +27,25 @@ _ANOTHER_ADMIN = (
     "EXISTS (SELECT 1 FROM users o WITH (UPDLOCK, HOLDLOCK) "
     "WHERE o.role = 'User Admin' AND o.is_active = 1 AND o.user_id <> ?)"
 )
+
+
+PER_PAGE_CHOICES = (10, 25, 50)  # rows per page a person may pick
+PER_PAGE = PER_PAGE_CHOICES[0]  # and the one used until they pick
+_ESCAPE = " ESCAPE '\\'"
+
+
+def like_pattern(text: str) -> str:
+    """A LIKE pattern that finds `text` anywhere, with %, _ and [ taken literally."""
+    for char in ("\\", "%", "_", "["):
+        text = text.replace(char, "\\" + char)
+    return f"%{text}%"
+
+
+def page_bounds(total: int, page: int, per_page: int) -> tuple[int, int, int]:
+    """(page, pages, offset): the asked-for page kept inside 1..last page."""
+    pages = max(1, ceil(total / per_page))
+    page = min(max(int(page), 1), pages)
+    return page, pages, (page - 1) * per_page
 
 
 def _check_permissions(permissions) -> list[str]:
@@ -72,6 +93,68 @@ def list_users() -> list[dict]:
         users = [_full_user(cursor, r) for r in rows]
         _attach_access(cursor, users)
         return users
+
+
+def search_users(
+    search: str = "",
+    status: str = "all",
+    role: str = "",
+    page: int = 1,
+    per_page: int = PER_PAGE,
+) -> dict:
+    """One page of people matching a search (email or name) and a role.
+
+    `totals` counts everyone the search and role match, so the Everyone / Active /
+    Not active counts always agree with the list; `status` then narrows the list.
+    """
+    where, params = ["1 = 1"], []
+    if search:
+        like = like_pattern(search)
+        where.append(
+            f"(u.email LIKE ?{_ESCAPE} OR u.display_name LIKE ?{_ESCAPE})"
+        )
+        params += [like, like]
+    if role:
+        where.append("u.role = ?")
+        params.append(role)
+    matching = " AND ".join(where)
+    listed = matching
+    if status == "active":
+        listed += " AND u.is_active = 1"
+    elif status == "inactive":
+        listed += " AND u.is_active = 0"
+    count_sql = (
+        "SELECT COUNT(*) AS everyone, "
+        "COALESCE(SUM(CASE WHEN u.is_active = 1 THEN 1 ELSE 0 END), 0) AS active "
+        "FROM users u WHERE " + matching
+    )
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        counts = cursor.execute(count_sql, *params).fetchone()
+        totals = {
+            "all": counts.everyone,
+            "active": counts.active,
+            "inactive": counts.everyone - counts.active,
+        }
+        total = totals.get(status, totals["all"])
+        page, pages, offset = page_bounds(total, page, per_page)
+        rows = cursor.execute(
+            _USER_SQL + " WHERE " + listed + " ORDER BY u.email, u.user_id "
+            "OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",
+            *params,
+            offset,
+            per_page,
+        ).fetchall()
+        people = [_full_user(cursor, r) for r in rows]
+        _attach_access(cursor, people)
+    return {
+        "people": people,
+        "totals": totals,
+        "total": total,
+        "page": page,
+        "pages": pages,
+        "per_page": per_page,
+    }
 
 
 def get_user(user_id: int) -> dict | None:
@@ -273,6 +356,20 @@ def list_groups() -> list[dict]:
         return groups
 
 
+def search_groups(search: str = "") -> list[dict]:
+    """Groups whose name or description contains the search text (all if empty)."""
+    sql, params = _GROUP_SQL, []
+    if search:
+        like = like_pattern(search)
+        sql += f" WHERE name LIKE ?{_ESCAPE} OR description LIKE ?{_ESCAPE}"
+        params = [like, like]
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        groups = [_group(r) for r in cursor.execute(sql + " ORDER BY name", *params)]
+        _fill_group(cursor, groups)
+        return groups
+
+
 def get_group(group_id: int) -> dict | None:
     with get_connection() as conn:
         cursor = conn.cursor()
@@ -414,6 +511,44 @@ def set_group_permissions(group_id: int, permissions, acted_by: str) -> bool:
 
 
 # --- Change log ------------------------------------------------------------
+
+
+_AUDIT_COLUMNS = (
+    "audit_id, acted_at, acted_by, action, target_type, target_id, target_label, detail"
+)
+
+
+def search_audit(search: str = "", page: int = 1, per_page: int = PER_PAGE) -> dict:
+    """One page of the change log, newest first, optionally filtered by text.
+
+    The text may match who did it, what was done, who or what it was about, or the detail.
+    """
+    where, params = "", []
+    if search:
+        like = like_pattern(search)
+        fields = ("acted_by", "action", "target_label", "detail")
+        where = " WHERE " + " OR ".join(f"{f} LIKE ?{_ESCAPE}" for f in fields)
+        params = [like] * len(fields)
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        total = cursor.execute("SELECT COUNT(*) FROM audit_log" + where, *params).fetchone()[0]
+        page, pages, offset = page_bounds(total, page, per_page)
+        cursor = cursor.execute(
+            f"SELECT {_AUDIT_COLUMNS} FROM audit_log" + where
+            + " ORDER BY acted_at DESC, audit_id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",
+            *params,
+            offset,
+            per_page,
+        )
+        names = [column[0] for column in cursor.description]
+        entries = [dict(zip(names, row)) for row in cursor.fetchall()]
+    return {
+        "entries": entries,
+        "total": total,
+        "page": page,
+        "pages": pages,
+        "per_page": per_page,
+    }
 
 
 def list_audit(limit: int = 100) -> list[dict]:

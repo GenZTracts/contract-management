@@ -260,8 +260,8 @@ def test_home_page_lists_only_the_logged_in_users_contracts(db, monkeypatch):
     assert listed(home_as(monkeypatch, CONTRACT_ADMIN)) == {"Alpha", "Bravo", "Charlie"}
     page = home_as(monkeypatch, OUTSIDERS[2])
     assert "does not have access" in page and not listed(page)
-    page = home_as(monkeypatch, USER_ADMIN)  # manages users, sees no contracts, no contract tabs
-    assert "/approvals" not in page and "/access/users" in page and not listed(page)
+    page = home_as(monkeypatch, USER_ADMIN)  # sees no contracts and no contract tabs
+    assert "/approvals" not in page and "/access" in page and not listed(page)
     assert 'aria-label="Main"' not in page
     monkeypatch.setattr(main, "current_user", lambda request: None)
     response = TestClient(main.app).get("/contracts", follow_redirects=False)

@@ -1,9 +1,13 @@
 {% extends "base.html" %}
-{% block title %}User and Groups - Gifford Contracts{% endblock %}
+{% block title %}{{ heading }} - User and Groups - Gifford Contracts{% endblock %}
 {% block content %}
-<header class="page-hero">
-  <h1>User and Groups</h1>
-  <p>Manage who has an account, which groups they are in, and what each person and group may do.</p>
+<div class="access-page">
+<header class="page-head">
+  <div>
+    <h1>{{ heading }}</h1>
+    <p>{{ blurb }}</p>
+  </div>
+  <div class="page-head-actions">{% block actions %}{% endblock %}</div>
 </header>
 <nav class="tabs" aria-label="User and Groups">
   {% for key, label in sections %}
@@ -17,4 +21,5 @@
 </div>
 {% endif %}
 {% block section %}{% endblock %}
+</div>
 {% endblock %}

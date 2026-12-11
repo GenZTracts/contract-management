@@ -1,4 +1,8 @@
 {% extends "access_base.html" %}
+{% macro mark(yes, note="") -%}
+{%- if yes %}<span class="mark-yes" aria-hidden="true">&#10003;</span><span class="visually-hidden">Yes</span>{% if note %} <small class="text-muted">({{ note }})</small>{% endif %}
+{%- else %}<span class="mark-no" aria-hidden="true">&ndash;</span><span class="visually-hidden">No</span>{% endif -%}
+{%- endmacro %}
 {% block section %}
 <h2 class="h5 bank-title">What each role may do</h2>
 <p class="bank-subtitle">A person has exactly one role, and only a User admin sets it. A contract outside a person's view is treated as if it does not exist.</p>
@@ -17,9 +21,9 @@
         <th scope="row">{{ r.label }}</th>
         <td>{{ r.scope }}</td>
         {% for a in actions %}
-        <td>{% if r.actions[a] %}Yes{% if a == "approve" and r.approve_note %} ({{ r.approve_note }}){% endif %}{% else %}No{% endif %}</td>
+        <td>{{ mark(r.actions[a], r.approve_note if a == "approve" else "") }}</td>
         {% endfor %}
-        <td>{{ "Yes" if r.manages_users else "No" }}</td>
+        <td>{{ mark(r.manages_users) }}</td>
       </tr>
       {% endfor %}
     </tbody>
@@ -35,8 +39,8 @@
       {% for g in groups %}
       <tr>
         <th scope="row"><a href="/access/groups/{{ g.group_id }}">{{ g.name }}</a></th>
-        <td>{{ "Active" if g.is_active else "Not active" }}</td>
-        {% for a in actions %}<td>{{ "Yes" if a in g.permissions else "No" }}</td>{% endfor %}
+        <td><span class="state-badge {{ 'state-on' if g.is_active else 'state-off' }}">{{ "Active" if g.is_active else "Not active" }}</span></td>
+        {% for a in actions %}<td>{{ mark(a in g.permissions) }}</td>{% endfor %}
       </tr>
       {% else %}
       <tr><td colspan="{{ 2 + actions|length }}">There are no groups yet.</td></tr>
@@ -46,7 +50,7 @@
 </div>
 
 <h2 class="h5 bank-title">Where each person's rights come from</h2>
-<p class="bank-subtitle">Active people only. "Role" is their role, "Given to them" is set on their Edit page, and "Group" is an active group they are in. A dash means they may not.</p>
+<p class="bank-subtitle">Active people only. A check mark means they may do it, a dash means they may not.</p>
 <div class="bank-card">
   <table class="bank-table">
     <thead><tr><th>Person</th><th>Role</th>{% for a in actions %}<th>{{ a|capitalize }}</th>{% endfor %}</tr></thead>
@@ -55,7 +59,7 @@
       <tr>
         <td><a href="/access/users/{{ p.user_id }}/edit">{{ p.email }}</a></td>
         <td>{{ role_labels.get(p.role, p.role) }}</td>
-        {% for a in actions %}<td>{{ sources[a]|join(", ") or "–" }}</td>{% endfor %}
+        {% for a in actions %}<td>{{ mark(sources[a]) }}</td>{% endfor %}
       </tr>
       {% else %}
       <tr><td colspan="{{ 2 + actions|length }}">There are no active people.</td></tr>

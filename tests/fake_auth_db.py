@@ -31,6 +31,9 @@ ACCESS_NAMES = (
     "set_group_members",
     "set_group_permissions",
     "list_audit",
+    "search_users",
+    "search_groups",
+    "search_audit",
 )
 
 
@@ -201,6 +204,37 @@ class FakeAuthDB:
             for u in sorted(self.users.values(), key=lambda u: u["email"])
         ]
 
+    def search_users(
+        self, search="", status="all", role="", page=1, per_page=access_queries.PER_PAGE
+    ):
+        needle = search.lower()
+        matching = [
+            u
+            for u in self.list_users()
+            if (not needle or needle in u["email"].lower() or needle in (u["display_name"] or "").lower())
+            and (not role or u["role"] == role)
+        ]
+        totals = {
+            "all": len(matching),
+            "active": sum(1 for u in matching if u["is_active"]),
+        }
+        totals["inactive"] = totals["all"] - totals["active"]
+        shown = [
+            u
+            for u in matching
+            if status == "all"
+            or (status == "active") == bool(u["is_active"])
+        ]
+        page, pages, offset = access_queries.page_bounds(len(shown), page, per_page)
+        return {
+            "people": shown[offset : offset + per_page],
+            "totals": totals,
+            "total": len(shown),
+            "page": page,
+            "pages": pages,
+            "per_page": per_page,
+        }
+
     def get_user(self, user_id):
         u = self.users.get(user_id)
         return self._detail(u) if u else None
@@ -308,6 +342,16 @@ class FakeAuthDB:
         order = sorted(self.groups, key=lambda i: self.groups[i]["name"].lower())
         return [self._group_view(i) for i in order]
 
+    def search_groups(self, search=""):
+        needle = search.lower()
+        return [
+            g
+            for g in self.list_groups()
+            if not needle
+            or needle in g["name"].lower()
+            or needle in (g["description"] or "").lower()
+        ]
+
     def get_group(self, group_id):
         return self._group_view(group_id) if group_id in self.groups else None
 
@@ -366,6 +410,23 @@ class FakeAuthDB:
         self.group_permissions[group_id] = set(wanted)
         self._log(acted_by, "group.permissions", "group", g["name"], ", ".join(wanted) or "none")
         return True
+
+    def search_audit(self, search="", page=1, per_page=access_queries.PER_PAGE):
+        needle = search.lower()
+        fields = ("acted_by", "action", "target_label", "detail")
+        found = [
+            e
+            for e in reversed(self.audit)
+            if not needle or any(needle in (e[f] or "").lower() for f in fields)
+        ]
+        page, pages, offset = access_queries.page_bounds(len(found), page, per_page)
+        return {
+            "entries": found[offset : offset + per_page],
+            "total": len(found),
+            "page": page,
+            "pages": pages,
+            "per_page": per_page,
+        }
 
     def list_audit(self, limit=100):
         return list(reversed(self.audit))[:limit]

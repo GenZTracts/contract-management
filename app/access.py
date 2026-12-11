@@ -5,6 +5,8 @@ made "not active" and can be turned back on. Plain HTML forms, no JavaScript, an
 every POST checks a CSRF token (read_form).
 """
 
+from urllib.parse import urlencode
+
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
@@ -33,6 +35,14 @@ SECTIONS = (
     ("groups", "Groups"),
     ("activity", "Activity"),
 )
+# The heading and one line of help for each section (the page header shows them).
+SECTION_INFO = {
+    "users": ("Users", "Everyone with an account, their role and where they work."),
+    "permissions": ("Permissions", "What each role may do, and what groups add on top."),
+    "groups": ("Groups", "Collections of people that are given permissions together."),
+    "activity": ("Activity", "Every change made here, newest first. Nothing is edited or removed."),
+}
+MAX_SEARCH = 100
 # What each role sees. Written once here, shown on the Permissions section.
 ROLE_SCOPE = {
     "Supervisor": "Contracts they uploaded",
@@ -67,7 +77,14 @@ def _admin(request: Request):
 
 
 def _page(request, user, template, section, context=None, status_code=200):
-    ctx = {"section": section, "sections": SECTIONS, "actions": ACTIONS}
+    heading, blurb = SECTION_INFO[section]
+    ctx = {
+        "section": section,
+        "sections": SECTIONS,
+        "actions": ACTIONS,
+        "heading": heading,
+        "blurb": blurb,
+    }
     ctx.update(context or {})
     response = render(request, template, ctx, user=user, status_code=status_code)
     response.headers["Cache-Control"] = "no-store"
@@ -97,9 +114,62 @@ def _fixed_name(form: dict, field: str, label: str, errors: list, limit: int) ->
     return value
 
 
-@router.get("")
-def index():
-    return RedirectResponse("/access/users", status_code=303)
+def _search_text(request: Request) -> str:
+    return request.query_params.get("q", "").strip()[:MAX_SEARCH]
+
+
+def _page_number(request: Request) -> int:
+    asked = request.query_params.get("page", "1")
+    return int(asked) if asked.isdigit() and int(asked) < 10**9 else 1
+
+
+def _link(path: str, **params) -> str:
+    """path plus the parameters that have a value (so URLs stay short and tidy)."""
+    query = urlencode({k: v for k, v in params.items() if v})
+    return f"{path}?{query}" if query else path
+
+
+def _per_page(request: Request) -> int:
+    asked = request.query_params.get("per_page", "")
+    return int(asked) if asked in {str(n) for n in xq.PER_PAGE_CHOICES} else xq.PER_PAGE
+
+
+def _pager(path: str, found: dict, **keep) -> dict | None:
+    """The row under a list: the page, rows per page, and Previous / 1 2 3 / Next.
+
+    None while everything fits on the smallest page size, so short lists stay clean.
+    """
+    page, pages, total = found["page"], found["pages"], found["total"]
+    size = found["per_page"]
+    if total <= min(xq.PER_PAGE_CHOICES):
+        return None
+    # Links keep the search and filters; a size other than the default stays in the URL.
+    keep = {**keep, "per_page": size if size != xq.PER_PAGE else ""}
+
+    def href(n: int, per_page: int | None = None) -> str:
+        wanted = dict(keep)
+        if per_page is not None:
+            wanted["per_page"] = per_page if per_page != xq.PER_PAGE else ""
+        return _link(path, **wanted, page=n if n > 1 else "")
+
+    shown = sorted({1, pages, page - 1, page, page + 1} & set(range(1, pages + 1)))
+    items, previous = [], 0
+    for n in shown if pages > 1 else []:
+        if n - previous > 1:
+            items.append({"gap": True})
+        items.append({"n": n, "href": href(n), "on": n == page})
+        previous = n
+    summary = f"Page {page} of {pages}"
+    return {
+        "links": items,
+        "prev": href(page - 1) if page > 1 else None,
+        "next": href(page + 1) if page < pages else None,
+        "summary": summary,
+        "sizes": [
+            {"n": n, "href": href(1, n), "on": n == size}
+            for n in xq.PER_PAGE_CHOICES
+        ],
+    }
 
 
 # --- Users -------------------------------------------------------------------
@@ -111,19 +181,36 @@ def users(request: Request):
     if early:
         return early
     show = request.query_params.get("show", "all")
-    people = xq.list_users()
-    if show == "active":
-        people = [p for p in people if p["is_active"]]
-    elif show == "inactive":
-        people = [p for p in people if not p["is_active"]]
-    else:
-        show = "all"
+    show = show if show in ("active", "inactive") else "all"
+    search = _search_text(request)
+    role = request.query_params.get("role", "")
+    role = role if role in ROLE_LABELS else ""
+    found = xq.search_users(search, show, role, _page_number(request), _per_page(request))
+    size = _per_page(request)
+    kept = size if size != xq.PER_PAGE else ""  # the chosen page size stays through searches
+    narrowed = dict(q=search, role=role, per_page=kept)
     return _page(
         request,
         user,
         "access_users.html",
         "users",
-        {"people": people, "show": show, "saved": _saved(request)},
+        {
+            "people": found["people"],
+            "totals": found["totals"],
+            "show": show,
+            "q": search,
+            "role": role,
+            "per_page_kept": kept,
+            "filtering": bool(search or role or show != "all"),
+            "pill_links": {
+                key: _link("/access/users", **narrowed, show=key if key != "all" else "")
+                for key in ("all", "active", "inactive")
+            },
+            "pager": _pager(
+                "/access/users", found, **narrowed, show=show if show != "all" else ""
+            ),
+            "saved": _saved(request),
+        },
     )
 
 
@@ -421,28 +508,38 @@ def permissions(request: Request):
 # --- Groups ----------------------------------------------------------------------
 
 
-def _groups_page(request, user, form=None, errors=None, status_code=200):
-    return _page(
-        request,
-        user,
-        "access_groups.html",
-        "groups",
-        {
-            "groups": xq.list_groups(),
-            "form": form or {},
-            "errors": errors,
-            "saved": _saved(request),
-        },
-        status_code,
-    )
-
-
 @router.get("/groups")
 def groups(request: Request):
     user, early = _admin(request)
     if early:
         return early
-    return _groups_page(request, user)
+    search = _search_text(request)
+    return _page(
+        request,
+        user,
+        "access_groups.html",
+        "groups",
+        {"groups": xq.search_groups(search), "q": search, "saved": _saved(request)},
+    )
+
+
+def _new_group_page(request, user, form=None, errors=None, status_code=200):
+    return _page(
+        request,
+        user,
+        "access_group_new.html",
+        "groups",
+        {"form": form or {}, "errors": errors},
+        status_code,
+    )
+
+
+@router.get("/groups/new")
+def new_group(request: Request):
+    user, early = _admin(request)
+    if early:
+        return early
+    return _new_group_page(request, user)
 
 
 def _group_fields(form: dict, errors: list) -> tuple[str, str]:
@@ -462,10 +559,10 @@ async def create_group(request: Request):
     errors = []
     name, description = _group_fields(form, errors)
     if errors:
-        return _groups_page(request, user, form, errors, 400)
+        return _new_group_page(request, user, form, errors, 400)
     group_id = xq.create_group(name, description, user["email"])
     if group_id is None:
-        return _groups_page(
+        return _new_group_page(
             request, user, form, ["A group with that name already exists."], 409
         )
     return RedirectResponse(f"/access/groups/{group_id}?saved=created", status_code=303)
@@ -605,10 +702,17 @@ def activity(request: Request):
     user, early = _admin(request)
     if early:
         return early
+    search = _search_text(request)
+    found = xq.search_audit(search, _page_number(request), _per_page(request))
     return _page(
         request,
         user,
         "access_activity.html",
         "activity",
-        {"entries": xq.list_audit(200)},
+        {
+            "entries": found["entries"],
+            "q": search,
+            "per_page_kept": found["per_page"] if found["per_page"] != xq.PER_PAGE else "",
+            "pager": _pager("/access/activity", found, q=search),
+        },
     )

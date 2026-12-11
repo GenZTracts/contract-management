@@ -22,6 +22,11 @@ from app.templating import (
 from db import auth_queries as aq
 
 LANDING_PAGE = "/"  # where people go after logging in
+ADMIN_LANDING_PAGE = "/access/users"  # a User admin sees no contracts, so they start here
+
+
+def landing_page(user: dict | None) -> str:
+    return ADMIN_LANDING_PAGE if user and user["role"] == "User Admin" else LANDING_PAGE
 router = APIRouter()
 throttle = security.LoginThrottle()
 
@@ -93,8 +98,9 @@ def _text(form: dict[str, str], name: str) -> str:
 
 @router.get("/login")
 def login_form(request: Request):
-    if is_signed_in(current_user(request)):
-        return RedirectResponse(LANDING_PAGE, status_code=303)
+    signed_in = current_user(request)
+    if is_signed_in(signed_in):
+        return RedirectResponse(landing_page(signed_in), status_code=303)
     return render(request, "login.html", {"email": ""})
 
 
@@ -155,7 +161,7 @@ async def login(request: Request):
         hours=SESSION_HOURS
     )
     aq.create_session(user["user_id"], security.hash_token(token), expires)
-    return _signed_in_response(token)
+    return _signed_in_response(token, landing_page(user))
 
 
 @router.post("/logout")
