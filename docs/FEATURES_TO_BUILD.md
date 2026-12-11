@@ -53,6 +53,8 @@ it: write your own and make the tests pass.
 - A count of contracts waiting for approval, for people who may approve.
 
 ## 5. Upload
+The first version is built. **What is left, in order, is in [UPLOAD_TASKS.md](UPLOAD_TASKS.md).**
+
 - An upload page for a PDF (25 MB limit). Supervisor, Manager, VP and Contract admin may upload,
   only into their own department (Contract admin: any).
 - Read the text out of the PDF (text PDFs with pdfplumber, scanned ones with OCR), fill in the
