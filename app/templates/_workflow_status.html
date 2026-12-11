@@ -3,7 +3,7 @@
    reviewer who has not answered is amber. Hover a step for its state. #}
 <div class="wf-wrap">
 <div class="wf-head wf-{{ w.tone }}">
-  <strong>{{ w.headline }}</strong>
+  <strong>{{ w.status }}</strong>
   <small>{{ w.workflow }} &middot; workflow {{ w.stage }}</small>
 </div>
 <details class="wf"{% if expand_all %} open{% endif %}>
@@ -12,7 +12,7 @@
   <div class="tracker-wrap">
     <ol class="tracker" aria-label="{{ w.workflow }} progress">
       {% for step in w.steps %}
-      {% set label = {"done": "Complete", "current": "In progress"}.get(step.state, "Not started") %}
+      {% set label = {"done": "Complete", "current": "In progress", "declined": "Declined", "cancelled": "Cancelled"}.get(step.state, "Not started") %}
       <li class="tr-step tr-{{ step.state }}{% if step.members %} tr-parallel{% endif %}"
           title="{{ step.label }}: {{ label }}"{% if step.members %} style="flex-grow: {{ step.members|length }}"{% endif %}>
         <span class="tr-node" aria-hidden="true"></span>
@@ -22,7 +22,7 @@
         <ul class="tr-members">
           {% for m in step.members %}
           {% set ms = step.state if step.state in ("waiting", "cancelled") else m.state %}
-          {% set mlabel = {"approved": "Complete", "pending": "In progress"}.get(ms, "Not started") %}
+          {% set mlabel = {"approved": "Complete", "pending": "In progress", "declined": "Declined", "cancelled": "Cancelled"}.get(ms, "Not started") %}
           <li class="tr-member tr-m-{{ ms }}" title="{{ m.label }}: {{ mlabel }}">{{ m.label }}</li>
           {% endfor %}
         </ul>

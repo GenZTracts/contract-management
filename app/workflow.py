@@ -124,6 +124,7 @@ def track(
         "stage": f"{workflow['number']} of {len(WORKFLOWS)}",
         "steps": shown,
         "headline": headline,
+        "status": "Declined" if declined_by else "In progress",
         "tone": tone,
         "declined": bool(declined_by),
         "outcome": "The requestor was notified." if declined_by else "",

@@ -82,3 +82,9 @@ def test_steps_after_a_decline_are_cancelled():
     # nothing is cancelled when there is no decline
     ok = wf.track(wf.PRE_CONTRACT, 2)
     assert "cancelled" not in [s["state"] for s in ok["steps"]]
+
+
+def test_status_is_one_or_two_words():
+    assert wf.track(wf.PRE_CONTRACT, 2)["status"] == "In progress"
+    assert wf.track(wf.PRE_CONTRACT, 3, {"Biomed": wf.APPROVED})["status"] == "In progress"
+    assert wf.track(wf.PRE_CONTRACT, 2, declined_by="Department VP")["status"] == "Declined"
