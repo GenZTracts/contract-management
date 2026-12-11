@@ -417,7 +417,7 @@ def test_the_activity_page_shows_eastern_time_after_the_detail(fake_db, admin):
     head = page.split("<thead>")[1].split("</thead>")[0]
     assert "UTC" not in head
     cells = [c.split("</th>")[0] for c in head.split("<th>")[1:]]
-    assert cells == ["Who", "What", "About", "Detail", "When (Eastern)"]
+    assert cells == ["Who", "What", "About", "Detail", "When (EST)"]
 
 
 def test_the_activity_page_cannot_be_used_to_change_anything(fake_db, admin):
