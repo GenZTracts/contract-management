@@ -38,7 +38,7 @@ SECTIONS = (
 # The heading and one line of help for each section (the page header shows them).
 SECTION_INFO = {
     "users": ("Users", "Everyone with an account, their role and where they work."),
-    "permissions": ("Permissions", "What each role may do, and what groups add on top."),
+    "permissions": ("Permissions", "Where each person's rights come from."),
     "groups": ("Groups", "Collections of people that are given permissions together."),
     "activity": ("Activity", "Every change made here, newest first. Nothing is edited or removed."),
 }
