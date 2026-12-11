@@ -71,3 +71,20 @@ def test_compliance_tiles_and_their_colours():
     assert owners["value"] == "2" and not owners["sample"]
     zero = build_compliance([{"loaded_by": "A"}], {"missing_baas": 0})
     assert [t["tone"] for t in zero] == ["good", "good"]
+
+
+def test_steps_after_a_decline_are_cancelled():
+    t = wf.track(wf.PRE_CONTRACT, 2, declined_by="Department VP")
+    states = [s["state"] for s in t["steps"]]
+    assert states == ["done", "done", "declined"] + ["cancelled"] * 3
+    parallel = t["steps"][3]["members"]
+    assert {m["state"] for m in parallel} == {"cancelled"}
+    # nothing is cancelled when there is no decline
+    ok = wf.track(wf.PRE_CONTRACT, 2)
+    assert "cancelled" not in [s["state"] for s in ok["steps"]]
+
+
+def test_status_is_one_or_two_words():
+    assert wf.track(wf.PRE_CONTRACT, 2)["status"] == "In progress"
+    assert wf.track(wf.PRE_CONTRACT, 3, {"Biomed": wf.APPROVED})["status"] == "In progress"
+    assert wf.track(wf.PRE_CONTRACT, 2, declined_by="Department VP")["status"] == "Declined"

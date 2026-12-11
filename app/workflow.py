@@ -15,6 +15,8 @@ of steps the Home page draws.
 
 # State of one step.
 DONE, CURRENT, WAITING, DECLINED = "done", "current", "waiting", "declined"
+# Steps after a decline will not happen, so they are shown greyed out.
+CANCELLED = "cancelled"
 # State of one reviewer inside a parallel step.
 APPROVED, PENDING = "approved", "pending"
 
@@ -87,7 +89,7 @@ def track(
         elif i == at:
             state = DECLINED if declined_by else CURRENT
         else:
-            state = WAITING
+            state = CANCELLED if declined_by else WAITING
         members = []
         for name in step.get("members", ()):
             if i < at:
@@ -95,7 +97,7 @@ def track(
             elif i == at:
                 result = DECLINED if name == declined_by else decisions.get(name, PENDING)
             else:
-                result = PENDING
+                result = CANCELLED if declined_by else PENDING
             members.append({"label": name, "state": result})
         shown.append(
             {
@@ -122,6 +124,7 @@ def track(
         "stage": f"{workflow['number']} of {len(WORKFLOWS)}",
         "steps": shown,
         "headline": headline,
+        "status": "Declined" if declined_by else "In progress",
         "tone": tone,
         "declined": bool(declined_by),
         "outcome": "The requestor was notified." if declined_by else "",

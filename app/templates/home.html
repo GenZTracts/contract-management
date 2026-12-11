@@ -60,6 +60,7 @@
       </summary>
       <div class="card app-card position-absolute end-0 mt-2 p-3 text-nowrap z-3">
         {% for name in selected_departments %}<input type="hidden" name="applied" value="{{ name }}">{% endfor %}
+        {% if expand_all %}<input type="hidden" name="expand" value="all">{% endif %}
         <button type="submit" name="select_all" value="1" class="btn btn-outline-primary btn-sm mb-2">Select all</button>
         <p class="form-text mt-0">Uncheck a department to hide it, then press Apply.</p>
         {% for name in home_departments %}
@@ -86,7 +87,7 @@
   </section>
 
   <section class="mb-4" aria-labelledby="risk-title">
-    <h2 class="section-title" id="risk-title">Compliance and risk</h2>
+    <h2 class="section-title" id="risk-title">Compliance and Risk</h2>
     <div class="row g-3">
       {% for t in compliance %}
       <div class="col-sm-6 col-lg-4">
@@ -105,16 +106,32 @@
     <div class="col-12">
       <div class="card app-card h-100" id="pending-approval">
         <div class="card-body">
-          <h2 class="section-title">Pending approval</h2>
-          <div class="display-6 mb-2">{{ s.pending.count }}</div>
+          <div class="pending-head">
+            <div class="d-flex align-items-baseline justify-content-between gap-3">
+              <h2 class="section-title mb-0">Pending approval <span class="pending-count">{{ s.pending.count }}</span></h2>
+              {% if s.pending.rows %}
+              <span class="btn-group expand-control" role="group" aria-label="Expand or collapse all">
+                <a class="btn btn-outline-primary btn-sm expand-toggle{% if expand_all %} active{% endif %}"
+                   href="{{ link('/', department=selected_departments, expand='all') }}#pending-approval"
+                   title="Expand all" aria-label="Expand all"{% if expand_all %} aria-pressed="true"{% endif %}>+</a>
+                <a class="btn btn-outline-primary btn-sm expand-toggle{% if not expand_all %} active{% endif %}"
+                   href="{{ link('/', department=selected_departments) }}#pending-approval"
+                   title="Collapse all" aria-label="Collapse all"{% if not expand_all %} aria-pressed="true"{% endif %}>&minus;</a>
+              </span>
+              {% endif %}
+            </div>
+            {% if s.pending.rows %}
+            <ul class="tr-key" aria-label="Tracker key">
+              <li><span class="tr-dot tr-done"></span>Complete</li>
+              <li><span class="tr-dot tr-current"></span>In progress</li>
+              <li><span class="tr-dot tr-waiting"></span>Not started</li>
+              <li><span class="tr-dot tr-declined"></span>Declined</li>
+              <li><span class="tr-dot tr-cancelled"></span>Cancelled</li>
+            </ul>
+            {% endif %}
+          </div>
           {% if s.pending.rows %}
-          <p class="form-text mt-0">Highest priority first. The deadline is the contract's end date.</p>
-          <ul class="tr-key" aria-label="Tracker key">
-            <li><span class="tr-dot tr-done"></span>Complete</li>
-            <li><span class="tr-dot tr-current"></span>In progress</li>
-            <li><span class="tr-dot tr-waiting"></span>Incomplete</li>
-          </ul>
-          <div class="table-wrap">
+          <div>
             <table class="pending-table">
               <thead>
                 <tr><th scope="col">Priority</th><th scope="col">Contract</th>
@@ -124,8 +141,8 @@
               <tbody class="pending-item">
                 <tr class="pending-main{% if p.workflow %} has-tracker{% endif %}">
                   <td><span class="priority priority-{{ p.priority|lower }}">{{ p.priority }}</span></td>
-                  <td><strong>{{ p.vendor }}</strong>{% if p.sample %} <span class="badge text-bg-secondary">Sample</span>{% endif %}
-                    <br><small class="text-muted">{{ p.contract_type|replace("_", " ")|title }}{% if p.department %} &middot; {{ p.department }}{% endif %}</small></td>
+                  <td><strong>{{ p.title }}</strong>
+                    {% if p.vendor %}<br><small class="text-muted">{{ p.vendor }}</small>{% endif %}</td>
                   <td>{{ p.deadline }}<br><small class="text-muted">{{ p.days_text }}</small></td>
                 </tr>
                 {% if p.workflow %}

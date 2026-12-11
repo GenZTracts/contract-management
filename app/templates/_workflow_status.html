@@ -1,15 +1,18 @@
 {# Pizza tracker for one pending contract (see app/workflow.py).
-   Done = green, in progress = amber, incomplete = red. In a parallel step every
+   Done = green, in progress = amber, not started = red. In a parallel step every
    reviewer who has not answered is amber. Hover a step for its state. #}
-<details class="wf">
-  <summary class="wf-head wf-{{ w.tone }}">
-    <strong>{{ w.headline }}</strong>
-    <small>{{ w.workflow }} &middot; workflow {{ w.stage }}</small>
-  </summary>
+<div class="wf-wrap">
+<div class="wf-head wf-{{ w.tone }}">
+  <strong>{{ w.status }}</strong>
+  <small>{{ w.workflow }} &middot; workflow {{ w.stage }}</small>
+</div>
+<details class="wf"{% if expand_all %} open{% endif %}>
+  {# Only this arrow opens and closes the tracker; the text beside it is not a button. #}
+  <summary class="wf-toggle" aria-label="Show or hide progress: {{ w.headline }}"></summary>
   <div class="tracker-wrap">
     <ol class="tracker" aria-label="{{ w.workflow }} progress">
       {% for step in w.steps %}
-      {% set label = {"done": "Complete", "current": "In progress"}.get(step.state, "Incomplete") %}
+      {% set label = {"done": "Complete", "current": "In progress", "declined": "Declined", "cancelled": "Cancelled"}.get(step.state, "Not started") %}
       <li class="tr-step tr-{{ step.state }}{% if step.members %} tr-parallel{% endif %}"
           title="{{ step.label }}: {{ label }}"{% if step.members %} style="flex-grow: {{ step.members|length }}"{% endif %}>
         <span class="tr-node" aria-hidden="true"></span>
@@ -18,8 +21,8 @@
         {% if step.members %}
         <ul class="tr-members">
           {% for m in step.members %}
-          {% set ms = "waiting" if step.state == "waiting" else m.state %}
-          {% set mlabel = {"approved": "Complete", "pending": "In progress"}.get(ms, "Incomplete") %}
+          {% set ms = step.state if step.state in ("waiting", "cancelled") else m.state %}
+          {% set mlabel = {"approved": "Complete", "pending": "In progress", "declined": "Declined", "cancelled": "Cancelled"}.get(ms, "Not started") %}
           <li class="tr-member tr-m-{{ ms }}" title="{{ m.label }}: {{ mlabel }}">{{ m.label }}</li>
           {% endfor %}
         </ul>
@@ -30,3 +33,4 @@
   </div>
   {% if w.outcome %}<p class="wf-outcome">{{ w.outcome }}</p>{% endif %}
 </details>
+</div>
