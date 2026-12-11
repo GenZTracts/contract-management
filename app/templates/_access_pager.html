@@ -1,0 +1,18 @@
+{% if pager %}
+<nav class="pager" aria-label="Pages">
+  <span class="pager-info">{{ pager.summary }}</span>
+  <span class="per-page">
+    <span class="per-page-label">Rows per page</span>
+    {% for c in pager.sizes %}<a class="page-btn{% if c.on %} page-on{% endif %}" href="{{ c.href }}"{% if c.on %} aria-current="true"{% endif %}>{{ c.n }}</a>{% endfor %}
+  </span>
+  {% if pager["links"] %}
+  <span class="pager-nav">
+    {% if pager.prev %}<a class="page-btn" href="{{ pager.prev }}" rel="prev">Previous</a>{% else %}<span class="page-btn page-off">Previous</span>{% endif %}
+    {% for i in pager["links"] %}
+    {% if i.gap %}<span class="page-gap">&hellip;</span>{% else %}<a class="page-btn{% if i.on %} page-on{% endif %}" href="{{ i.href }}"{% if i.on %} aria-current="page"{% endif %}>{{ i.n }}</a>{% endif %}
+    {% endfor %}
+    {% if pager.next %}<a class="page-btn" href="{{ pager.next }}" rel="next">Next</a>{% else %}<span class="page-btn page-off">Next</span>{% endif %}
+  </span>
+  {% endif %}
+</nav>
+{% endif %}
