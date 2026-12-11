@@ -1,7 +1,9 @@
 """Shared Jinja2 setup and page rendering (adds the signed-in user and CSRF token)."""
 
 import os
+from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
@@ -22,7 +24,21 @@ def short_money(value) -> str:
     return f"${v:.0f}"
 
 
+EASTERN = ZoneInfo("America/New_York")
+
+
+def eastern(value: datetime) -> str:
+    """A stored UTC time (no zone attached) as US Eastern time: 2026-01-15 10:00.
+
+    Eastern time is EST in winter and EDT in summer, so the clock matches New York.
+    """
+    return (
+        value.replace(tzinfo=timezone.utc).astimezone(EASTERN).strftime("%Y-%m-%d %H:%M")
+    )
+
+
 templates.env.filters["short_money"] = short_money
+templates.env.filters["eastern"] = eastern
 
 SESSION_COOKIE = "session"
 CSRF_COOKIE = "csrf_token"
