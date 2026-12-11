@@ -1,5 +1,5 @@
 # ruff: noqa: F811 - tests take the imported "db" fixture by name
-"""Uploading a contract PDF on its page: who may, what is read, and what gets saved."""
+"""Uploading a contract PDF: who may, what is read, and what gets added."""
 
 import hashlib
 import re
@@ -26,9 +26,7 @@ from tests.test_contract_detail import (
     Cursor,
     client_for as detail_client_for,
     db,  # noqa: F401 - the fixture
-    history,
     row,
-    token,
 )
 
 SAMPLES = Path(__file__).resolve().parent.parent / "sample_contracts"
@@ -77,28 +75,6 @@ trailer<</Root 1 0 R>>
 %%EOF"""
 
 
-def send(client, data=SAMPLE, contract_id=3, csrf=None):
-    return client.post(
-        f"/contracts/{contract_id}/upload",
-        data={"csrf_token": csrf or token(client, f"/contracts/{contract_id}")},
-        files={"file": ("lease.pdf", data, "application/pdf")},
-    )
-
-
-def save(client, db, contract_id=3, data=SAMPLE, **changes):
-    form = {
-        "csrf_token": token(client, f"/contracts/{contract_id}"),
-        "version": str(row(db, contract_id)["version"]),
-        "file": hashlib.sha256(data).hexdigest(),
-        "vendor": "Pinegrove Meridian Corp.",
-        "start_date": "2024-12-01",
-        "end_date": "2026-11-30",
-        "value": "81600.00",
-        **changes,
-    }
-    return client.post(f"/contracts/{contract_id}/upload/save", data=form)
-
-
 # --- Reading -------------------------------------------------------------------
 
 
@@ -132,74 +108,7 @@ def test_an_impossible_date_is_ignored():
     assert read_fields("Effective date: February 31, 2026.")["start_date"] is None
 
 
-# --- Who may upload -------------------------------------------------------------
-
-
-def test_only_the_contract_admin_gets_the_upload_button(db, monkeypatch):
-    page = client_for(monkeypatch, CONTRACT_ADMIN).get("/contracts/3").text
-    assert "Upload contract" in page and "multipart/form-data" in page
-    for user, contract in ((MANAGER, 1), (VP, 3), (SUPERVISOR, 1), (LEGAL, 1)):
-        other = client_for(monkeypatch, user).get(f"/contracts/{contract}").text
-        assert "Upload contract" not in other
-
-
-@pytest.mark.parametrize("user", OTHERS)
-def test_other_roles_cannot_upload_or_save(db, folder, monkeypatch, user):
-    client = client_for(monkeypatch, user)
-    before = row(db, 1)
-    assert send(client, contract_id=1, csrf="x").status_code in (403, 404)
-    r = client.post("/contracts/1/upload/save", data={"csrf_token": "x"})
-    assert r.status_code in (403, 404)
-    assert row(db, 1) == before and not (folder / "uploads").exists()
-    with pytest.raises(PermissionError):
-        store.attach_pdf(
-            user, 1, 1, "uploads/x.pdf", "V", date.today(), date.today(), 1
-        )
-
-
-def test_signed_out_goes_to_login(db, monkeypatch):
-    r = send(client_for(monkeypatch, None), csrf="x")
-    assert r.status_code == 303 and r.headers["location"] == "/login"
-
-
-# --- Uploading and saving -------------------------------------------------------
-
-
-def test_reading_shows_the_values_and_changes_nothing(db, folder, monkeypatch):
-    before = row(db, 3)
-    page = send(client_for(monkeypatch, CONTRACT_ADMIN)).text
-    for value in ('value="2024-12-01"', 'value="2026-11-30"', 'value="81600.00"'):
-        assert value in page
-    assert row(db, 3) == before and history(db, 3) == []
-
-
-def test_saving_puts_the_file_dates_and_value_on_the_contract(
-    db,
-    folder,
-    monkeypatch,
-):
-    client = client_for(monkeypatch, CONTRACT_ADMIN)
-    send(client)
-    r = save(client, db)
-    assert r.status_code == 303
-    assert r.headers["location"] == "/contracts/3?done=uploaded"
-    saved = row(db, 3)
-    path = f"uploads/{hashlib.sha256(SAMPLE).hexdigest()}.pdf"
-    assert saved["pdf_path"] == path and (folder / path).read_bytes() == SAMPLE
-    assert saved["vendor"] == "Pinegrove Meridian Corp."
-    assert saved["start_date"] == "2024-12-01" and saved["end_date"] == "2026-11-30"
-    assert Decimal(saved["value"]) == Decimal("81600")
-    assert saved["status"] == "Draft" and saved["version"] == 2
-    assert {h[0] for h in history(db, 3)} >= {"pdf_path", "start_date", "value"}
-    assert client.get("/contracts/3/pdf").content == SAMPLE
-
-
-def test_the_same_file_cannot_be_used_twice(db, monkeypatch):
-    client = client_for(monkeypatch, CONTRACT_ADMIN)
-    send(client)
-    save(client, db)
-    r = send(client, contract_id=1)
-    assert r.status_code == 409 and "already been uploaded" in r.text
+# --- The file -------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -210,47 +119,47 @@ def test_the_same_file_cannot_be_used_twice(db, monkeypatch):
     ],
 )
 def test_bad_files_are_refused(db, folder, monkeypatch, data, message):
-    r = send(client_for(monkeypatch, CONTRACT_ADMIN), data)
+    r = send_new(client_for(monkeypatch, CONTRACT_ADMIN), data)
     assert r.status_code == 400 and message in r.text
     assert not (folder / "uploads").exists()
 
 
 def test_a_file_over_the_limit_is_refused(db, monkeypatch):
     monkeypatch.setattr(upload_pages, "MAX_BYTES", 100)
-    r = send(client_for(monkeypatch, CONTRACT_ADMIN))
+    r = send_new(client_for(monkeypatch, CONTRACT_ADMIN))
     assert r.status_code == 413 and "larger than" in r.text
 
 
 def test_a_pdf_without_text_asks_the_person_to_type(db, monkeypatch):
-    page = send(client_for(monkeypatch, CONTRACT_ADMIN), blank_pdf()).text
+    page = send_new(client_for(monkeypatch, CONTRACT_ADMIN), blank_pdf()).text
     assert "is a scan" in page and 'name="start_date" required value=""' in page
 
 
 def test_a_forged_token_is_refused(db, folder, monkeypatch):
     client = client_for(monkeypatch, CONTRACT_ADMIN)
-    assert send(client, csrf="forged.value").status_code == 403
+    assert send_new(client, csrf="forged.value").status_code == 403
     assert not (folder / "uploads").exists()
 
 
-@pytest.mark.parametrize(
-    ("changes", "status"),
-    [
-        ({"vendor": " "}, 400),
-        ({"start_date": ""}, 400),
-        ({"end_date": "2020-01-01"}, 400),
-        ({"value": "lots"}, 400),
-        ({"value": "-5"}, 400),
-        ({"version": "99"}, 409),
-        ({"file": "../../secrets"}, 400),
-        ({"file": "0" * 64}, 400),
-    ],
-)
-def test_a_bad_save_changes_nothing(db, monkeypatch, changes, status):
+def test_signed_out_goes_to_login(db, monkeypatch):
+    client = client_for(monkeypatch, None)
+    r = client.post("/contracts/upload", data={"csrf_token": "x"})
+    assert r.status_code == 303 and r.headers["location"] == "/login"
+
+
+@pytest.mark.parametrize("digest", ["../../secrets", "0" * 64])
+def test_only_a_file_that_was_uploaded_can_be_added(db, monkeypatch, digest):
     client = client_for(monkeypatch, CONTRACT_ADMIN)
-    send(client)
-    before = row(db, 3)
-    assert save(client, db, **changes).status_code == status
-    assert row(db, 3) == before and history(db, 3) == []
+    before = count(db)
+    assert save_new(client, file=digest).status_code == 400
+    assert count(db) == before
+
+
+def test_a_contract_page_has_no_upload_button(db, monkeypatch):
+    client = client_for(monkeypatch, CONTRACT_ADMIN)
+    page = client.get("/contracts/3").text
+    assert "Upload contract" not in page and "multipart/form-data" not in page
+    assert client.post("/contracts/3/upload", data={}).status_code == 404
 
 
 # --- Uploading a new contract from the Contracts tab ----------------------------
@@ -345,13 +254,13 @@ def test_an_incomplete_review_adds_nothing(db, monkeypatch, changes):
 
 def test_reading_the_same_file_again_does_not_write_over_it(db, monkeypatch):
     client = client_for(monkeypatch, CONTRACT_ADMIN)
-    assert send(client).status_code == 200
+    assert send_new(client).status_code == 200
 
     def locked(*args):
         raise PermissionError("the file is open somewhere else")
 
     monkeypatch.setattr(upload_pages.os, "replace", locked)
-    again = send(client)
+    again = send_new(client)
     assert again.status_code == 200 and 'value="81600.00"' in again.text
 
 
@@ -366,6 +275,6 @@ def test_reading_the_same_file_again_does_not_write_over_it(db, monkeypatch):
 def test_the_review_shows_the_vendor_and_status(db, monkeypatch, today, label):
     client = client_for(monkeypatch, CONTRACT_ADMIN)
     monkeypatch.setattr(main, "today", lambda: today)  # the sample ends 2026-11-30
-    for page in (send(client).text, send_new(client).text):
-        assert 'value="Pinegrove Meridian Corp."' in page
-        assert f">{label}</span>" in page.split("Check what was read")[1]
+    page = send_new(client).text
+    assert 'value="Pinegrove Meridian Corp."' in page
+    assert f">{label}</span>" in page.split("Check what was read")[1]

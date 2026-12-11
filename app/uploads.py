@@ -1,11 +1,8 @@
 """Upload a contract PDF, read it, and save what was found.
 
-From the Contracts tab it adds a new contract; from a contract's page it replaces
-that contract's PDF.
-
-Two steps, plain HTML forms. First the file is read and the start date, end date and
-value are shown. Nothing on the contract changes until the Contract admin checks them
-and saves. Only a Contract admin may do either.
+Used from the Contracts tab to add a new contract. Two steps, plain HTML forms: first
+the file is read and what was found is shown, then nothing is added until the Contract
+admin checks it and submits. Only a Contract admin may do either.
 """
 
 import hashlib
@@ -21,7 +18,7 @@ from starlette.datastructures import UploadFile
 
 from app import contract_reader, security
 from app.auth import CSRF_COOKIE, current_user, read_form
-from app.contracts import _load, _page, _version, clean_amount, clean_edit_form
+from app.contracts import clean_edit_form
 from app.templating import render
 from db import uploads as store
 from db.auth_queries import list_departments
@@ -45,15 +42,6 @@ def _folder() -> Path:
 def _pdf_path(digest: str) -> str:
     """Where one uploaded file is kept, relative to the PDF folder."""
     return f"uploads/{digest}.pdf"
-
-
-def _admin(request: Request, contract_id: int):
-    user, contract = _load(request, contract_id)
-    if user is not None and not store.may_upload(user):
-        raise HTTPException(
-            status_code=403, detail="Only a Contract admin may upload a contract."
-        )
-    return user, contract
 
 
 def _keep(data: bytes, path: Path) -> None:
@@ -217,78 +205,3 @@ async def save_new(request: Request):
     if contract_id is None:
         return again(["That file has already been uploaded."], 409)
     return RedirectResponse(f"/contracts/{contract_id}?done=added", status_code=303)
-
-
-@router.post("/contracts/{contract_id}/upload")
-async def upload_pdf(request: Request, contract_id: int):
-    user, contract = _admin(request, contract_id)  # before any of the file is read
-    if user is None:
-        return RedirectResponse("/login", status_code=303)
-
-    review, problem, status_code = await _read_upload(request)
-    if problem:
-        return _page(request, user, contract, errors=[problem], status_code=status_code)
-    return _page(request, user, contract, review=_with_status(review))
-
-
-@router.post("/contracts/{contract_id}/upload/save")
-async def save_upload(request: Request, contract_id: int):
-    user, contract = _admin(request, contract_id)
-    if user is None:
-        return RedirectResponse("/login", status_code=303)
-    form = await read_form(request)
-    version = _version(form)
-    digest = _stored_file(form)
-
-    errors: list[str] = []
-    vendor = form.get("vendor", "").strip()
-    if not 1 <= len(vendor) <= 200:
-        errors.append("Vendor is required (up to 200 characters).")
-    dates = {}
-    for name, label in (("start_date", "Start date"), ("end_date", "End date")):
-        dates[name] = contract_reader._parse_date(form.get(name, "").strip())
-        if dates[name] is None:
-            errors.append(f"{label} must be a date.")
-    start, end = dates["start_date"], dates["end_date"]
-    if start and end and end < start:
-        errors.append("The end date cannot be before the start date.")
-    value = clean_amount(form.get("value", ""))
-    if value is None:
-        errors.append("Value must be an amount of money, 0 or more.")
-
-    def again(messages: list[str], status_code: int):
-        review = {
-            "file": digest,
-            "scanned": False,
-            **{
-                k: form.get(k, "")
-                for k in ("vendor", "start_date", "end_date", "value")
-            },
-        }
-        return _page(
-            request,
-            user,
-            contract,
-            review=_with_status(review),
-            errors=messages,
-            status_code=status_code,
-        )
-
-    if errors:
-        return again(errors, 400)
-    result = store.attach_pdf(
-        user, contract_id, version, _pdf_path(digest), vendor, start, end, value
-    )
-    if result == "missing":
-        raise HTTPException(status_code=404)
-    if result == "duplicate":
-        return again(["That file has already been uploaded."], 409)
-    if result == "stale":
-        return again(
-            [
-                "Someone else changed this contract after you opened it. Nothing was "
-                "saved. Check the details and save again."
-            ],
-            409,
-        )
-    return RedirectResponse(f"/contracts/{contract_id}?done=uploaded", status_code=303)
