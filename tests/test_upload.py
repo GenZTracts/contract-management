@@ -33,7 +33,10 @@ from tests.test_contract_detail import (
 
 SAMPLES = Path(__file__).resolve().parent.parent / "sample_contracts"
 SAMPLE = (SAMPLES / "c01_equipment_lease_pinegrove.pdf").read_bytes()
-OTHERS = [MANAGER, VP, SUPERVISOR, LEGAL, FINANCE, USER_ADMIN]
+# May not replace the file on a contract (a Supervisor may add, but not edit).
+CANNOT_REPLACE = [SUPERVISOR, LEGAL, FINANCE, USER_ADMIN]
+# May not add a contract at all.
+CANNOT_UPLOAD = [LEGAL, FINANCE, USER_ADMIN]
 CSRF = r'name="csrf_token" value="([^"]+)"'
 
 
@@ -135,15 +138,16 @@ def test_an_impossible_date_is_ignored():
 # --- Who may upload -------------------------------------------------------------
 
 
-def test_only_the_contract_admin_gets_the_upload_button(db, monkeypatch):
-    page = client_for(monkeypatch, CONTRACT_ADMIN).get("/contracts/3").text
-    assert "Upload contract" in page and "multipart/form-data" in page
-    for user, contract in ((MANAGER, 1), (VP, 3), (SUPERVISOR, 1), (LEGAL, 1)):
+def test_only_roles_that_can_edit_get_the_upload_button_on_a_contract(db, monkeypatch):
+    for user, contract in ((CONTRACT_ADMIN, 3), (MANAGER, 1), (VP, 3)):
+        page = client_for(monkeypatch, user).get(f"/contracts/{contract}").text
+        assert "Upload contract" in page and "multipart/form-data" in page
+    for user, contract in ((SUPERVISOR, 1), (LEGAL, 1), (FINANCE, 1)):
         other = client_for(monkeypatch, user).get(f"/contracts/{contract}").text
         assert "Upload contract" not in other
 
 
-@pytest.mark.parametrize("user", OTHERS)
+@pytest.mark.parametrize("user", CANNOT_REPLACE)
 def test_other_roles_cannot_upload_or_save(db, folder, monkeypatch, user):
     client = client_for(monkeypatch, user)
     before = row(db, 1)
@@ -287,15 +291,16 @@ def count(db):
     return db.execute("SELECT COUNT(*) FROM contracts").fetchone()[0]
 
 
-def test_only_the_contract_admin_gets_the_button_on_the_contracts_tab(db, monkeypatch):
-    page = client_for(monkeypatch, CONTRACT_ADMIN).get("/contracts").text
-    assert 'action="/contracts/upload"' in page and "Upload contract" in page
-    for user in OTHERS:
+def test_only_uploading_roles_get_the_button_on_the_contracts_tab(db, monkeypatch):
+    for user in (CONTRACT_ADMIN, MANAGER, VP, SUPERVISOR):
+        page = client_for(monkeypatch, user).get("/contracts").text
+        assert 'action="/contracts/upload"' in page and "Upload contract" in page
+    for user in CANNOT_UPLOAD:
         other = client_for(monkeypatch, user).get("/contracts").text
         assert "Upload contract" not in other
 
 
-@pytest.mark.parametrize("user", OTHERS)
+@pytest.mark.parametrize("user", CANNOT_UPLOAD)
 def test_other_roles_cannot_read_review_or_add(db, folder, monkeypatch, user):
     client = client_for(monkeypatch, user)
     before = count(db)
@@ -369,3 +374,22 @@ def test_the_review_shows_the_vendor_and_status(db, monkeypatch, today, label):
     for page in (send(client).text, send_new(client).text):
         assert 'value="Pinegrove Meridian Corp."' in page
         assert f">{label}</span>" in page.split("Check what was read")[1]
+
+
+@pytest.mark.parametrize("user, own, other", [(SUPERVISOR, 1, 2), (MANAGER, 1, 2), (VP, 2, 1)])
+def test_a_department_role_adds_only_into_its_own_department(db, monkeypatch, user, own, other):
+    client = client_for(monkeypatch, user)
+    before = count(db)
+    review = send_new(client).text
+    assert f'<option value="{own}"' in review and f'<option value="{other}"' not in review
+    assert save_new(client, department_id=str(other)).status_code == 400
+    assert count(db) == before
+    assert save_new(client, department_id=str(own)).status_code == 303
+    assert count(db) == before + 1
+
+
+def test_a_vp_cannot_replace_the_file_of_another_departments_contract(db, folder, monkeypatch):
+    client = client_for(monkeypatch, VP)
+    before = row(db, 1)
+    assert send(client, contract_id=1, csrf="x").status_code == 404
+    assert row(db, 1) == before and not (folder / "uploads").exists()

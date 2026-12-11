@@ -4,8 +4,8 @@ From the Contracts tab it adds a new contract; from a contract's page it replace
 that contract's PDF.
 
 Two steps, plain HTML forms. First the file is read and the start date, end date and
-value are shown. Nothing on the contract changes until the Contract admin checks them
-and saves. Only a Contract admin may do either.
+value are shown. Nothing on the contract changes until the person checks them and
+saves. Who may do which is decided in db/uploads.py (may_upload, may_replace).
 """
 
 import hashlib
@@ -49,9 +49,9 @@ def _pdf_path(digest: str) -> str:
 
 def _admin(request: Request, contract_id: int):
     user, contract = _load(request, contract_id)
-    if user is not None and not store.may_upload(user):
+    if user is not None and not store.may_replace(user):
         raise HTTPException(
-            status_code=403, detail="Only a Contract admin may upload a contract."
+            status_code=403, detail="Your role may not replace a contract's file."
         )
     return user, contract
 
@@ -131,12 +131,10 @@ def _with_status(review: dict) -> dict:
 
 
 def _uploader(request: Request):
-    """The signed-in Contract admin, or None when signed out. Others get a 403."""
+    """The signed-in person if they may upload, or None when signed out. Others get a 403."""
     user = current_user(request)
     if user is not None and not store.may_upload(user):
-        raise HTTPException(
-            status_code=403, detail="Only a Contract admin may upload a contract."
-        )
+        raise HTTPException(status_code=403, detail="Your role may not upload contracts.")
     return user
 
 
@@ -165,7 +163,7 @@ def _new_page(
         "tabs": [(key, label, path) for key, label, path in TABS],
         "review": _with_status(review) if review else None,
         "errors": errors or [],
-        "departments": list_departments() if review else [],
+        "departments": store.upload_departments(user, list_departments()) if review else [],
     }
     response = render(
         request, "contract_upload.html", context, user=user, status_code=status_code
@@ -197,7 +195,7 @@ async def save_new(request: Request):
     department_id = next(
         (
             d["department_id"]
-            for d in list_departments()
+            for d in store.upload_departments(user, list_departments())
             if str(d["department_id"]) == chosen
         ),
         None,

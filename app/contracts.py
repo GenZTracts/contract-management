@@ -16,7 +16,7 @@ from app.auth import current_user, read_form
 from app.templating import render
 from db import contracts as store
 from db.queries import can
-from db.uploads import may_upload
+from db.uploads import may_replace
 
 router = APIRouter()
 
@@ -110,7 +110,7 @@ def _page(
         "c": contract,
         "state": state,
         "can_edit": can_edit,
-        "can_upload": may_upload(user),
+        "can_upload": may_replace(user),
         "review": review,
         "form": form,
         "errors": errors or [],

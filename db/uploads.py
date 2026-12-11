@@ -10,17 +10,32 @@ from decimal import Decimal
 from db import contracts as store
 from db.connection import get_connection
 from db.queries import (
+    can,
     contract_exists_by_pdf_path,
+    department_ids,
     upload_contract,
     visibility_clause,
 )
 
-# The only role that may upload a PDF onto a contract's page.
-UPLOAD_ROLE = "Contract Admin"
-
 
 def may_upload(user: dict | None) -> bool:
-    return bool(user) and user.get("role") == UPLOAD_ROLE
+    """May add a new contract: Supervisor, Manager, VP, Contract admin, or a grant."""
+    return can(user, "upload")
+
+
+def may_replace(user: dict | None) -> bool:
+    """May replace the file on an existing contract. That changes its vendor, dates and
+    value, so it takes the right to edit as well as to upload."""
+    return can(user, "upload") and can(user, "edit")
+
+
+def upload_departments(user: dict, departments: list[dict]) -> list[dict]:
+    """The departments this person may add a contract to: any for a Contract admin,
+    their own for everyone else."""
+    if user.get("role") == "Contract Admin":
+        return departments
+    own = set(department_ids(user))
+    return [d for d in departments if d["department_id"] in own]
 
 
 def pdf_in_use(pdf_path: str) -> bool:
@@ -45,8 +60,8 @@ def attach_pdf(
     Draft, and every change is written to the history in the same transaction.
     pdf_path is built by the server, never taken from a form.
     """
-    if not may_upload(user):
-        raise PermissionError("Only a Contract admin may upload a contract here.")
+    if not may_replace(user):
+        raise PermissionError("You may not replace the file on a contract.")
     visible, params = visibility_clause(user)
     new = {
         "pdf_path": pdf_path,
@@ -92,7 +107,7 @@ def add_contract(
     """Add an uploaded contract as a Draft. Returns its id, or None if that file is
     already on a contract. pdf_path is built by the server, never taken from a form."""
     if not may_upload(user):
-        raise PermissionError("Only a Contract admin may upload a contract here.")
+        raise PermissionError("You may not upload contracts.")
     if pdf_in_use(pdf_path):
         return None
     details = {name: value for name, value in values.items() if name != "title"}
