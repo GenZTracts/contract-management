@@ -1,0 +1,32 @@
+{# Pizza tracker for one pending contract (see app/workflow.py).
+   Done = green, in progress = amber, incomplete = red. In a parallel step every
+   reviewer who has not answered is amber. Hover a step for its state. #}
+<details class="wf">
+  <summary class="wf-head wf-{{ w.tone }}">
+    <strong>{{ w.headline }}</strong>
+    <small>{{ w.workflow }} &middot; workflow {{ w.stage }}</small>
+  </summary>
+  <div class="tracker-wrap">
+    <ol class="tracker" aria-label="{{ w.workflow }} progress">
+      {% for step in w.steps %}
+      {% set label = {"done": "Complete", "current": "In progress"}.get(step.state, "Incomplete") %}
+      <li class="tr-step tr-{{ step.state }}{% if step.members %} tr-parallel{% endif %}"
+          title="{{ step.label }}: {{ label }}"{% if step.members %} style="flex-grow: {{ step.members|length }}"{% endif %}>
+        <span class="tr-node" aria-hidden="true"></span>
+        <span class="tr-label">{{ step.label }}<span class="visually-hidden"> ({{ label }})</span></span>
+        {% if step.detail %}<small class="tr-detail">{{ step.detail }}</small>{% endif %}
+        {% if step.members %}
+        <ul class="tr-members">
+          {% for m in step.members %}
+          {% set ms = "waiting" if step.state == "waiting" else m.state %}
+          {% set mlabel = {"approved": "Complete", "pending": "In progress"}.get(ms, "Incomplete") %}
+          <li class="tr-member tr-m-{{ ms }}" title="{{ m.label }}: {{ mlabel }}">{{ m.label }}</li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+  </div>
+  {% if w.outcome %}<p class="wf-outcome">{{ w.outcome }}</p>{% endif %}
+</details>
