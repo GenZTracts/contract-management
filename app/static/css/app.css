@@ -755,3 +755,6 @@ a.stat-link:hover .money-card { box-shadow: var(--shadow-raised); }
 /* The contract name in the Contracts tab opens the contract's detail page */
 .contract-link { color: var(--brand); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .contract-link:hover { color: var(--brand-dark); }
+
+.upload-box > summary { list-style: none; display: inline-block; }
+.upload-box > summary::-webkit-details-marker { display: none; }

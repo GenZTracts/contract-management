@@ -16,6 +16,7 @@ from app.auth import current_user, read_form
 from app.templating import render
 from db import contracts as store
 from db.queries import can
+from db.uploads import may_upload
 
 router = APIRouter()
 
@@ -60,17 +61,21 @@ def clean_edit_form(form: dict[str, str]) -> tuple[dict, list[str]]:
         else:
             errors.append("Notice period must be a whole number of days (0 to 3650).")
 
-    values["value"] = None
-    try:
-        amount = Decimal(
-            form.get("value", "").replace(",", "").replace("$", "").strip()
-        )
-        if not amount.is_finite() or not 0 <= amount <= MAX_VALUE:
-            raise InvalidOperation
-        values["value"] = amount.quantize(Decimal("0.01"))
-    except InvalidOperation:
+    values["value"] = clean_amount(form.get("value", ""))
+    if values["value"] is None:
         errors.append("Value must be an amount of money, 0 or more.")
     return values, errors
+
+
+def clean_amount(text: str) -> Decimal | None:
+    """An amount of money from a form, "$" and commas allowed, or None if invalid."""
+    try:
+        amount = Decimal(text.replace(",", "").replace("$", "").strip())
+        if not amount.is_finite() or not 0 <= amount <= MAX_VALUE:
+            return None
+        return amount.quantize(Decimal("0.01"))
+    except InvalidOperation:
+        return None
 
 
 def _version(form: dict[str, str]) -> int:
@@ -88,6 +93,7 @@ def _page(
     form: dict | None = None,
     errors: list[str] | None = None,
     message: str = "",
+    review: dict | None = None,
     status_code: int = 200,
 ):
     # The main module owns the tabs and the status wording; import it when needed
@@ -104,6 +110,8 @@ def _page(
         "c": contract,
         "state": state,
         "can_edit": can_edit,
+        "can_upload": may_upload(user),
+        "review": review,
         "form": form,
         "errors": errors or [],
         "message": message,
@@ -155,6 +163,10 @@ def contract_detail(request: Request, contract_id: int):
         "saved": "Saved. The contract is a Draft again until it is approved.",
         "owner": "The owner was changed.",
         "same": "Nothing was changed.",
+        "added": "The contract was added. It is a Draft until it is approved.",
+        "uploaded": (
+            "The contract file was saved. The contract is a Draft until it is approved."
+        ),
     }.get(asked.get("done", ""), "")
     return _page(request, user, contract, message=message)
 
