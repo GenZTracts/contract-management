@@ -13,7 +13,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import access, auth, contracts, password_reset
+from app import access, auth, contracts, password_reset, site_links  # noqa: F401
 from app.auth import current_user
 from app.dashboard import build_dashboard as build_role_dashboard
 from app.home_summary import build_summary
