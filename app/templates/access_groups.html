@@ -1,6 +1,13 @@
 {% extends "access_base.html" %}
+{% block actions %}<a class="btn btn-primary" href="/access/groups/new">New group</a>{% endblock %}
 {% block section %}
-<div class="bank-card mb-4">
+<form class="filter-bar" method="get" action="/access/groups" role="search">
+  <label class="visually-hidden" for="q">Search groups</label>
+  <input id="q" type="search" name="q" value="{{ q }}" maxlength="100" placeholder="Search by name or description">
+  <button type="submit" class="btn btn-primary">Search</button>
+  {% if q %}<a class="filter-clear" href="/access/groups">Clear</a>{% endif %}
+</form>
+<div class="bank-card">
   <table class="bank-table">
     <thead><tr><th>Group</th><th>Members</th><th>Permissions</th><th>Status</th><th>Actions</th></tr></thead>
     <tbody>
@@ -9,7 +16,7 @@
         <td><a href="/access/groups/{{ g.group_id }}">{{ g.name }}</a>{% if g.description %}<br><small class="text-muted">{{ g.description }}</small>{% endif %}</td>
         <td>{{ g.member_count }}</td>
         <td>{{ g.permissions|map("capitalize")|join(", ") or "None" }}</td>
-        <td>{{ "Active" if g.is_active else "Not active" }}</td>
+        <td><span class="state-badge {{ 'state-on' if g.is_active else 'state-off' }}">{{ "Active" if g.is_active else "Not active" }}</span></td>
         <td>
           <a href="/access/groups/{{ g.group_id }}">Edit</a>
           {% if g.is_active %}&middot; <a href="/access/groups/{{ g.group_id }}/deactivate">Deactivate</a>
@@ -22,20 +29,9 @@
         </td>
       </tr>
       {% else %}
-      <tr><td colspan="5">There are no groups yet. Create the first one below.</td></tr>
+      <tr><td colspan="5" class="empty-row">{% if q %}No groups match. <a href="/access/groups">Clear the search</a>{% else %}There are no groups yet. Use New group to create the first one.{% endif %}</td></tr>
       {% endfor %}
     </tbody>
   </table>
-</div>
-<div class="auth-card bank-card">
-  <h2 class="h5 bank-title">New group</h2>
-  <form method="post" action="/access/groups" class="auth-form">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label for="name">Name</label>
-    <input id="name" name="name" type="text" required maxlength="100" value="{{ form.get('name', '') }}">
-    <label for="description">Description (optional)</label>
-    <textarea id="description" name="description" rows="2" maxlength="500">{{ form.get('description', '') }}</textarea>
-    <button type="submit" class="auth-button btn btn-primary">Create group</button>
-  </form>
 </div>
 {% endblock %}

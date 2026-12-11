@@ -163,15 +163,13 @@ def test_without_the_grant_edit_is_refused(db):
 # --- the pages show what was granted ----------------------------------------------------------------------------
 
 
-def test_the_home_page_lists_a_granted_action(fake_db):
+def test_a_granted_action_shows_up_on_the_pages(fake_db):
     from tests.access_helpers import login_as
 
-    client, uid = login_as(fake_db, "Supervisor")
-    text = client.get("/").text
-    assert "approve" not in text.split("you can:")[1].split("</p>")[0]
-    fake_db.set_user_permissions(uid, ["approve"], "admin@example.test")
-    text = client.get("/").text
-    assert "approve" in text.split("you can:")[1].split("</p>")[0]
+    client, uid = login_as(fake_db, "Legal")
+    assert 'action="/contracts/upload"' not in client.get("/contracts").text
+    fake_db.set_user_permissions(uid, ["upload"], "admin@example.test")
+    assert 'action="/contracts/upload"' in client.get("/contracts").text
 
 
 def test_a_user_admin_given_view_gets_the_contract_tabs_but_no_contracts(fake_db):
@@ -181,7 +179,7 @@ def test_a_user_admin_given_view_gets_the_contract_tabs_but_no_contracts(fake_db
     fake_db.set_user_permissions(uid, ["view"], "x")
     page = client.get("/")
     assert page.status_code == 200
-    assert "Contracts visible: <strong>0</strong>" in page.text
+    assert 'href="/contracts"' in page.text and "$0 in total value" in page.text
 
 
 # --- the database layer feeds a person's grants into their session ---------------------------------------------------

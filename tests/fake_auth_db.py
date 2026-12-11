@@ -1,8 +1,8 @@
 """In-memory stand-in for db.auth_queries, so tests need no SQL Server."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from db import access_queries, auth_queries
+from db import access_queries, auth_queries, password_reset
 
 NAMES = (
     "list_departments",
@@ -31,11 +31,30 @@ ACCESS_NAMES = (
     "set_group_members",
     "set_group_permissions",
     "list_audit",
+    "search_users",
+    "search_groups",
+    "search_audit",
 )
+
+RESET_NAMES = (
+    "record_failed_login",
+    "reset_failed_logins",
+    "create_reset_request",
+    "consume_declined_notice",
+    "list_open_notifications",
+    "count_open_notifications",
+    "approve_request",
+    "decline_request",
+    "unlock_with_link",
+    "find_valid_link",
+    "use_link",
+)
+
+_clock_offset = [timedelta(0)]  # tests move the clock to expire a reset link
 
 
 def _now():
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.now(timezone.utc).replace(tzinfo=None) + _clock_offset[0]
 
 
 class FakeAuthDB:
@@ -55,6 +74,10 @@ class FakeAuthDB:
         self.user_permissions: dict[int, set[str]] = {}
         self.audit: list[dict] = []
         self._next_group = 1
+        _clock_offset[0] = timedelta(0)
+        self.requests: dict[int, dict] = {}  # forgot-password requests
+        self.notifications: dict[int, dict] = {}
+        self.links: dict[str, dict] = {}  # token_hash -> link
 
     # -- helpers used by tests --
     def add_user(
@@ -83,6 +106,8 @@ class FakeAuthDB:
             ),
             "password_hash": password_hash,
             "created_at": _now(),
+            "failed_login_count": 0,
+            "locked_at": None,
         }
         self.users[uid]["department_ids"] = self._ids(self.users[uid]["department_names"])
         return uid
@@ -201,6 +226,37 @@ class FakeAuthDB:
             for u in sorted(self.users.values(), key=lambda u: u["email"])
         ]
 
+    def search_users(
+        self, search="", status="all", role="", page=1, per_page=access_queries.PER_PAGE
+    ):
+        needle = search.lower()
+        matching = [
+            u
+            for u in self.list_users()
+            if (not needle or needle in u["email"].lower() or needle in (u["display_name"] or "").lower())
+            and (not role or u["role"] == role)
+        ]
+        totals = {
+            "all": len(matching),
+            "active": sum(1 for u in matching if u["is_active"]),
+        }
+        totals["inactive"] = totals["all"] - totals["active"]
+        shown = [
+            u
+            for u in matching
+            if status == "all"
+            or (status == "active") == bool(u["is_active"])
+        ]
+        page, pages, offset = access_queries.page_bounds(len(shown), page, per_page)
+        return {
+            "people": shown[offset : offset + per_page],
+            "totals": totals,
+            "total": len(shown),
+            "page": page,
+            "pages": pages,
+            "per_page": per_page,
+        }
+
     def get_user(self, user_id):
         u = self.users.get(user_id)
         return self._detail(u) if u else None
@@ -308,6 +364,16 @@ class FakeAuthDB:
         order = sorted(self.groups, key=lambda i: self.groups[i]["name"].lower())
         return [self._group_view(i) for i in order]
 
+    def search_groups(self, search=""):
+        needle = search.lower()
+        return [
+            g
+            for g in self.list_groups()
+            if not needle
+            or needle in g["name"].lower()
+            or needle in (g["description"] or "").lower()
+        ]
+
     def get_group(self, group_id):
         return self._group_view(group_id) if group_id in self.groups else None
 
@@ -367,6 +433,153 @@ class FakeAuthDB:
         self._log(acted_by, "group.permissions", "group", g["name"], ", ".join(wanted) or "none")
         return True
 
+    def search_audit(self, search="", page=1, per_page=access_queries.PER_PAGE):
+        needle = search.lower()
+        fields = ("acted_by", "action", "target_label", "detail")
+        found = [
+            e
+            for e in reversed(self.audit)
+            if not needle or any(needle in (e[f] or "").lower() for f in fields)
+        ]
+        page, pages, offset = access_queries.page_bounds(len(found), page, per_page)
+        return {
+            "entries": found[offset : offset + per_page],
+            "total": len(found),
+            "page": page,
+            "pages": pages,
+            "per_page": per_page,
+        }
+
+    # -- the db.password_reset API --
+    def advance(self, **delta):
+        """Move the fake clock forward (to expire a one-time link)."""
+        _clock_offset[0] += timedelta(**delta)
+
+    def _notify(self, kind, user_id, request_id=None):
+        nid = len(self.notifications) + 1
+        self.notifications[nid] = {
+            "notification_id": nid,
+            "kind": kind,
+            "user_id": user_id,
+            "request_id": request_id,
+            "created_at": _now(),
+            "handled_by": None,
+        }
+
+    def record_failed_login(self, user_id):
+        u = self.users[user_id]
+        if not u["is_active"]:
+            return False
+        u["failed_login_count"] += 1
+        if u["locked_at"] is None and u["failed_login_count"] >= 3:
+            u["locked_at"] = _now()
+            self._notify("AccountLocked", user_id)
+            return True
+        return False
+
+    def reset_failed_logins(self, user_id):
+        self.users[user_id]["failed_login_count"] = 0
+
+    def create_reset_request(self, user_id, note):
+        if any(
+            r["user_id"] == user_id and r["status"] == "Pending"
+            for r in self.requests.values()
+        ):
+            return False
+        rid = len(self.requests) + 1
+        self.requests[rid] = {
+            "user_id": user_id,
+            "note": note or None,
+            "status": "Pending",
+            "decline_shown": False,
+        }
+        self._notify("PasswordRequest", user_id, rid)
+        return True
+
+    def consume_declined_notice(self, user_id):
+        for r in self.requests.values():
+            if r["user_id"] == user_id and r["status"] == "Declined" and not r["decline_shown"]:
+                r["decline_shown"] = True
+                return True
+        return False
+
+    def list_open_notifications(self):
+        return [
+            {
+                "notification_id": n["notification_id"],
+                "kind": n["kind"],
+                "created_at": n["created_at"],
+                "email": self.users[n["user_id"]]["email"],
+                "display_name": self.users[n["user_id"]]["display_name"],
+                "note": (self.requests.get(n["request_id"]) or {}).get("note"),
+            }
+            for n in self.notifications.values()
+            if n["handled_by"] is None
+        ]
+
+    def count_open_notifications(self):
+        return len(self.list_open_notifications())
+
+    def _claim(self, notification_id, kind, admin_id):
+        n = self.notifications.get(notification_id)
+        if n is None or n["kind"] != kind or n["handled_by"] is not None:
+            return None
+        n["handled_by"] = admin_id
+        return n
+
+    def _link(self, token_hash, user_id, admin_id):
+        self.links[token_hash] = {
+            "user_id": user_id,
+            "created_by": admin_id,
+            "expires_at": _now() + timedelta(hours=password_reset.LINK_HOURS),
+            "used": False,
+        }
+
+    def approve_request(self, notification_id, admin_id, admin_email, token_hash):
+        n = self._claim(notification_id, "PasswordRequest", admin_id)
+        if n is None:
+            return False
+        self.requests[n["request_id"]]["status"] = "Approved"
+        self._link(token_hash, n["user_id"], admin_id)
+        self._log(admin_email, "password.approve", "user", self.users[n["user_id"]]["email"])
+        return True
+
+    def decline_request(self, notification_id, admin_id, admin_email):
+        n = self._claim(notification_id, "PasswordRequest", admin_id)
+        if n is None:
+            return False
+        self.requests[n["request_id"]]["status"] = "Declined"
+        self._log(admin_email, "password.decline", "user", self.users[n["user_id"]]["email"])
+        return True
+
+    def unlock_with_link(self, notification_id, admin_id, admin_email, token_hash):
+        n = self._claim(notification_id, "AccountLocked", admin_id)
+        if n is None:
+            return False
+        u = self.users[n["user_id"]]
+        u["failed_login_count"], u["locked_at"] = 0, None
+        self._link(token_hash, n["user_id"], admin_id)
+        self._log(admin_email, "user.unlock", "user", u["email"])
+        return True
+
+    def find_valid_link(self, token_hash):
+        link = self.links.get(token_hash)
+        if link is None or link["used"] or link["expires_at"] <= _now():
+            return None
+        u = self.users[link["user_id"]]
+        return {"user_id": u["user_id"], "email": u["email"]} if u["is_active"] else None
+
+    def use_link(self, token_hash, password_hash):
+        found = self.find_valid_link(token_hash)
+        if found is None:
+            return False
+        self.links[token_hash]["used"] = True
+        u = self.users[found["user_id"]]
+        u.update(password_hash=password_hash, failed_login_count=0, locked_at=None)
+        self.sessions = {t: e for t, e in self.sessions.items() if e[0] != u["user_id"]}
+        self._log(u["email"], "password.reset_by_link", "user", u["email"])
+        return True
+
     def list_audit(self, limit=100):
         return list(reversed(self.audit))[:limit]
 
@@ -377,4 +590,6 @@ def install(monkeypatch) -> FakeAuthDB:
         monkeypatch.setattr(auth_queries, name, getattr(fake, name))
     for name in ACCESS_NAMES:
         monkeypatch.setattr(access_queries, name, getattr(fake, name))
+    for name in RESET_NAMES:
+        monkeypatch.setattr(password_reset, name, getattr(fake, name))
     return fake

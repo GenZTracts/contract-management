@@ -1,0 +1,15 @@
+{% extends "access_base.html" %}
+{% block section %}
+<div class="auth-card bank-card">
+  <h2 class="h5 bank-title">New group</h2>
+  <form method="post" action="/access/groups" class="auth-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="name">Name</label>
+    <input id="name" name="name" type="text" required maxlength="100" value="{{ form.get('name', '') }}">
+    <label for="description">Description (optional)</label>
+    <textarea id="description" name="description" rows="2" maxlength="500">{{ form.get('description', '') }}</textarea>
+    <button type="submit" class="auth-button btn btn-primary">Create group</button>
+  </form>
+</div>
+<p class="text-center"><a href="/access/groups">&laquo; Back to groups</a></p>
+{% endblock %}

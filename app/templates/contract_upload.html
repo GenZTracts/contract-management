@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}Upload contract - Gifford Contracts{% endblock %}
+{% block content %}
+<p class="back"><a href="/contracts">&laquo; Back to contracts</a></p>
+
+<header class="page-hero page-hero-plain">
+  <h1>Upload contract</h1>
+  <p>A new contract waits as a Draft until it is approved.</p>
+</header>
+
+{% if errors %}
+<div class="error-panel p-3 mb-3" role="alert">
+  <ul class="mb-0">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+{% if not review %}
+<form method="post" action="/contracts/upload" enctype="multipart/form-data" class="panel">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-8">
+      <label class="form-label" for="file">Contract PDF (up to 25 MB)</label>
+      <input class="form-control" type="file" id="file" name="file" accept=".pdf,application/pdf" required>
+    </div>
+    <div class="col-auto"><button class="btn btn-primary" type="submit">Read contract</button></div>
+  </div>
+</form>
+{% else %}
+<form method="post" action="/contracts/upload/new">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="file" value="{{ review.file }}">
+
+  <section class="panel" aria-labelledby="found-title">
+    <h2 id="found-title">Check what was read from the PDF</h2>
+    {% if review.scanned %}
+    <p class="chart-note">This PDF is a scan, so its text could not be read. Type the values in.</p>
+    {% else %}
+    <p class="chart-note">Correct anything that is wrong. A blank field was not found in the PDF.</p>
+    {% endif %}
+    {% if review.state %}
+    <p class="mb-3">Status: <span class="status status-{{ review.state.level }}">{{ review.state.label }}</span>
+      {{ review.state.headline }} &middot; {{ review.state.detail }}</p>
+    {% endif %}
+    <div class="row g-3">
+      <div class="col-12">
+        <label class="form-label" for="vendor">Vendor</label>
+        <input class="form-control" id="vendor" name="vendor" maxlength="200" required value="{{ review.vendor }}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="start_date">Start date</label>
+        <input class="form-control" type="date" id="start_date" name="start_date" required value="{{ review.start_date }}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="end_date">End date</label>
+        <input class="form-control" type="date" id="end_date" name="end_date" required value="{{ review.end_date }}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="value">Value ($)</label>
+        <input class="form-control" id="value" name="value" inputmode="decimal" required value="{{ review.value }}">
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="details-title">
+    <h2 id="details-title">Contract details</h2>
+    <div class="row g-3">
+      <div class="col-12">
+        <label class="form-label" for="title">Title</label>
+        <input class="form-control" id="title" name="title" maxlength="200" required value="{{ review.title }}">
+      </div>
+      <div class="col-md-6">
+        <label class="form-label" for="contract_type">Contract type</label>
+        <input class="form-control" id="contract_type" name="contract_type" maxlength="50" required value="{{ review.contract_type }}">
+      </div>
+      <div class="col-md-6">
+        <label class="form-label" for="department_id">Department</label>
+        <select class="form-select" id="department_id" name="department_id" required>
+          <option value="">Choose a department</option>
+          {% for d in departments %}
+          <option value="{{ d.department_id }}"{% if review.department_id == d.department_id|string %} selected{% endif %}>{{ d.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-12">
+        <label class="form-label" for="services">Services</label>
+        <textarea class="form-control" id="services" name="services" rows="3" maxlength="500" required>{{ review.services }}</textarea>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="notice_period_days">Notice period (days)</label>
+        <input class="form-control" id="notice_period_days" name="notice_period_days" inputmode="numeric" value="{{ review.notice_period_days }}">
+      </div>
+      <div class="col-md-8 d-flex align-items-end">
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" id="auto_renew" name="auto_renew" value="1"
+                 {% if review.auto_renew == "1" %}checked{% endif %}>
+          <label class="form-check-label" for="auto_renew">Renews automatically</label>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="d-flex gap-2 mb-4">
+    <button class="btn btn-primary" type="submit">Add contract</button>
+    <a class="btn btn-outline-secondary" href="/contracts">Cancel</a>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

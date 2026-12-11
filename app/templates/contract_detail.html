@@ -3,7 +3,7 @@
 {% block content %}
 <p class="back"><a href="/contracts">&laquo; Back to contracts</a></p>
 
-<header class="page-hero">
+<header class="page-hero page-hero-plain">
   <h1>{{ c.vendor or c.title }}</h1>
   <p>{{ c.title }} &middot; {{ c.department }}</p>
 </header>
@@ -13,6 +13,10 @@
 <div class="error-panel p-3 mb-3" role="alert">
   <ul class="mb-0">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
 </div>
+{% endif %}
+
+{% if can_edit %}
+<p class="mb-3"><a class="btn btn-primary" href="#edit-title">Edit contract</a></p>
 {% endif %}
 
 <section class="panel" aria-labelledby="summary-title">

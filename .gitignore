@@ -4,6 +4,9 @@
 .env.*
 !.env.example
 
+# PDFs uploaded while developing
+sample_contracts/uploads/
+
 # Python
 .venv/
 __pycache__/
@@ -14,3 +17,6 @@ __pycache__/
 # OS / editor
 .DS_Store
 .idea/
+
+# Private prompt notes
+db/prompt

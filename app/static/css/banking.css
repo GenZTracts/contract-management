@@ -194,25 +194,6 @@ a.page-btn:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px;
 .wordmark { font-family: var(--font); letter-spacing: 0; }
 .brand .wordmark { border-left: 1px solid rgba(255, 255, 255, 0.35); color: #fff; font-size: 1.15rem; font-weight: 500; padding-left: 1rem; }
 
-/* Log in page: Gifford-style greens on one side, the form on the other */
-.login-split { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); display: grid; grid-template-columns: 1fr 1fr; margin: 1rem auto 0; max-width: 920px; overflow: hidden; }
-.login-hero { background: linear-gradient(165deg, var(--brand) 0%, var(--brand-dark) 100%); border-bottom: 4px solid var(--accent); color: #fff; padding: 2.8rem 2.5rem 4rem; }
-.login-hero .hero-title { font-size: 2.3rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; margin: 1.6rem 0 1.2rem; }
-.hero-list { font-size: 1rem; list-style: none; margin: 0; padding: 0; }
-.hero-list li { margin-bottom: 0.55rem; padding-left: 1.5rem; position: relative; }
-.hero-list li::before { content: "\2713"; font-weight: 700; left: 0; position: absolute; }
-.login-side { align-self: center; padding: 2.8rem 2.5rem; }
-.login-title { color: var(--brand); font-size: 2rem; margin-bottom: 0.15rem; }
-.login-button { width: 100%; }
-@media (max-width: 720px) {
-  .login-split { grid-template-columns: 1fr; }
-  .login-hero { padding: 2rem 1.6rem; }
-  .login-side { padding: 2rem 1.6rem; }
-}
-
-.login-hero img { display: block; margin: -1rem 0 -0.5rem -0.5rem; }
-.login-hero .hero-title { margin-top: 1rem; }
-.site-note { color: var(--muted); font-size: 0.78rem; padding: 0.5rem 1rem 1.5rem; text-align: center; }
 @media (max-width: 480px) { .logo-plate img { height: 26px; } }
 @media (max-width: 575.98px) { .brand img { height: 30px; } .brand .wordmark { display: none; } }
 .bank-title + .controls-row { margin-top: 0.75rem; }
@@ -220,15 +201,6 @@ a.page-btn:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px;
 /* Same lettering everywhere: header items one size, every button in the same capitals */
 .app-nav a, .bar-link, .bar-user, .brand .wordmark { font-size: 1rem; line-height: 1.5; }
 .auth-button { font-size: 0.875rem; letter-spacing: 0.04em; text-transform: uppercase; }
-
-/* Login page: tighter card, and the footer note stays at the bottom of the window. */
-body { display: flex; flex-direction: column; min-height: 100vh; }
-body > main { flex: 1 0 auto; }
-.login-split { margin-top: 0; }
-.login-hero { padding: 2rem 2.2rem; }
-.login-hero .hero-title { margin: 0 0 1rem; }
-.login-side { padding: 2rem 2.2rem; }
-.login-title { margin-bottom: 0.75rem; }
 
 /* Tick boxes in forms: normal-case text, box and text on one line. */
 .auth-form .form-check { align-items: center; display: flex; gap: 0.6rem; margin: 0.15rem 0; min-height: 0; padding-left: 0; }
@@ -239,3 +211,138 @@ body > main { flex: 1 0 auto; }
 /* A form button that looks like the green links beside it (Reactivate). */
 .link-button { background: none; border: 0; color: var(--brand); cursor: pointer; font: inherit; padding: 0; text-decoration: underline; }
 .link-button:hover, .link-button:focus-visible { color: var(--brand-dark); }
+
+/* Filter choices above a list (User and Groups > Users): one pill each, the chosen one filled */
+.filter-pills { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.filter-pill { background: var(--surface); border: 1px solid var(--border); border-radius: 999px; color: var(--text); font-size: 0.9rem; font-weight: 600; padding: 0.35rem 1rem; text-decoration: none; }
+.filter-pill:hover { border-color: var(--brand); color: var(--brand-dark); }
+.filter-pill-n { color: var(--muted); font-variant-numeric: tabular-nums; margin-left: 0.4rem; }
+.filter-pill-on, .filter-pill-on:hover { background: var(--brand); border-color: var(--brand); color: #fff; }
+.filter-pill-on .filter-pill-n { color: #fff; }
+
+/* User and Groups: compact page header, search bar, status badges, narrow screens */
+.page-head { align-items: flex-end; display: flex; flex-wrap: wrap; gap: 0.75rem 1.5rem; justify-content: space-between; margin-bottom: 1rem; }
+.page-head h1 { color: var(--brand-dark); font-size: 1.6rem; font-weight: 700; margin: 0; }
+.page-head p { color: var(--muted); font-size: 0.95rem; margin: 0.1rem 0 0; }
+.page-head-actions .btn { font-weight: 600; }
+.filter-bar { align-items: center; display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
+.filter-bar input[type=search] { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); flex: 1 1 16rem; max-width: 26rem; padding: 0.45rem 0.75rem; }
+.filter-bar select { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.45rem 0.75rem; }
+.filter-bar input:focus, .filter-bar select:focus { border-color: var(--brand); box-shadow: 0 0 0 0.2rem rgba(var(--brand-rgb), 0.2); outline: 0; }
+.filter-clear { font-size: 0.9rem; }
+.filter-pills { margin-bottom: 0.9rem; }
+.state-badge { border-radius: 999px; display: inline-block; font-size: 0.78rem; font-weight: 700; padding: 0.15rem 0.65rem; white-space: nowrap; }
+.state-on { background: #e1f1e6; color: #0b5a2a; }
+.state-off { background: #ececec; color: #55595c; }
+.empty-row { color: var(--muted); padding: 1.5rem 1rem !important; text-align: center; }
+.mark-yes { color: var(--brand); font-weight: 700; }
+.mark-no { color: var(--switch-off); }
+.back-link { font-size: 0.9rem; margin-bottom: 0.4rem; }
+.edit-title { align-items: center; display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 1rem; }
+.access-page .auth-card { margin: 0; max-width: none; }
+.access-page .bank-card { overflow-x: auto; }
+.access-page .auth-card.bank-card { overflow: visible; }
+@media (max-width: 576px) {
+  .page-head h1 { font-size: 1.35rem; }
+  .filter-bar input[type=search] { max-width: none; }
+  .tabs { overflow-x: auto; }
+}
+
+/* Footer on the sign-in pages: copyright and help links, then the disclaimer. */
+body { display: flex; flex-direction: column; min-height: 100vh; }
+body > main { flex: 1 0 auto; }
+.site-footer { border-top: 1px solid var(--border); color: var(--text); font-size: 0.875rem; padding: 1rem 1rem 1.25rem; text-align: center; }
+.site-footer p { margin: 0; }
+.site-footer .site-note { padding: 0.35rem 0 0; }
+
+/* Log in page */
+.login-page .app-header { background: linear-gradient(180deg, var(--brand) 0%, var(--brand-dark) 100%); }
+/* Banner and card share one width and one left edge: 876px of content plus 1rem of side space. */
+.login-page { --login-width: 876px; --field-border: #6b7d73; --icon-muted: #5d7266; }
+.login-page .app-header-inner { max-width: calc(var(--login-width) + 2rem); padding: 1.45rem 1rem; }
+.login-page .brand img { height: 56px; width: auto; }
+.login-page .brand .wordmark { font-size: 1.3rem; font-weight: 600; }
+.login-page > main { align-items: flex-start; display: flex; justify-content: center; max-width: calc(var(--login-width) + 2rem); padding: 1.75rem 1rem 2.5rem; width: 100%; }
+.login-split { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-raised); display: grid; grid-template-columns: 1fr 1fr; max-width: var(--login-width); min-height: 503px; overflow: hidden; width: 100%; }
+.login-hero { background: linear-gradient(165deg, var(--brand) 0%, var(--brand-dark) 100%); border-bottom: 4px solid var(--accent); color: #fff; display: flex; flex-direction: column; padding: 3.4rem 1.6rem 2.2rem 2.2rem; }
+.login-hero .hero-title { font-size: 1.45rem; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; margin: 0 0 1rem; }
+.hero-list { font-size: 0.95rem; list-style: none; margin: 0; padding: 0; }
+.hero-list li { margin-bottom: 0.6rem; padding-left: 1.5rem; position: relative; }
+.hero-list li::before { color: var(--accent); content: "\2713"; font-weight: 700; left: 0; position: absolute; }
+.hero-art { display: block; flex: 1 1 auto; margin: auto; max-height: 224px; max-width: 330px; width: 100%; }
+.art-page-back { fill: var(--surface); opacity: 0.25; }
+.art-page-mid { fill: var(--surface); opacity: 0.45; }
+.art-page { fill: var(--surface); }
+.art-title { fill: var(--brand); }
+.art-line { fill: var(--border); }
+.art-sign { fill: none; stroke: var(--brand); stroke-linecap: round; stroke-width: 2; }
+.art-badge { fill: var(--accent); stroke: var(--brand-dark); stroke-width: 3; }
+.art-check { fill: none; stroke: var(--brand-dark); stroke-linecap: round; stroke-linejoin: round; stroke-width: 3.5; }
+.art-lens { fill: var(--surface); fill-opacity: 0.35; stroke: var(--surface); stroke-width: 4; }
+.art-handle { stroke: var(--surface); stroke-linecap: round; stroke-width: 6; }
+.art-cal { fill: var(--surface); }
+.art-cal-top { fill: var(--accent); }
+.art-ring { fill: var(--brand-dark); }
+.art-cell { fill: var(--border); }
+.art-mark-ring { fill: none; stroke: var(--accent); stroke-width: 3; }
+.art-mark { fill: var(--brand); }
+.login-side { align-self: stretch; padding: 3.5rem 2.2rem 2rem; }
+.login-title { color: var(--brand); font-size: 1.9rem; font-weight: 700; margin: 0 0 1.9rem; }
+.login-form label { color: var(--text); font-size: 0.875rem; font-weight: 600; letter-spacing: 0; margin-top: 0.6rem; text-transform: none; }
+.login-form input { border: 1.5px solid var(--field-border); height: 2.9rem; }
+.login-button { height: 3rem; margin-top: 1.3rem; width: 100%; }
+.login-help { display: flex; font-size: 0.875rem; font-weight: 500; justify-content: space-between; margin: 1.3rem 0 1.4rem; }
+.login-help a { color: var(--brand); }
+.login-help span { color: var(--muted); }
+.login-notice { color: var(--muted); font-size: 0.75rem; margin: 0; }
+
+/* Icons inside the email and password fields. */
+.field { position: relative; }
+.field-icon { fill: none; height: 20px; left: 14px; pointer-events: none; position: absolute; stroke: var(--icon-muted); stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.75; top: 50%; transform: translateY(-50%); width: 20px; z-index: 1; }
+.field:focus-within .field-icon { stroke: var(--brand); }
+.login-form .field input[type="email"], .login-form .field .pw-input { padding-left: 46px; width: 100%; }
+
+/* Motion: only for people who have not asked for less of it. Everyone else sees
+   the finished page at once. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes rise-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  @keyframes slide-in { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
+  @keyframes pop-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+  .login-split { animation: rise-in 0.5s cubic-bezier(.2, .7, .2, 1) both; }
+  .login-hero .hero-title { animation: slide-in 0.5s cubic-bezier(.2, .7, .2, 1) 0.15s both; }
+  .hero-list li { animation: slide-in 0.5s cubic-bezier(.2, .7, .2, 1) both; }
+  .hero-list li:nth-child(1) { animation-delay: 0.25s; }
+  .hero-list li:nth-child(2) { animation-delay: 0.33s; }
+  .hero-list li:nth-child(3) { animation-delay: 0.41s; }
+  .hero-list li:nth-child(4) { animation-delay: 0.49s; }
+  .hero-art { animation: pop-in 0.5s cubic-bezier(.2, .7, .2, 1) 0.55s both; }
+  .login-form input { transition: border-color 0.15s, box-shadow 0.15s; }
+  .field-icon { transition: stroke 0.15s; }
+  .login-button { transition: transform 0.15s, box-shadow 0.15s, background-color 0.15s; }
+}
+.login-button:hover { box-shadow: 0 4px 12px color-mix(in srgb, var(--brand) 35%, transparent); transform: translateY(-1px); }
+@media (prefers-reduced-motion: reduce) {
+  .login-button:hover { transform: none; }
+}
+
+/* Show / Hide password with no JavaScript: a hidden tick box decides whether the
+   masked text field shows its letters. */
+.pw-field { position: relative; }
+.pw-box { height: 1px; opacity: 0; pointer-events: none; position: absolute; width: 1px; }
+.pw-input { -webkit-text-security: disc; padding-right: 5.5rem; width: 100%; }
+.pw-box:checked ~ .pw-input { -webkit-text-security: none; }
+.pw-toggle { align-items: center; color: var(--brand); cursor: pointer; display: inline-flex; font-size: 0.875rem; font-weight: 600; gap: 0.35rem; margin: 0 !important; position: absolute; right: 0.85rem; top: 50%; transform: translateY(-50%); }
+.pw-eye { fill: none; stroke: currentColor; stroke-width: 2; }
+/* The label names the current state: "Hidden" with a slashed eye, or "Showing" with a plain eye. */
+.pw-show, .pw-eye-on { display: none; }
+.pw-box:checked ~ .pw-toggle .pw-hide, .pw-box:checked ~ .pw-toggle .pw-eye-off { display: none; }
+.pw-box:checked ~ .pw-toggle .pw-show { display: inline; }
+.pw-box:checked ~ .pw-toggle .pw-eye-on { display: block; }
+.pw-box:focus-visible ~ .pw-toggle { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 760px) {
+  .login-split { grid-template-columns: 1fr; }
+  .login-hero { padding: 1.6rem; }
+  .hero-art { display: none; }
+  .login-side { padding: 1.6rem; }
+}

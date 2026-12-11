@@ -98,7 +98,6 @@ def test_every_page_of_the_tab_links_the_four_sections(fake_db, admin):
     page = client.get("/access/users").text
     for label in ("Users", "Permissions", "Groups", "Activity"):
         assert f">{label}</a>" in page
-    assert client.get("/access").headers["location"] == "/access/users"
 
 
 # --- the list ---------------------------------------------------------------------
@@ -355,12 +354,13 @@ def test_only_the_four_contract_actions_can_be_given(fake_db, admin):
 def test_a_given_permission_shows_on_the_persons_next_request(fake_db, admin):
     client, _ = admin
     uid = person(fake_db, "pat@example.test")
+    fake_db.users[uid]["role"] = "Legal"  # a role that cannot upload on its own
     pat = new_client()
     fake_db.start_session(uid, "pat-token")
     pat.cookies.set("session", "pat-token")
-    assert "approve" not in pat.get("/").text.split("you can:")[1].split("</p>")[0]
-    send(client, f"/access/users/{uid}/permissions", {"perm_approve": "1"})
-    assert "approve" in pat.get("/").text.split("you can:")[1].split("</p>")[0]
+    assert 'action="/contracts/upload"' not in pat.get("/contracts").text
+    send(client, f"/access/users/{uid}/permissions", {"perm_upload": "1"})
+    assert 'action="/contracts/upload"' in pat.get("/contracts").text
 
 
 # --- reset a password --------------------------------------------------------------

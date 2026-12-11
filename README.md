@@ -35,6 +35,11 @@ Read [CLAUDE.md](CLAUDE.md) for the stack and project rules. Use synthetic data 
 The **User and Groups** tab (migration `014_user_groups.sql`) has four sections:
 Users, Permissions, Groups and Activity.
 
+- A User admin lands on the Users page after logging in (they see no contracts). Users and
+  Activity have a search box and show 10 rows a page (the person can pick 10, 25 or 50);
+  Groups has a search box only. Search
+  and paging are done in SQL (`search_users`, `search_groups`, `search_audit`), and the
+  search text is always a parameter with `%`, `_` and `[` taken literally.
 - A User admin can add a user, edit their name, role and departments, reset their
   password, and **deactivate** or reactivate them. Nobody is ever deleted. A
   deactivated person cannot log in and is signed out at once.

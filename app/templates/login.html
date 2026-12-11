@@ -1,29 +1,73 @@
 {% extends "bank_base.html" %}
 {% block title %}Log in - Gifford Contracts{% endblock %}
-{# No Sign up here: new users are created by a User Admin. Keep only About. #}
-{% block guest_nav %}<a href="/about">About</a>{% endblock %}
+{% block body_class %}login-page{% endblock %}
+{# No Sign up here (a User Admin creates users) and no About page yet: no header links. #}
+{% block guest_nav %}{% endblock %}
 {% block content %}
 <div class="login-split">
   <section class="login-hero" aria-label="About Gifford Contracts">
-    <p class="hero-title">Every contract,<br>in one place.</p>
+    <p class="hero-title">Every contract, in one place.</p>
     <ul class="hero-list">
       <li>Get ahead of renewals</li>
       <li>Compare total contract value across departments</li>
       <li>Find any vendor agreement in seconds</li>
       <li>Track every request from manager to signature</li>
     </ul>
+    <svg class="hero-art" viewBox="0 0 280 170" role="img" aria-label="A contract with a check mark next to a calendar">
+      <g transform="rotate(-6 70 80)">
+        <rect class="art-page-back" x="22" y="32" width="86" height="112" rx="5"/>
+      </g>
+      <rect class="art-page-mid" x="40" y="22" width="86" height="116" rx="5"/>
+      <rect class="art-page" x="52" y="16" width="100" height="124" rx="5"/>
+      <rect class="art-title" x="66" y="34" width="46" height="6" rx="3"/>
+      <rect class="art-line" x="66" y="52" width="72" height="4" rx="2"/>
+      <rect class="art-line" x="66" y="64" width="72" height="4" rx="2"/>
+      <rect class="art-line" x="66" y="76" width="54" height="4" rx="2"/>
+      <path class="art-sign" d="M64 112 q8 -16 15 -4 t14 0 t14 -2 t14 2"/>
+      <rect class="art-line" x="64" y="122" width="74" height="3" rx="1.5"/>
+      <circle class="art-badge" cx="150" cy="26" r="15"/>
+      <path class="art-check" d="M143 26 l5 5 l9 -10"/>
+      <circle class="art-lens" cx="40" cy="132" r="16"/>
+      <path class="art-handle" d="M51 144 l12 12"/>
+      <rect class="art-cal" x="166" y="52" width="100" height="92" rx="7"/>
+      <path class="art-cal-top" d="M166 59 a7 7 0 0 1 7 -7 h86 a7 7 0 0 1 7 7 v11 h-100 z"/>
+      <rect class="art-ring" x="182" y="46" width="4" height="12" rx="2"/>
+      <rect class="art-ring" x="246" y="46" width="4" height="12" rx="2"/>
+      {% for row in range(4) %}{% for col in range(4) %}
+      <rect class="art-cell" x="{{ 178 + col * 20 }}" y="{{ 80 + row * 16 }}" width="13" height="10" rx="2"/>
+      {% endfor %}{% endfor %}
+      <circle class="art-mark-ring" cx="238" cy="104" r="10"/>
+      <rect class="art-mark" x="233" y="99" width="10" height="10" rx="2"/>
+    </svg>
   </section>
   <section class="login-side">
-    <h1 class="wordmark login-title">Welcome back</h1>
+    <h1 class="login-title">Welcome back</h1>
     {% if error %}<div class="error-panel mb-3" role="alert">{{ error }}</div>{% endif %}
-    <form method="post" action="/login" class="auth-form">
+    <form method="post" action="/login" class="auth-form login-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <label for="email">Username (your work email)</label>
-      <input id="email" name="email" type="email" value="{{ email }}" required autocomplete="username" maxlength="255">
+      <label for="email">Work email</label>
+      <div class="field">
+        <svg class="field-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
+        <input id="email" name="email" type="email" value="{{ email }}" required autocomplete="username" maxlength="255" placeholder="name@yourorganization.org">
+      </div>
       <label for="password">Password</label>
-      <input id="password" name="password" type="password" required autocomplete="current-password" maxlength="128">
+      <div class="pw-field field">
+        <input type="checkbox" id="show-password" class="pw-box" aria-label="Show password">
+        <svg class="field-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+        <input id="password" name="password" type="text" class="pw-input" required autocomplete="current-password" maxlength="128" placeholder="Enter your password" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <label for="show-password" class="pw-toggle" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" class="pw-eye pw-eye-off"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7S18.5 19 12 19 1.5 12 1.5 12z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/></svg>
+          <svg viewBox="0 0 24 24" width="18" height="18" class="pw-eye pw-eye-on"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7S18.5 19 12 19 1.5 12 1.5 12z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span class="pw-hide">Hidden</span><span class="pw-show">Showing</span>
+        </label>
+      </div>
       <button type="submit" class="auth-button btn btn-primary login-button">Log in</button>
     </form>
+    <p class="login-help">
+      <a href="/forgot">Forgot password?</a>
+      {% if site_link("IT_SUPPORT_URL") %}<a href="{{ site_link('IT_SUPPORT_URL') }}">Contact IT support</a>{% else %}<span>Contact IT support</span>{% endif %}
+    </p>
+    <p class="login-notice">Authorized users only. Activity on this system may be monitored.</p>
   </section>
 </div>
 {% endblock %}
