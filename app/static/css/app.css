@@ -39,6 +39,8 @@
   --ok-bg: #dff0e3;       --ok-text: #14532d;     --ok-line: #2e8b57;
   --warn-bg: #fff3cd;     --warn-text: #6b4e00;   --warn-line: #b7791f;
   --bad-bg: #fbe3e1;      --bad-text: #8a1f1f;    --bad-line: #b3261e;
+  --amber-text: #6b4e00;
+  --expired-bg: #ffdf9e;  --expired-text: #5c3a00;  --expired-line: #b36b00;  /* amber, deeper than Coming due */
   --info-bg: #e5eef8;     --info-text: #1d4f8c;   --info-line: #2f6db3;
 
   /* Shape and depth */
@@ -68,7 +70,7 @@
   /* Charts: one fixed colour per contract type, status colours and the heatmap ramp */
   --slot-1: #2a78d6; --slot-2: #eb6834; --slot-3: #1baf7a; --slot-4: #eda100;
   --slot-5: #e87ba4; --slot-6: #008300; --slot-7: #898781;
-  --lv-ok: #00703e; --lv-soon: #e0a100; --lv-expired: #b3261e;
+  --lv-ok: #00703e; --lv-soon: #e0a100; --lv-expired: #b36b00;
   --grid: #e1e0d9; --axis: #c3c2b7;
   --hm-0: #f1f4ee; --hm-1: #dcebc5; --hm-2: #b3d38a; --hm-3: #4d9a58; --hm-4: #005f2f;
 }
@@ -150,7 +152,7 @@ strong, b { font-weight: 600; }
 .stat-card { border-top: 4px solid var(--brand); transition: box-shadow 0.15s; }
 .stat-link:hover .stat-card { box-shadow: var(--shadow-raised); }
 .stat-active { border-top-color: var(--ok-line); }
-.stat-expired { border-top-color: var(--bad-line); }
+.stat-expired { border-top-color: var(--expired-line); }
 .stat-due { border-top-color: var(--warn-line); }
 .stat-label {
   color: var(--muted);
@@ -323,7 +325,7 @@ strong, b { font-weight: 600; }
 .status-processing { background: var(--info-bg); color: var(--info-text); }
 .status-approved, .status-active { background: var(--ok-bg); color: var(--ok-text); }
 .status-coming-due { background: var(--warn-bg); color: var(--warn-text); }
-.status-expired { background: var(--bad-bg); color: var(--bad-text); }
+.status-expired { background: var(--expired-bg); color: var(--expired-text); }
 .status-rejected, .status-failed { background: var(--bad-bg); color: var(--bad-text); }
 .conf {
   display: inline-block;
@@ -391,7 +393,7 @@ a.stat-link:hover .money-card { box-shadow: var(--shadow-raised); }
 .attention-title { color: var(--brand-dark); font-size: 1rem; font-weight: 600; margin-bottom: 0.5rem; }
 .window-links { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; font-size: 0.9rem; margin-bottom: 0.75rem; }
 .attention-list { list-style: none; margin: 0; padding: 0; }
-.attention-list li {
+.attention-list li { flex-wrap: wrap;
   display: flex; align-items: center; justify-content: space-between; gap: 1rem;
   padding: 0.6rem 0; border-top: 1px solid var(--border-soft);
 }
@@ -555,7 +557,7 @@ a.stat-link:hover .money-card { box-shadow: var(--shadow-raised); }
 }
 .status-ok { background: var(--tint-strong); color: var(--brand); }
 .status-soon { background: var(--warn-bg); color: var(--warn-text); }
-.status-expired { background: var(--bad-bg); color: var(--lv-expired); }
+.status-expired { background: var(--expired-bg); color: var(--expired-text); }
 
 /* Action cell: headline plus a quieter detail line */
 .contracts-table td.action { line-height: 1.3; white-space: nowrap; }
@@ -751,3 +753,108 @@ a.stat-link:hover .money-card { box-shadow: var(--shadow-raised); }
 .heatmap { border-spacing: 2px; }
 .heatmap th { padding: 0.35rem 0.2rem; font-size: 0.72rem; }
 .heatmap td.hm { font-size: 0.72rem; padding: 0 0.15rem; }
+
+/* Workflow tracker of a pending contract (Home tab) */
+.wf { min-width: 22rem; }
+.wf-head { font-size: 0.95rem; margin-bottom: 0.6rem; cursor: pointer; }
+.wf-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.75rem; list-style: none; }
+.wf-head::-webkit-details-marker { display: none; }
+.wf-head::before { content: "\25B8"; color: var(--muted); }
+.wf[open] > .wf-head::before { content: "\25BE"; }
+.wf-head small { color: var(--muted); }
+.wf-declined > strong { color: var(--bad-text); }
+.wf-review > strong { color: var(--amber-text); }
+.tracker-wrap { width: 100%; }
+/* Domino's style: a row of round checkpoints joined by a progress line, labels below. */
+.tracker { list-style: none; margin: 0; padding: 0; display: flex; counter-reset: stage; width: 100%; }
+.tr-step {
+  --tone: var(--bad-line); --tone-bg: var(--bad-bg); --tone-text: var(--bad-text);
+  counter-increment: stage; flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; position: relative; text-align: center;
+  padding: 2.3rem 0.25rem 0; font-size: 0.75rem; line-height: 1.25; color: var(--text);
+}
+.tr-step.tr-done { --tone: var(--ok-line); --tone-bg: var(--ok-bg); --tone-text: var(--ok-text); }
+.tr-step.tr-current { --tone: var(--warn-line); --tone-bg: var(--warn-bg); --tone-text: var(--warn-text); }
+/* The joining line is two halves per step, so it stays straight whatever the step's width.
+   The line after a finished step is green; after any other step it is red (not complete). */
+.tr-step::before, .tr-step::after {
+  content: ""; position: absolute; top: 0.85rem; height: 6px; width: 50%; background: var(--bad-line);
+}
+.tr-step::before { left: 0; }
+.tr-step::after { right: 0; }
+.tr-step:first-child::before, .tr-step:last-child::after { display: none; }
+.tr-step.tr-done::after, .tr-step.tr-done + .tr-step::before { background: var(--ok-line); }
+/* the checkpoint */
+.tr-node {
+  position: absolute; top: 0; left: 50%; transform: translateX(-50%); z-index: 1;
+  width: 1.9rem; height: 1.9rem; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--tone-bg); border: 3px solid var(--tone); color: var(--tone-text);
+  font-weight: 700; font-size: 0.8rem;
+}
+.tr-node::before { content: counter(stage); }
+.tr-done .tr-node { background: var(--tone); color: #fff; }
+.tr-done .tr-node::before { content: "\2713"; }
+.tr-declined .tr-node { background: var(--tone); color: #fff; }
+.tr-declined .tr-node::before { content: "\2715"; }
+.tr-current .tr-node { animation: tr-pulse 1.6s ease-out infinite; }
+@keyframes tr-pulse {
+  0% { box-shadow: 0 0 0 0 var(--tone); }
+  100% { box-shadow: 0 0 0 0.6rem transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .tr-current .tr-node { animation: none; } }
+.tr-label { font-weight: 600; display: block; }
+.tr-current .tr-label, .tr-declined .tr-label { color: var(--tone-text); }
+.tr-detail { display: block; color: var(--muted); }
+.tr-members {
+  list-style: none; margin: 0.35rem 0 0; padding: 0.35rem; display: flex; flex-direction: row; gap: 4px;
+  border: 2px dashed var(--tone); border-radius: var(--radius);   /* one outline: these belong to this step */
+}
+.tr-members .tr-member { flex: 1 1 0; min-width: 0; border-radius: var(--radius-sm); padding: 0.25rem 0.2rem; }
+.tr-member { border-radius: var(--radius-pill); padding: 0.1rem 0.4rem; border: 1px solid transparent; font-weight: 500; }
+.tr-m-approved { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok-text); }
+.tr-m-pending { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-text); }
+.tr-m-waiting, .tr-m-declined { background: var(--bad-bg); border-color: var(--bad-line); color: var(--bad-text); }
+.tr-key { list-style: none; display: flex; gap: 1rem; margin: 0.4rem 0 0; padding: 0; font-size: 0.75rem; color: var(--muted); }
+.tr-dot { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 50%; margin-right: 0.3rem; border: 1px solid; }
+.wf-outcome { margin: 0.4rem 0 0; font-size: 0.85rem; color: var(--bad-text); }
+
+/* Pending approval table (Home tab) */
+.pending-table { width: 100%; border-collapse: collapse; }
+.pending-table th { text-align: left; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); padding: 0.4rem 0.75rem 0.4rem 0; border-bottom: 2px solid var(--border-soft); }
+.pending-item:hover { background: var(--tint-strong); }  /* both rows of a contract */
+.pending-table td { vertical-align: top; padding: 0.7rem 0.75rem 0.7rem 0; border-bottom: 1px solid var(--border-soft); }
+.priority { display: inline-block; min-width: 5rem; text-align: center; border-radius: var(--radius-pill); padding: 0.1rem 0.7rem; font-size: 0.8rem; font-weight: 600; }
+.priority-high { background: var(--bad-bg); color: var(--bad-text); border: 1px solid var(--bad-line); }
+.priority-medium { background: var(--warn-bg); color: var(--warn-text); border: 1px solid var(--warn-line); }
+.priority-low { background: var(--ok-bg); color: var(--ok-text); border: 1px solid var(--ok-line); }
+
+.tr-dot.tr-done { background: var(--ok-line); border-color: var(--ok-line); }
+.tr-dot.tr-current { background: var(--warn-bg); border-color: var(--warn-line); }
+.tr-dot.tr-waiting { background: var(--bad-bg); border-color: var(--bad-line); }
+
+/* Compliance and risk tiles (Home tab) */
+.risk-tile .risk-figure { font-size: 2.25rem; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.risk-good .risk-figure { color: var(--ok-line); }
+.risk-warn .risk-figure { color: var(--warn-line); }
+.risk-bad .risk-figure { color: var(--bad-line); }
+.risk-tile { border-top: 4px solid var(--border); }
+.risk-tile.risk-good { border-top-color: var(--ok-line); }
+.risk-tile.risk-warn { border-top-color: var(--warn-line); }
+.risk-tile.risk-bad { border-top-color: var(--bad-line); }
+
+/* The tracker sits in its own row under the contract, so the two rows read as one. */
+.pending-table tr.has-tracker td { border-bottom: 0; padding-bottom: 0.25rem; }
+.pending-table tr.pending-tracker td { padding-top: 0.25rem; padding-bottom: 1rem; }
+
+/* In progress must stand out at a glance: bigger, solid amber, a ring and a highlighted label. */
+.tr-current .tr-node {
+  width: 2.5rem; height: 2.5rem; top: -0.2rem; font-size: 1rem;
+  background: var(--warn-line); border-color: var(--warn-text); color: #fff;
+}
+.tr-current .tr-label {
+  display: inline-block; background: var(--warn-line); color: #fff; border-radius: var(--radius-pill);
+  padding: 0.1rem 0.6rem; margin-top: 0.15rem;
+}
+.tr-current::before, .tr-current::after { top: 0.85rem; }
+.tr-dot.tr-current { background: var(--warn-line); border-color: var(--warn-text); }
+.tr-key { margin: 0 0 0.75rem; }
