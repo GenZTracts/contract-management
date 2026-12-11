@@ -325,15 +325,6 @@ def test_the_list_marks_not_active_groups(fake_db, admin):
 # --- the permissions overview -----------------------------------------------------------------
 
 
-def test_the_permissions_page_shows_the_role_table(fake_db, admin):
-    client, _ = admin
-    page = client.get("/access/permissions").text
-    for role in ("Supervisor", "Manager", "VP", "Contract admin", "User admin", "Legal", "Finance"):
-        assert role in page or role.replace("admin", "Admin") in page
-    assert "Facilities only" in page
-    assert page.count("mark-yes") > 5  # ticks, with "Yes" kept for screen readers
-
-
 def test_the_role_table_matches_the_rules_the_app_enforces():
     from db.queries import ACTIONS, PERMISSIONS
 
@@ -346,13 +337,21 @@ def test_the_role_table_matches_the_rules_the_app_enforces():
     assert sum(r["manages_users"] for r in rows.values()) == 1
 
 
+def test_the_permissions_page_has_only_the_per_person_table(fake_db, admin):
+    client, _ = admin
+    page = client.get("/access/permissions").text
+    assert page.count("<table") == 1
+    for gone in ("What each role may do", "What each group gives", "Where each person's rights come from</h2>"):
+        assert gone not in page
+
+
 def test_the_page_shows_where_each_persons_rights_come_from(fake_db, admin):
     client, _ = admin
     a = person(fake_db, "a@example.test", "Legal")
     make_group(fake_db, "Radiology Leads", members=[a], permissions=["approve"])
     fake_db.set_user_permissions(a, ["upload"], "x")
     page = client.get("/access/permissions").text
-    section = page.split("Where each person")[1]
+    section = page.split("<table")[1]
     assert "mark-yes" in section and "mark-no" in section
     assert "Group: Radiology Leads" not in section and "Given to them" not in section
 
