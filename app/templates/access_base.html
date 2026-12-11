@@ -5,7 +5,7 @@
 <header class="page-head">
   <div>
     <h1>{{ heading }}</h1>
-    <p>{{ blurb }}</p>
+    {% if blurb %}<p>{{ blurb }}</p>{% endif %}
   </div>
   <div class="page-head-actions">{% block actions %}{% endblock %}</div>
 </header>
