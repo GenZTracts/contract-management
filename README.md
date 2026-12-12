@@ -71,6 +71,10 @@ which runs on the server itself (no outside service). Install it once:
 Without Tesseract the app still works; a scanned PDF just opens with empty fields to type in.
 The same file is never added twice: uploads are compared by their SHA-256, not their name
 (migration `042_contract_file_hash.sql`).
+Contracts that were loaded before that migration have no hash yet. After running it, run
+this once (set `PDF_BASE_DIR` first). It only fills in empty hashes and is safe to run twice:
+
+    python -m scripts.backfill_file_hashes
 
 ## Test and lint
 

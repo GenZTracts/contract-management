@@ -270,6 +270,26 @@ def set_file_hash_if_missing(cursor, pdf_path: str, file_hash: str) -> bool:
     return cursor.rowcount > 0
 
 
+def contracts_missing_file_hash(cursor) -> list[tuple[int, str]]:
+    """(contract_id, pdf_path) of every contract that has a PDF but no recorded hash."""
+    sql = (
+        "SELECT contract_id, pdf_path FROM contracts "
+        "WHERE file_hash IS NULL AND pdf_path IS NOT NULL ORDER BY contract_id"
+    )
+    return [(r.contract_id, r.pdf_path) for r in cursor.execute(sql).fetchall()]
+
+
+def set_file_hash_by_id(cursor, contract_id: int, file_hash: str) -> bool:
+    """Record the hash of one contract's PDF. False if another contract already has it
+    (the unique index refuses a second one)."""
+    clash = "SELECT 1 FROM contracts WHERE file_hash = ? AND contract_id <> ?"
+    if cursor.execute(clash, file_hash, contract_id).fetchone() is not None:
+        return False
+    sql = "UPDATE contracts SET file_hash = ? WHERE contract_id = ? AND file_hash IS NULL"
+    cursor.execute(sql, file_hash, contract_id)
+    return cursor.rowcount > 0
+
+
 def insert_contract(
     cursor,
     *,
