@@ -69,8 +69,8 @@
   --bs-secondary-color: var(--muted);
 
   /* Charts: one fixed colour per contract type, status colours and the heatmap ramp */
-  --slot-1: #2a78d6; --slot-2: #eb6834; --slot-3: #1baf7a; --slot-4: #eda100;
-  --slot-5: #e87ba4; --slot-6: #008300; --slot-7: #898781;
+  --slot-1: #a9cdee; --slot-2: #f2c200; --slot-3: #4f5661; --slot-4: #4a90d9;
+  --slot-5: #a87900; --slot-6: #1d4e89; --slot-7: #a3a9b1;
   --lv-ok: #00703e; --lv-soon: #e0a100; --lv-expired: #b3261e;
   --grid: #e1e0d9; --axis: #c3c2b7;
   --hm-0: #f1f4ee; --hm-1: #dcebc5; --hm-2: #b3d38a; --hm-3: #4d9a58; --hm-4: #005f2f;
@@ -93,7 +93,13 @@ strong, b { font-weight: 600; }
 .app-header {
   background: var(--brand);
   border-bottom: 4px solid var(--accent);
+  /* Stays at the top while the page scrolls. Above menus and tooltips. */
+  position: sticky;
+  top: 0;
+  z-index: 1020;
 }
+/* So a focused or linked-to item is not hidden behind the bar. */
+html { scroll-padding-top: 6rem; }
 .app-header-inner {
   display: flex;
   flex-wrap: wrap;
@@ -875,13 +881,16 @@ a.stat-link:hover .money-card { box-shadow: var(--shadow-raised); }
 .tr-step.tr-declined::after, .tr-step.tr-declined + .tr-step::before { background: var(--switch-off); }
 .tr-key { margin: 0 0 0.75rem; }
 
+/* Days at each approval stage: rows sit on the white card, not the page colour. */
+#stage-times .bar-table { --bs-table-bg: transparent; }
+
 /* Sticky bars (wide screens only: a wrapped header on a phone would be too tall) */
 .pending-count {
   display: inline-block; min-width: 1.9rem; text-align: center; margin-left: 0.4rem; padding: 0 0.55rem;
   border-radius: var(--radius-pill); background: var(--tint-strong); color: var(--brand); font-size: 1.1rem;
 }
 @media (min-width: 992px) {
-  :root { --header-h: 4.2rem; }
+  :root { --header-h: 4.75rem; }
   .app-header { position: sticky; top: 0; z-index: 1030; }
   .pending-head {
     position: sticky; top: var(--header-h); z-index: 1020;
