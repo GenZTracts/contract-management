@@ -216,3 +216,39 @@ async def change_owner(request: Request, contract_id: int):
         )
     done = "owner" if result == "updated" else "same"
     return RedirectResponse(f"/contracts/{contract_id}?done={done}", status_code=303)
+
+
+# What the Contracts page says after an approve or reject. Plain words, no markup.
+DECISION_NOTES = {
+    "approved": "The contract was approved.",
+    "rejected": "The contract was rejected and the reason was saved.",
+}
+DECISION_ERRORS = {
+    "reason": "Give a reason to reject a contract. Nothing was changed.",
+    "stale": "That contract changed or was already decided. Nothing was changed.",
+}
+
+
+@router.post("/contracts/{contract_id}/decision")
+async def decide(request: Request, contract_id: int):
+    """Approve or reject a Draft contract from the Contracts page."""
+    user = current_user(request)
+    if user is None:
+        return RedirectResponse("/login", status_code=303)
+    form = await read_form(request)
+    if not can(user, "approve"):
+        raise HTTPException(status_code=403, detail="Your role may not approve contracts.")
+    if form.get("decision") not in ("approve", "reject"):
+        raise HTTPException(status_code=400, detail="Choose approve or reject.")
+    approve = form["decision"] == "approve"
+    reason = form.get("reason", "").replace("\r\n", "\n").strip()
+    if not approve and not 1 <= len(reason) <= 500:
+        return RedirectResponse("/contracts?problem=reason", status_code=303)
+    result = store.decide_contract(user, contract_id, _version(form), approve, reason)
+    if result == "missing":
+        raise HTTPException(status_code=404)
+    if result == "forbidden":
+        raise HTTPException(status_code=403, detail="You may not decide this contract.")
+    if result == "stale":
+        return RedirectResponse("/contracts?problem=stale", status_code=303)
+    return RedirectResponse(f"/contracts?done={result}", status_code=303)

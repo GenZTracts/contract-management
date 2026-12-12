@@ -83,25 +83,41 @@ async def _read_upload(request: Request) -> tuple[dict | None, str, int]:
         return too_big
     if not data.startswith(b"%PDF-"):
         return None, "That file is not a PDF.", 400
+    # The same file is refused by its SHA-256, never by its name, and before the slow
+    # work of reading it.
+    digest = hashlib.sha256(data).hexdigest()
+    if store.file_in_use(digest) or store.pdf_in_use(_pdf_path(digest)):
+        return None, "That file has already been uploaded.", 409
     try:
-        text = await run_in_threadpool(contract_reader.pdf_text, data)
+        text, scanned = await run_in_threadpool(contract_reader.read_pdf, data)
     except Exception:  # any damaged or locked file
         log.warning("Could not read an uploaded PDF", exc_info=True)
         return None, "That PDF could not be opened. It may be damaged or locked.", 400
-
-    digest = hashlib.sha256(data).hexdigest()
-    if store.pdf_in_use(_pdf_path(digest)):
-        return None, "That file has already been uploaded.", 409
     _keep(data, _folder() / _pdf_path(digest))
 
     found = contract_reader.read_fields(text)
+
+    def shown(name: str) -> str:
+        value = found[name]
+        return "" if value is None else str(value)
+
     review = {
         "file": digest,
-        "scanned": len(text) < 30,
-        "vendor": found["vendor"] or "",
-        "start_date": found["start_date"].isoformat() if found["start_date"] else "",
-        "end_date": found["end_date"].isoformat() if found["end_date"] else "",
+        "scanned": scanned,
+        "text_found": bool(text),
+        "nothing_read": all(v is None for v in found.values()),
+        "vendor": shown("vendor"),
+        "title": shown("title"),
+        "contract_type": shown("contract_type"),
+        "services": shown("services"),
+        "department": shown("department"),
+        "start_date": shown("start_date"),
+        "end_date": shown("end_date"),
         "value": "" if found["value"] is None else f"{found['value']:.2f}",
+        "value_note": found["value_note"] or "",
+        "notice_period_days": shown("notice_period_days"),
+        "auto_renew": "1" if found["auto_renew"] else "",
+        "renewal_not_stated": found["auto_renew"] is None,
     }
     return review, "", 200
 
@@ -168,6 +184,10 @@ async def upload_new(request: Request):
     review, problem, status_code = await _read_upload(request)
     if problem:
         return _new_page(request, user, errors=[problem], status_code=status_code)
+    # Pre-select the department the contract names, only if this person may add to it.
+    review["department_id"] = store.department_for(
+        user, list_departments(), review.pop("department")
+    )
     return _new_page(request, user, review=review)
 
 
@@ -192,14 +212,16 @@ async def save_new(request: Request):
         errors.append("Choose a department.")
 
     def again(messages: list[str], status_code: int):
-        review = {**form, "file": digest, "scanned": False}
+        review = {**form, "file": digest}
         return _new_page(
             request, user, review=review, errors=messages, status_code=status_code
         )
 
     if errors:
         return again(errors, 400)
-    contract_id = store.add_contract(user, department_id, values, _pdf_path(digest))
+    contract_id = store.add_contract(
+        user, department_id, values, _pdf_path(digest), digest
+    )
     if contract_id is None:
         return again(["That file has already been uploaded."], 409)
     return RedirectResponse(f"/contracts/{contract_id}?done=added", status_code=303)

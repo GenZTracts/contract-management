@@ -81,6 +81,13 @@ def fake_db(monkeypatch):
         state["paths"].add(kw["pdf_path"])
         state["inserted"].append(kw)
 
+    state["backfilled"] = []
+    monkeypatch.setattr(
+        q,
+        "set_file_hash_if_missing",
+        lambda c, path, digest: state["backfilled"].append((path, digest)),
+    )
+
     monkeypatch.setattr(q, "insert_contract", fake_insert)
     return state
 
@@ -109,3 +116,18 @@ def test_load_rolls_back_on_failure(fake_db, monkeypatch):
         loader.load(conn, loader.read_rows())
     assert conn.rolled_back
     assert not conn.committed
+
+
+def test_every_sample_row_carries_the_sha256_of_its_pdf():
+    import hashlib
+
+    for row in loader.read_rows():
+        pdf = loader.CSV_PATH.parent / row["pdf_path"]
+        assert row["file_hash"] == hashlib.sha256(pdf.read_bytes()).hexdigest()
+
+
+def test_a_second_run_fills_in_the_hash_of_rows_loaded_without_one(fake_db):
+    rows = loader.read_rows()
+    loader.load(FakeConn(), rows)
+    loader.load(FakeConn(), rows)
+    assert len(fake_db["backfilled"]) == 20

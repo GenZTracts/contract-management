@@ -7,6 +7,7 @@ Synthetic data only. All SQL lives in db/queries.py.
 """
 
 import csv
+import hashlib
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -42,7 +43,13 @@ def convert_row(row: dict) -> dict:
         "notice_period_days": int(notice) if notice else None,
         "value": Decimal(row["value"]),
         "pdf_path": row["filename"],
+        "file_hash": file_hash(CSV_PATH.parent / row["filename"]),
     }
+
+
+def file_hash(path: Path) -> str | None:
+    """The SHA-256 of a sample PDF, or None if the file is not there."""
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
 
 
 def read_rows(path: Path = CSV_PATH) -> list[dict]:
@@ -63,6 +70,10 @@ def load(conn, rows: list[dict]) -> tuple[int, int]:
                 cursor, row["department"]
             )
             if queries.contract_exists_by_pdf_path(cursor, row["pdf_path"]):
+                if row["file_hash"]:  # rows loaded before file hashes existed
+                    queries.set_file_hash_if_missing(
+                        cursor, row["pdf_path"], row["file_hash"]
+                    )
                 skipped += 1
                 continue
             values = {k: v for k, v in row.items() if k != "department"}

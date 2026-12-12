@@ -59,6 +59,19 @@ uvicorn app.main:app --reload
 ```
 Open http://127.0.0.1:8000 and sign in. Pages show a warning if the database cannot be reached.
 
+## Reading scanned PDFs (OCR)
+
+A text PDF is read directly. A scanned PDF is drawn to images and read with Tesseract,
+which runs on the server itself (no outside service). Install it once:
+
+- Windows: install Tesseract (for example `winget install UB-Mannheim.TesseractOCR`). It is found
+  in `C:\Program Files\Tesseract-OCR`, on the PATH, or at `TESSERACT_CMD` in `.env`.
+- Linux: `apt install tesseract-ocr`.
+
+Without Tesseract the app still works; a scanned PDF just opens with empty fields to type in.
+The same file is never added twice: uploads are compared by their SHA-256, not their name
+(migration `042_contract_file_hash.sql`).
+
 ## Test and lint
 
 ```

@@ -17,6 +17,7 @@ from app import access, auth, contracts, password_reset, site_links, uploads  # 
 from app.auth import current_user
 from app.dashboard import build_dashboard as build_role_dashboard
 from app.compliance import build_compliance
+from app import contracts as contract_pages
 from app.fake_workflow import COMPLIANCE_FIGURES, add_samples  # TEMPORARY
 from app.home_summary import build_summary
 from app.stats_view import build_stats
@@ -24,6 +25,7 @@ from app.templating import render
 from db.queries import (
     ACTIONS,
     can,
+    decision_blocked,
     get_contract,
     get_contracts,
     get_first_department,
@@ -755,6 +757,14 @@ def show_tab(request: Request, tab: str):
 
     if tab == "contracts":
         asked = request.query_params
+        context["message"] = contract_pages.DECISION_NOTES.get(asked.get("done", ""), "")
+        context["problem"] = contract_pages.DECISION_ERRORS.get(asked.get("problem", ""), "")
+        for c in context["contracts"]:
+            # The approve / reject buttons show only when the rules allow this person.
+            c["can_decide"] = (
+                decision_blocked(user, c["status"], c["uploaded_by"], c["department"])
+                is None
+            )
         filters = {
             "q": asked.get("q", "").strip()[:100],
             # One or more departments: ?department=A&department=B
