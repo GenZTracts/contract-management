@@ -34,13 +34,13 @@ def tesseract_command() -> str | None:
     return WINDOWS_DEFAULT if Path(WINDOWS_DEFAULT).is_file() else None
 
 
-def ocr_text(data: bytes) -> str:
-    """All the text found on the pages of a scanned PDF as one line, or "" when OCR is
-    not available or finds nothing. Never raises for a page it cannot read."""
+def ocr_pages(data: bytes) -> list[list[str]]:
+    """The lines of text found on each page of a scanned PDF; [] when OCR is not
+    available or finds nothing. Never raises for a page it cannot read."""
     command = tesseract_command()
     if command is None:
         log.warning("Tesseract is not installed; a scanned PDF cannot be read.")
-        return ""
+        return []
     pages: list[str] = []
     pdf = pypdfium2.PdfDocument(data)
     try:
@@ -64,4 +64,10 @@ def ocr_text(data: bytes) -> str:
                 pages.append(done.stdout)
     finally:
         pdf.close()
-    return " ".join(" ".join(pages).split())
+    return [[" ".join(line.split()) for line in page.splitlines() if line.strip()] for page in pages]
+
+
+def ocr_text(data: bytes) -> str:
+    """All the text found on a scanned PDF: one line of the page per line, and a form
+    feed between pages. "" when OCR is not available or finds nothing."""
+    return "\f".join("\n".join(page) for page in ocr_pages(data))
