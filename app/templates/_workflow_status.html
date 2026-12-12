@@ -1,36 +1,47 @@
 {# Pizza tracker for one pending contract (see app/workflow.py).
-   Done = green, in progress = amber, not started = red. In a parallel step every
-   reviewer who has not answered is amber. Hover a step for its state. #}
+   Done = green, in progress = corn yellow, not started = red, declined = solid red,
+   cancelled = grey. Hover a step for its state.
+
+   Open/closed is plain HTML + CSS, no JavaScript. Each contract has one hidden checkbox
+   per "round" (0..12). The [+] button moves the whole list to the next round, whose
+   checkboxes are all fresh, so every tracker opens whatever was opened or closed by
+   hand before. The [-] button is a form reset, which clears every box and returns to
+   round 0 (all closed). In round 0 a checked box means "open by hand"; in later rounds
+   a checked box means "closed by hand". The CSS for this is at the end of app.css. #}
 <div class="wf-wrap">
-<div class="wf-head wf-{{ w.tone }}">
-  <strong>{{ w.status }}</strong>
-  <small>{{ w.workflow }} &middot; workflow {{ w.stage }}</small>
-</div>
-<details class="wf"{% if expand_all %} open{% endif %}>
-  {# Only this arrow opens and closes the tracker; the text beside it is not a button. #}
-  <summary class="wf-toggle" aria-label="Show or hide progress: {{ w.headline }}"></summary>
-  <div class="tracker-wrap">
-    <ol class="tracker" aria-label="{{ w.workflow }} progress">
-      {% for step in w.steps %}
-      {% set label = {"done": "Complete", "current": "In progress", "declined": "Declined", "cancelled": "Cancelled"}.get(step.state, "Not started") %}
-      <li class="tr-step tr-{{ step.state }}{% if step.members %} tr-parallel{% endif %}"
-          title="{{ step.label }}: {{ label }}"{% if step.members %} style="flex-grow: {{ step.members|length }}"{% endif %}>
-        <span class="tr-node" aria-hidden="true"></span>
-        <span class="tr-label">{{ step.label }}<span class="visually-hidden"> ({{ label }})</span></span>
-        {% if step.detail %}<small class="tr-detail">{{ step.detail }}</small>{% endif %}
-        {% if step.members %}
-        <ul class="tr-members">
-          {% for m in step.members %}
-          {% set ms = step.state if step.state in ("waiting", "cancelled") else m.state %}
-          {% set mlabel = {"approved": "Complete", "pending": "In progress", "declined": "Declined", "cancelled": "Cancelled"}.get(ms, "Not started") %}
-          <li class="tr-member tr-m-{{ ms }}" title="{{ m.label }}: {{ mlabel }}">{{ m.label }}</li>
-          {% endfor %}
-        </ul>
-        {% endif %}
-      </li>
-      {% endfor %}
-    </ol>
+  <div class="wf-head wf-{{ w.tone }}">
+    <strong>{{ w.status }}</strong>
+    <small>{{ w.workflow }} &middot; workflow {{ w.stage }}</small>
   </div>
-  {% if w.outcome %}<p class="wf-outcome">{{ w.outcome }}</p>{% endif %}
-</details>
+  <div class="wf-switches">
+    {% for k in range(0, 13) %}
+    <input type="checkbox" class="wf-x wf-x{{ k }}" id="wf-x{{ k }}-{{ uid }}" autocomplete="off">
+    <label class="wf-toggle wf-lab{{ k }}" for="wf-x{{ k }}-{{ uid }}"><span class="visually-hidden">Show or hide progress: {{ w.headline }}</span></label>
+    {% endfor %}
+  </div>
+  <div class="tr-body">
+    <div class="tracker-wrap">
+      <ol class="tracker" aria-label="{{ w.workflow }} progress">
+        {% for step in w.steps %}
+        {% set label = {"done": "Complete", "current": "In progress", "declined": "Declined", "cancelled": "Cancelled"}.get(step.state, "Not started") %}
+        <li class="tr-step tr-{{ step.state }}{% if step.members %} tr-parallel{% endif %}"
+            title="{{ step.label }}: {{ label }}"{% if step.members %} style="flex-grow: {{ step.members|length }}"{% endif %}>
+          <span class="tr-node" aria-hidden="true"></span>
+          <span class="tr-label">{{ step.label }}<span class="visually-hidden"> ({{ label }})</span></span>
+          {% if step.detail %}<small class="tr-detail">{{ step.detail }}</small>{% endif %}
+          {% if step.members %}
+          <ul class="tr-members">
+            {% for m in step.members %}
+            {% set ms = step.state if step.state in ("waiting", "cancelled") else m.state %}
+            {% set mlabel = {"approved": "Complete", "pending": "In progress", "declined": "Declined", "cancelled": "Cancelled"}.get(ms, "Not started") %}
+            <li class="tr-member tr-m-{{ ms }}" title="{{ m.label }}: {{ mlabel }}">{{ m.label }}</li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+    </div>
+    {% if w.outcome %}<p class="wf-outcome">{{ w.outcome }}</p>{% endif %}
+  </div>
 </div>

@@ -41,7 +41,7 @@
   --bad-bg: #fbe3e1;      --bad-text: #8a1f1f;    --bad-line: #b3261e;
   --amber-text: #6b4e00;
   --corn: #fbec5d;  --corn-line: #bfa100;  --corn-text: #4a3d00;  /* in progress */
-  --expired-bg: #ffdf9e;  --expired-text: #5c3a00;  --expired-line: #b36b00;  /* amber, deeper than Coming due */
+  --expired-bg: #fbe3e1;  --expired-text: #8a1f1f;  --expired-line: #b3261e;  /* Expired is red everywhere */
   --info-bg: #e5eef8;     --info-text: #1d4f8c;   --info-line: #2f6db3;
 
   /* Shape and depth */
@@ -71,7 +71,7 @@
   /* Charts: one fixed colour per contract type, status colours and the heatmap ramp */
   --slot-1: #2a78d6; --slot-2: #eb6834; --slot-3: #1baf7a; --slot-4: #eda100;
   --slot-5: #e87ba4; --slot-6: #008300; --slot-7: #898781;
-  --lv-ok: #00703e; --lv-soon: #e0a100; --lv-expired: #b36b00;
+  --lv-ok: #00703e; --lv-soon: #e0a100; --lv-expired: #b3261e;
   --grid: #e1e0d9; --axis: #c3c2b7;
   --hm-0: #f1f4ee; --hm-1: #dcebc5; --hm-2: #b3d38a; --hm-3: #4d9a58; --hm-4: #005f2f;
 }
@@ -772,15 +772,6 @@ a.stat-link:hover .money-card { box-shadow: var(--shadow-raised); }
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.75rem;
 }
 /* The arrow is the whole summary: a small square on the left of the status text. */
-.wf-toggle {
-  display: flex; align-items: center; justify-content: center; list-style: none; cursor: pointer;
-  width: 1.9rem; height: 1.9rem; margin-bottom: 0.6rem; border-radius: var(--radius-sm);
-  border: 1px solid var(--border); background: var(--surface); color: var(--brand);
-}
-.wf-toggle::-webkit-details-marker { display: none; }
-.wf-toggle::before { content: "\25B8"; font-size: 1rem; }
-.wf[open] > .wf-toggle::before { content: "\25BE"; }
-.wf-toggle:hover { background: var(--tint-strong); border-color: var(--brand); }
 .wf-head small { color: var(--muted); }
 .wf-declined > strong { color: var(--bad-text); }
 .wf-review > strong { color: var(--corn-text); }
@@ -822,7 +813,8 @@ a.stat-link:hover .money-card { box-shadow: var(--shadow-raised); }
   100% { box-shadow: 0 0 0 0.6rem transparent; }
 }
 @media (prefers-reduced-motion: reduce) { .tr-current .tr-node { animation: none; } }
-.tr-label { font-weight: 600; display: block; }
+.tr-label { font-weight: 700; display: block; }  /* the task */
+.tr-detail { font-weight: 400; }  /* who does it */
 .tr-detail { display: block; color: var(--muted); }
 .tr-members {
   list-style: none; margin: 0.35rem 0 0; padding: 0.35rem; display: flex; flex-direction: row; gap: 4px;
@@ -905,23 +897,129 @@ a.stat-link:hover .money-card { box-shadow: var(--shadow-raised); }
 .pending-head .btn-sm { font-size: calc(0.875rem + 1pt); }
 .pending-head .tr-key { font-size: calc(0.75rem + 1pt); }
 .pending-head .tr-dot { width: calc(0.7rem + 1pt); height: calc(0.7rem + 1pt); }
-/* The usual [ + | - ] control: two small square boxes side by side, neutral grey, plain glyphs. */
-.expand-control { display: inline-flex; gap: 0; flex: none; }
-.expand-control .expand-toggle {
-  --bs-btn-padding-x: 0; --bs-btn-padding-y: 0; --bs-btn-border-radius: 0;
-  width: 1.75rem; height: 1.75rem; padding: 0; margin: 0; display: inline-flex; align-items: center; justify-content: center;
-  font-family: Arial, Helvetica, sans-serif; font-size: 1.15rem; font-weight: 400; line-height: 1;
-  color: var(--text); background: var(--surface); border: 1px solid var(--switch-off); border-radius: 0;
-  text-decoration: none;
-}
-.expand-control .expand-toggle + .expand-toggle { margin-left: -1px; }
-.expand-control .expand-toggle:first-child { border-radius: 3px 0 0 3px; }
-.expand-control .expand-toggle:last-child { border-radius: 0 3px 3px 0; }
-.expand-control .expand-toggle:hover { background: var(--border-soft); color: var(--text); border-color: var(--switch-off); }
-.expand-control .expand-toggle.active { background: var(--border); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25); }
 .tr-dot.tr-declined { background: var(--bad-line); border-color: var(--bad-text); }
 .tr-dot.tr-cancelled { background: var(--border-soft); border-color: var(--switch-off); }
 
 /* Approve / reject on the Contracts page */
 .contracts-table td.decision { min-width: 14rem; white-space: nowrap; }
 .contracts-table td.decision form { margin: 0; }
+
+/* ---- Tracker open/closed with no JavaScript and no page reload (see _workflow_status.html) ----
+   Round 0: a checked box = opened by hand. Round k>=1 ([+] pressed k times): a checked box =
+   closed by hand. [-] is a form reset: every box back to unchecked, round 0, all closed. */
+.pending-form { display: block; }
+.wf-toggle {
+  display: none; align-items: center; justify-content: center; cursor: pointer;
+  width: 1.9rem; height: 1.9rem; margin-bottom: 0.6rem; border-radius: var(--radius-sm);
+  border: 1px solid var(--border); background: var(--surface); color: var(--brand);
+}
+.wf-toggle:hover { background: var(--tint-strong); border-color: var(--brand); }
+.wf-toggle::before { font-size: 1rem; }
+.wf-x, .pp { display: none; }
+.wf-x:focus-visible + .wf-toggle, .pp:focus-visible + .plus { outline: 3px solid var(--accent); outline-offset: 2px; }
+.tr-body { display: none; }
+
+.pending-form:not(:has(.pp1:checked)) .wf-lab0 { display: flex; }
+.pending-form:not(:has(.pp1:checked)) .wf-x0 { position: absolute; display: block; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.wf-lab0::before { content: "\25B8"; }
+.wf-x0:checked + .wf-lab0::before { content: "\25BE"; }
+.pending-form:not(:has(.pp1:checked)) .pending-item:has(.wf-x0:checked) .tr-body { display: block; }
+.pending-form:has(.pp1:checked):not(:has(.pp2:checked)) .wf-lab1 { display: flex; }
+.pending-form:has(.pp1:checked):not(:has(.pp2:checked)) .wf-x1 { position: absolute; display: block; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.wf-lab1::before { content: "\25BE"; }
+.wf-x1:checked + .wf-lab1::before { content: "\25B8"; }
+.pending-form:has(.pp1:checked):not(:has(.pp2:checked)) .pending-item:not(:has(.wf-x1:checked)) .tr-body { display: block; }
+.pending-form:has(.pp2:checked):not(:has(.pp3:checked)) .wf-lab2 { display: flex; }
+.pending-form:has(.pp2:checked):not(:has(.pp3:checked)) .wf-x2 { position: absolute; display: block; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.wf-lab2::before { content: "\25BE"; }
+.wf-x2:checked + .wf-lab2::before { content: "\25B8"; }
+.pending-form:has(.pp2:checked):not(:has(.pp3:checked)) .pending-item:not(:has(.wf-x2:checked)) .tr-body { display: block; }
+.pending-form:has(.pp3:checked):not(:has(.pp4:checked)) .wf-lab3 { display: flex; }
+.pending-form:has(.pp3:checked):not(:has(.pp4:checked)) .wf-x3 { position: absolute; display: block; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.wf-lab3::before { content: "\25BE"; }
+.wf-x3:checked + .wf-lab3::before { content: "\25B8"; }
+.pending-form:has(.pp3:checked):not(:has(.pp4:checked)) .pending-item:not(:has(.wf-x3:checked)) .tr-body { display: block; }
+.pending-form:has(.pp4:checked):not(:has(.pp5:checked)) .wf-lab4 { display: flex; }
+.pending-form:has(.pp4:checked):not(:has(.pp5:checked)) .wf-x4 { position: absolute; display: block; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.wf-lab4::before { content: "\25BE"; }
+.wf-x4:checked + .wf-lab4::before { content: "\25B8"; }
+.pending-form:has(.pp4:checked):not(:has(.pp5:checked)) .pending-item:not(:has(.wf-x4:checked)) .tr-body { display: block; }
+.pending-form:has(.pp5:checked):not(:has(.pp6:checked)) .wf-lab5 { display: flex; }
+.pending-form:has(.pp5:checked):not(:has(.pp6:checked)) .wf-x5 { position: absolute; display: block; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.wf-lab5::before { content: "\25BE"; }
+.wf-x5:checked + .wf-lab5::before { content: "\25B8"; }
+.pending-form:has(.pp5:checked):not(:has(.pp6:checked)) .pending-item:not(:has(.wf-x5:checked)) .tr-body { display: block; }
+.pending-form:has(.pp6:checked):not(:has(.pp7:checked)) .wf-lab6 { display: flex; }
+.pending-form:has(.pp6:checked):not(:has(.pp7:checked)) .wf-x6 { position: absolute; display: block; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.wf-lab6::before { content: "\25BE"; }
+.wf-x6:checked + .wf-lab6::before { content: "\25B8"; }
+.pending-form:has(.pp6:checked):not(:has(.pp7:checked)) .pending-item:not(:has(.wf-x6:checked)) .tr-body { display: block; }
+.pending-form:has(.pp7:checked):not(:has(.pp8:checked)) .wf-lab7 { display: flex; }
+.pending-form:has(.pp7:checked):not(:has(.pp8:checked)) .wf-x7 { position: absolute; display: block; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.wf-lab7::before { content: "\25BE"; }
+.wf-x7:checked + .wf-lab7::before { content: "\25B8"; }
+.pending-form:has(.pp7:checked):not(:has(.pp8:checked)) .pending-item:not(:has(.wf-x7:checked)) .tr-body { display: block; }
+.pending-form:has(.pp8:checked):not(:has(.pp9:checked)) .wf-lab8 { display: flex; }
+.pending-form:has(.pp8:checked):not(:has(.pp9:checked)) .wf-x8 { position: absolute; display: block; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.wf-lab8::before { content: "\25BE"; }
+.wf-x8:checked + .wf-lab8::before { content: "\25B8"; }
+.pending-form:has(.pp8:checked):not(:has(.pp9:checked)) .pending-item:not(:has(.wf-x8:checked)) .tr-body { display: block; }
+.pending-form:has(.pp9:checked):not(:has(.pp10:checked)) .wf-lab9 { display: flex; }
+.pending-form:has(.pp9:checked):not(:has(.pp10:checked)) .wf-x9 { position: absolute; display: block; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.wf-lab9::before { content: "\25BE"; }
+.wf-x9:checked + .wf-lab9::before { content: "\25B8"; }
+.pending-form:has(.pp9:checked):not(:has(.pp10:checked)) .pending-item:not(:has(.wf-x9:checked)) .tr-body { display: block; }
+.pending-form:has(.pp10:checked):not(:has(.pp11:checked)) .wf-lab10 { display: flex; }
+.pending-form:has(.pp10:checked):not(:has(.pp11:checked)) .wf-x10 { position: absolute; display: block; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.wf-lab10::before { content: "\25BE"; }
+.wf-x10:checked + .wf-lab10::before { content: "\25B8"; }
+.pending-form:has(.pp10:checked):not(:has(.pp11:checked)) .pending-item:not(:has(.wf-x10:checked)) .tr-body { display: block; }
+.pending-form:has(.pp11:checked):not(:has(.pp12:checked)) .wf-lab11 { display: flex; }
+.pending-form:has(.pp11:checked):not(:has(.pp12:checked)) .wf-x11 { position: absolute; display: block; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.wf-lab11::before { content: "\25BE"; }
+.wf-x11:checked + .wf-lab11::before { content: "\25B8"; }
+.pending-form:has(.pp11:checked):not(:has(.pp12:checked)) .pending-item:not(:has(.wf-x11:checked)) .tr-body { display: block; }
+.pending-form:has(.pp12:checked) .wf-lab12 { display: flex; }
+.pending-form:has(.pp12:checked) .wf-x12 { position: absolute; display: block; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.wf-lab12::before { content: "\25BE"; }
+.wf-x12:checked + .wf-lab12::before { content: "\25B8"; }
+.pending-form:has(.pp12:checked) .pending-item:not(:has(.wf-x12:checked)) .tr-body { display: block; }
+.pending-form:not(:has(.pp1:checked)) .plus1 { display: inline-flex; }
+.pending-form:not(:has(.pp1:checked)) .pp1 { position: absolute; display: block; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.pending-form:has(.pp1:checked):not(:has(.pp2:checked)) .plus2 { display: inline-flex; }
+.pending-form:has(.pp1:checked):not(:has(.pp2:checked)) .pp2 { position: absolute; display: block; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.pending-form:has(.pp2:checked):not(:has(.pp3:checked)) .plus3 { display: inline-flex; }
+.pending-form:has(.pp2:checked):not(:has(.pp3:checked)) .pp3 { position: absolute; display: block; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.pending-form:has(.pp3:checked):not(:has(.pp4:checked)) .plus4 { display: inline-flex; }
+.pending-form:has(.pp3:checked):not(:has(.pp4:checked)) .pp4 { position: absolute; display: block; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.pending-form:has(.pp4:checked):not(:has(.pp5:checked)) .plus5 { display: inline-flex; }
+.pending-form:has(.pp4:checked):not(:has(.pp5:checked)) .pp5 { position: absolute; display: block; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.pending-form:has(.pp5:checked):not(:has(.pp6:checked)) .plus6 { display: inline-flex; }
+.pending-form:has(.pp5:checked):not(:has(.pp6:checked)) .pp6 { position: absolute; display: block; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.pending-form:has(.pp6:checked):not(:has(.pp7:checked)) .plus7 { display: inline-flex; }
+.pending-form:has(.pp6:checked):not(:has(.pp7:checked)) .pp7 { position: absolute; display: block; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.pending-form:has(.pp7:checked):not(:has(.pp8:checked)) .plus8 { display: inline-flex; }
+.pending-form:has(.pp7:checked):not(:has(.pp8:checked)) .pp8 { position: absolute; display: block; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.pending-form:has(.pp8:checked):not(:has(.pp9:checked)) .plus9 { display: inline-flex; }
+.pending-form:has(.pp8:checked):not(:has(.pp9:checked)) .pp9 { position: absolute; display: block; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.pending-form:has(.pp9:checked):not(:has(.pp10:checked)) .plus10 { display: inline-flex; }
+.pending-form:has(.pp9:checked):not(:has(.pp10:checked)) .pp10 { position: absolute; display: block; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.pending-form:has(.pp10:checked):not(:has(.pp11:checked)) .plus11 { display: inline-flex; }
+.pending-form:has(.pp10:checked):not(:has(.pp11:checked)) .pp11 { position: absolute; display: block; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.pending-form:has(.pp11:checked):not(:has(.pp12:checked)) .plus12 { display: inline-flex; }
+.pending-form:has(.pp11:checked):not(:has(.pp12:checked)) .pp12 { position: absolute; display: block; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.pending-form:has(.pp12:checked) .plus-end { display: inline-flex; opacity: 0.45; cursor: not-allowed; }
+
+/* The usual [ + | - ] control: two small square boxes side by side, neutral grey, plain glyphs. */
+.expand-control { display: inline-flex; flex: none; }
+.expand-toggle {
+  display: none; width: 1.75rem; height: 1.75rem; padding: 0; margin: 0; align-items: center; justify-content: center;
+  font-family: Arial, Helvetica, sans-serif; font-size: 1.15rem; font-weight: 400; line-height: 1;
+  color: var(--text); background: var(--surface); border: 1px solid var(--switch-off); border-radius: 0;
+  cursor: pointer; text-decoration: none;
+}
+.expand-toggle.minus { display: inline-flex; margin-left: -1px; border-radius: 0 3px 3px 0; }
+.expand-toggle.plus, .expand-toggle.plus-end { border-radius: 3px 0 0 3px; }
+.expand-toggle:hover { background: var(--border-soft); }
+.expand-toggle:active { background: var(--border); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25); }
+

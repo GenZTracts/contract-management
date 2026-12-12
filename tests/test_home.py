@@ -499,7 +499,7 @@ def test_select_all_only_ticks_the_boxes(detailed, monkeypatch):
 
 def test_pending_contracts_show_their_workflow_status(detailed, monkeypatch):
     page = open_page(monkeypatch, CONTRACT_ADMIN, "/")
-    assert "In progress: Department VP review" in page and "Sample" in page
+    assert "In progress: Review (Department VP)" in page and "Sample" in page
     assert "Declined by Department VP" in page and "The requestor was notified." in page
     assert "Waiting on IT, Budget / finance" in page
     assert "Pre-contract approval" in page and "Contract workflow" in page
@@ -734,12 +734,15 @@ def test_home_shows_the_compliance_and_risk_tiles(detailed, monkeypatch):
     assert "risk-tile risk-good" in page and "risk-tile risk-bad" in page
 
 
-def test_expand_all_opens_every_tracker_and_collapse_all_closes_them(detailed, monkeypatch):
-    closed = open_page(monkeypatch, CONTRACT_ADMIN, "/")
-    assert "Expand all" in closed and 'class="wf" open' not in closed
-    opened = open_page(monkeypatch, CONTRACT_ADMIN, "/?expand=all")
-    assert "Collapse all" in opened and opened.count('class="wf" open') >= 5
-    assert "&#9656;" not in closed  # no arrow drawn on the row
+def test_expand_and_collapse_all_need_no_reload(detailed, monkeypatch):
+    page = open_page(monkeypatch, CONTRACT_ADMIN, "/")
+    # [-] is a form reset and [+] is a label for a hidden checkbox: no links, no reload,
+    # so the page never jumps.
+    assert 'type="reset"' in page and 'aria-label="Collapse all"' in page
+    assert 'for="pp1"' in page and "expand=all" not in page
+    # every tracker has its own round-0 box, so each can still be opened by hand
+    assert page.count('id="wf-x0-') >= 5
+    assert "<details" not in page.split('id="pending-approval"')[1].split("</section>")[0]
 
 
 def test_home_totals_count_approved_contracts_only():
