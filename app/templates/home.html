@@ -81,9 +81,9 @@
 
   <section class="row g-3 mb-4" aria-label="Contracts at a glance">
     {{ stat_card("All contracts", s.total, s.total_value ~ " in total value", "", link('/contracts', department=selected_departments)) }}
-    {{ stat_card("Expired", s.status_counts["Expired"], s.status_values["Expired"] ~ " ended before today", "stat-expired", link('/contracts', status='expired', department=selected_departments)) }}
-    {{ stat_card("Coming due", s.status_counts["Coming due"], s.status_values["Coming due"] ~ " ends within 30 days", "stat-due", link('/contracts', status='soon', department=selected_departments)) }}
     {{ stat_card("Active", s.status_counts["Active"], s.status_values["Active"] ~ " ends later than that", "stat-active", link('/contracts', status='ok', department=selected_departments)) }}
+    {{ stat_card("Coming due", s.status_counts["Coming due"], s.status_values["Coming due"] ~ " ends within 30 days", "stat-due", link('/contracts', status='soon', department=selected_departments)) }}
+    {{ stat_card("Expired", s.status_counts["Expired"], s.status_values["Expired"] ~ " ended before today", "stat-expired", link('/contracts', status='expired', department=selected_departments)) }}
   </section>
 
   <section class="mb-4" aria-labelledby="risk-title">
@@ -105,18 +105,18 @@
   <section class="row g-3">
     <div class="col-12">
       <div class="card app-card h-100" id="pending-approval">
-        <div class="card-body">
+        <form class="card-body pending-form" autocomplete="off">
           <div class="pending-head">
             <div class="d-flex align-items-baseline justify-content-between gap-3">
               <h2 class="section-title mb-0">Pending approval <span class="pending-count">{{ s.pending.count }}</span></h2>
               {% if s.pending.rows %}
-              <span class="btn-group expand-control" role="group" aria-label="Expand or collapse all">
-                <a class="btn btn-outline-primary btn-sm expand-toggle{% if expand_all %} active{% endif %}"
-                   href="{{ link('/', department=selected_departments, expand='all') }}#pending-approval"
-                   title="Expand all" aria-label="Expand all"{% if expand_all %} aria-pressed="true"{% endif %}>+</a>
-                <a class="btn btn-outline-primary btn-sm expand-toggle{% if not expand_all %} active{% endif %}"
-                   href="{{ link('/', department=selected_departments) }}#pending-approval"
-                   title="Collapse all" aria-label="Collapse all"{% if not expand_all %} aria-pressed="true"{% endif %}>&minus;</a>
+              <span class="expand-control" role="group" aria-label="Expand or collapse all">
+                {% for k in range(1, 13) %}
+                <input type="checkbox" class="pp pp{{ k }}" id="pp{{ k }}" autocomplete="off">
+                <label class="expand-toggle plus plus{{ k }}" for="pp{{ k }}" title="Expand all"><span class="visually-hidden">Expand all</span><span aria-hidden="true">+</span></label>
+                {% endfor %}
+                <span class="expand-toggle plus plus-end" title="Press &minus; first, then +" aria-hidden="true">+</span>
+                <button type="reset" class="expand-toggle minus" title="Collapse all" aria-label="Collapse all">&minus;</button>
               </span>
               {% endif %}
             </div>
@@ -147,7 +147,7 @@
                 </tr>
                 {% if p.workflow %}
                 <tr class="pending-tracker">
-                  <td colspan="3">{% with w = p.workflow %}{% include "_workflow_status.html" %}{% endwith %}</td>
+                  <td colspan="3">{% with w = p.workflow, uid = loop.index %}{% include "_workflow_status.html" %}{% endwith %}</td>
                 </tr>
                 {% endif %}
               </tbody>
@@ -157,7 +157,7 @@
           {% else %}
           <div class="info-panel">Nothing is waiting for approval right now.</div>
           {% endif %}
-        </div>
+        </form>
       </div>
     </div>
   </section>
