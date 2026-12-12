@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 from db.connection import get_connection
-from db.queries import _require, visibility_clause
+from db.queries import _require, decision_blocked, visibility_clause
 
 # Fields an edit may change. Department and PDF can never be changed here.
 EDITABLE = (
@@ -34,6 +34,7 @@ FIELD_LABELS = {
     "notice_period_days": "Notice period (days)",
     "value": "Value",
     "status": "Approval",
+    "rejection_reason": "Rejection reason",
     "owner": "Owner",
     "pdf_path": "Contract file",
 }
@@ -187,7 +188,7 @@ def update_contract(
         assignments = ", ".join(f"{field} = ?" for field in EDITABLE)
         sql = (
             f"UPDATE contracts SET {assignments}, status = 'Draft', "  # noqa: S608
-            "version = version + 1, updated_at = ? "
+            "rejection_reason = NULL, version = version + 1, updated_at = ? "
             "WHERE contract_id = ? AND version = ? "
             "AND contract_id IN (SELECT c.contract_id FROM contracts AS c "
             f"WHERE {visible})"
@@ -249,3 +250,50 @@ def set_owner(user: dict | None, contract_id: int, owner_user_id: int | None) ->
             [("owner", old_name, names.get(owner_user_id))],
         )
     return "updated"
+
+
+def decide_contract(
+    user: dict | None, contract_id: int, version: int, approve: bool, reason: str = ""
+) -> str:
+    """Approve or reject a Draft contract.
+
+    Returns "approved", "rejected", "stale" (it changed after the page was shown, or is
+    no longer a Draft), "forbidden" (the rules in decision_blocked say no) or "missing"
+    (does not exist or is out of scope). A rejection needs a reason. The decision and its
+    history rows are saved in one transaction.
+    """
+    _require(user, "approve")
+    reason = reason.strip()
+    if not approve and not 1 <= len(reason) <= 500:
+        raise ValueError("A rejection needs a reason of 1 to 500 characters.")
+    status = "Approved" if approve else "Rejected"
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        row = _find(cursor, user, contract_id)
+        if row is None:
+            return "missing"
+        if row.version != version:
+            return "stale"
+        if row.status != "Draft":
+            return "stale"
+        if decision_blocked(user, row.status, row.created_by, row.department):
+            return "forbidden"
+        cursor.execute(
+            "UPDATE contracts SET status = ?, rejection_reason = ?, decided_by = ?, "
+            "decided_at = ?, version = version + 1, updated_at = ? "
+            "WHERE contract_id = ? AND version = ? AND status = 'Draft'",
+            status,
+            None if approve else reason,
+            user["user_id"],
+            _now(),
+            _now(),
+            contract_id,
+            version,
+        )
+        if cursor.rowcount == 0:
+            return "stale"
+        changes = [("status", "Draft", status)]
+        if not approve:
+            changes.append(("rejection_reason", None, reason))
+        _record(cursor, contract_id, user["user_id"], changes)
+    return status.lower()

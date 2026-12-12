@@ -126,7 +126,8 @@ def db(monkeypatch):
             contract_type TEXT, services TEXT, start_date TEXT, end_date TEXT,
             auto_renew INTEGER, notice_period_days INTEGER, value TEXT,
             pdf_path TEXT, owner_user_id INTEGER, version INTEGER DEFAULT 1,
-            updated_at TEXT);
+            updated_at TEXT, rejection_reason TEXT, decided_by INTEGER,
+            decided_at TEXT, file_hash TEXT);
         CREATE TABLE contract_changes (change_id INTEGER PRIMARY KEY AUTOINCREMENT,
             contract_id INTEGER, changed_by INTEGER, changed_at TEXT, field TEXT,
             old_value TEXT, new_value TEXT);
