@@ -49,6 +49,7 @@ DETAIL_COLUMNS = (
     "notice_period_days",
     "value",
     "pdf_path",
+    "file_hash",
 )
 
 
@@ -64,6 +65,25 @@ def can(user: dict | None, action: str) -> bool:
     return action in PERMISSIONS.get(user.get("role"), ()) or (
         action in ACTIONS and action in (user.get("granted_permissions") or ())
     )
+
+
+def decision_blocked(
+    user: dict | None, status: str, uploaded_by: int | None, department: str
+) -> str | None:
+    """Why this person may not approve or reject this contract, or None if they may.
+
+    The one place the approval rules live. The Contracts page uses it to decide whether
+    to show the buttons, and the database function checks it again before saving.
+    """
+    if not can(user, "approve"):
+        return "Your role may not approve contracts."
+    if status != "Draft":
+        return "Only a Draft contract can be approved or rejected."
+    if uploaded_by is not None and uploaded_by == user.get("user_id"):
+        return "You cannot approve or reject a contract you uploaded."
+    if user["role"] == "Contract Admin" and department not in CONTRACT_ADMIN_APPROVES:
+        return "A Contract admin approves only Facilities contracts."
+    return None
 
 
 def _require(user: dict | None, action: str) -> None:
@@ -128,6 +148,10 @@ def get_contracts(user: dict | None) -> list[dict]:
             "status": r.status,
             "department": r.department,
             "loaded_by": r.loaded_by,  # who uploaded it (the Manager dashboard groups by this)
+            # Used by the approve / reject buttons. Older databases lack some columns.
+            "uploaded_by": getattr(r, "created_by", None),
+            "version": getattr(r, "version", None),
+            "rejection_reason": getattr(r, "rejection_reason", None),
             # Not every database has these columns yet.
             **{name: getattr(r, name, None) for name in DETAIL_COLUMNS},
         }
@@ -233,6 +257,39 @@ def contract_exists_by_pdf_path(cursor, pdf_path: str) -> bool:
     return cursor.execute(sql, pdf_path).fetchone() is not None
 
 
+def contract_exists_by_file_hash(cursor, file_hash: str) -> bool:
+    """True if a contract already has a PDF with this SHA-256, whatever it is named."""
+    sql = "SELECT 1 FROM contracts WHERE file_hash = ?"
+    return cursor.execute(sql, file_hash).fetchone() is not None
+
+
+def set_file_hash_if_missing(cursor, pdf_path: str, file_hash: str) -> bool:
+    """Record the hash of an existing contract's PDF. True if a row was updated."""
+    sql = "UPDATE contracts SET file_hash = ? WHERE pdf_path = ? AND file_hash IS NULL"
+    cursor.execute(sql, file_hash, pdf_path)
+    return cursor.rowcount > 0
+
+
+def contracts_missing_file_hash(cursor) -> list[tuple[int, str]]:
+    """(contract_id, pdf_path) of every contract that has a PDF but no recorded hash."""
+    sql = (
+        "SELECT contract_id, pdf_path FROM contracts "
+        "WHERE file_hash IS NULL AND pdf_path IS NOT NULL ORDER BY contract_id"
+    )
+    return [(r.contract_id, r.pdf_path) for r in cursor.execute(sql).fetchall()]
+
+
+def set_file_hash_by_id(cursor, contract_id: int, file_hash: str) -> bool:
+    """Record the hash of one contract's PDF. False if another contract already has it
+    (the unique index refuses a second one)."""
+    clash = "SELECT 1 FROM contracts WHERE file_hash = ? AND contract_id <> ?"
+    if cursor.execute(clash, file_hash, contract_id).fetchone() is not None:
+        return False
+    sql = "UPDATE contracts SET file_hash = ? WHERE contract_id = ? AND file_hash IS NULL"
+    cursor.execute(sql, file_hash, contract_id)
+    return cursor.rowcount > 0
+
+
 def insert_contract(
     cursor,
     *,
@@ -249,13 +306,14 @@ def insert_contract(
     notice_period_days,
     value,
     pdf_path,
+    file_hash=None,
 ) -> None:
     sql = """
         INSERT INTO contracts (
             title, department_id, created_by, status, vendor,
             contract_type, services, start_date, end_date, auto_renew,
-            notice_period_days, value, pdf_path
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            notice_period_days, value, pdf_path, file_hash
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """
     cursor.execute(
         sql,
@@ -272,6 +330,7 @@ def insert_contract(
         notice_period_days,
         value,
         pdf_path,
+        file_hash,
     )
 
 

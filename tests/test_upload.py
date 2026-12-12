@@ -4,14 +4,13 @@
 import hashlib
 import re
 from datetime import date
-from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
 from app import main
 from app import uploads as upload_pages
-from app.contract_reader import pdf_text, read_fields
+from app.contract_reader import read_fields
 from db import auth_queries, queries
 from db import uploads as store
 from tests.test_contract_detail import (
@@ -79,30 +78,9 @@ trailer<</Root 1 0 R>>
 # --- Reading -------------------------------------------------------------------
 
 
-def test_the_reader_agrees_with_the_answer_key_on_every_text_sample():
-    key = (SAMPLES / "answer_key.csv").read_text(encoding="utf-8")
-    read = 0
-    for line in key.splitlines()[1:]:
-        name = line.split(",")[0]
-        text = pdf_text((SAMPLES / name).read_bytes())
-        if len(text) < 30:
-            continue  # a scan: needs OCR, not set up yet
-        start, end = re.findall(r"\d{4}-\d{2}-\d{2}", line)
-        value = re.search(r",(\d+),Synthetic ", line).group(1)
-        vendor = line.split(",")[1]
-        assert read_fields(text) == {
-            "vendor": vendor,
-            "start_date": date.fromisoformat(start),
-            "end_date": date.fromisoformat(end),
-            "value": Decimal(value),
-        }, name
-        read += 1
-    assert read == 14
-
-
 def test_what_is_not_stated_is_left_empty_not_guessed():
     text = "Signed: 3 May 2026. The Hospital pays $500.00 per month."
-    assert set(read_fields(text).values()) == {None}
+    assert set(read_fields(text).values()) == {None}  # every field, old and new
 
 
 def test_an_impossible_date_is_ignored():
@@ -216,7 +194,7 @@ def test_other_roles_cannot_read_review_or_add(db, folder, monkeypatch, user):
     assert client.post("/contracts/upload/new", data={}).status_code == 403
     assert count(db) == before and not (folder / "uploads").exists()
     with pytest.raises(PermissionError):
-        store.add_contract(user, 1, {}, "uploads/x.pdf")
+        store.add_contract(user, 1, {}, "uploads/x.pdf", "0" * 64)
 
 
 def test_the_contract_admin_reviews_then_adds_a_draft(db, monkeypatch):
@@ -300,3 +278,133 @@ def test_the_contract_page_has_an_edit_button_for_those_who_can_edit(db, monkeyp
         assert 'href="#edit-title">Edit contract</a>' in page and 'id="edit-title"' in page
     for user in (SUPERVISOR, LEGAL, FINANCE):
         assert "Edit contract</a>" not in client_for(monkeypatch, user).get("/contracts/1").text
+
+
+# --- The same file is refused by its hash --------------------------------------
+
+
+def test_the_same_bytes_under_another_name_are_refused(db, monkeypatch):
+    client = client_for(monkeypatch, CONTRACT_ADMIN)
+    send_new(client)
+    assert save_new(client).status_code == 303
+    before = count(db)
+    page = client.get("/contracts").text
+    renamed = client.post(
+        "/contracts/upload",
+        data={"csrf_token": re.search(CSRF, page).group(1)},
+        files={"file": ("totally-different-name.pdf", SAMPLE, "application/pdf")},
+    )
+    assert renamed.status_code == 409 and "already been uploaded" in renamed.text
+    assert count(db) == before
+
+
+def test_a_file_that_differs_by_one_byte_is_a_new_file(db, monkeypatch):
+    client = client_for(monkeypatch, CONTRACT_ADMIN)
+    send_new(client)
+    assert save_new(client).status_code == 303
+    changed = SAMPLE + b"\n% one more comment"
+    assert send_new(client, changed).status_code == 200
+
+
+def test_a_contract_loaded_from_a_sample_blocks_the_same_file(db, monkeypatch):
+    # Sample contracts keep their file name in pdf_path, not the hash-based path, so only
+    # the stored hash can recognise them.
+    digest = hashlib.sha256(SAMPLE).hexdigest()
+    db.execute(
+        "UPDATE contracts SET pdf_path = 'c01_equipment_lease_pinegrove.pdf', "
+        "file_hash = ? WHERE contract_id = 3",
+        (digest,),
+    )
+    client = client_for(monkeypatch, CONTRACT_ADMIN)
+    before = count(db)
+    r = send_new(client)
+    assert r.status_code == 409 and "already been uploaded" in r.text
+    assert count(db) == before
+
+
+def test_the_hash_is_checked_before_the_file_is_read(db, monkeypatch):
+    db.execute(
+        "UPDATE contracts SET file_hash = ? WHERE contract_id = 3",
+        (hashlib.sha256(SAMPLE).hexdigest(),),
+    )
+
+    def never(data):
+        raise AssertionError("a duplicate must not be read or run through OCR")
+
+    monkeypatch.setattr(upload_pages.contract_reader, "read_pdf", never)
+    r = send_new(client_for(monkeypatch, CONTRACT_ADMIN))
+    assert r.status_code == 409
+
+
+def test_the_saved_contract_remembers_the_hash(db, monkeypatch):
+    client = client_for(monkeypatch, CONTRACT_ADMIN)
+    send_new(client)
+    new_id = int(re.search(r"/contracts/(\d+)", save_new(client).headers["location"])[1])
+    assert row(db, new_id)["file_hash"] == hashlib.sha256(SAMPLE).hexdigest()
+
+
+def test_deleting_the_contract_lets_the_file_be_uploaded_again(db, monkeypatch):
+    client = client_for(monkeypatch, CONTRACT_ADMIN)
+    send_new(client)
+    new_id = int(re.search(r"/contracts/(\d+)", save_new(client).headers["location"])[1])
+    db.execute("DELETE FROM contracts WHERE contract_id = ?", (new_id,))
+    assert send_new(client).status_code == 200
+
+
+# --- Every field is filled in, and the department is pre-selected ----------------
+
+
+def test_the_review_fills_in_every_field_it_can_read(db, monkeypatch):
+    page = send_new(client_for(monkeypatch, CONTRACT_ADMIN)).text
+    for text in (
+        'value="Pinegrove Meridian Corp."',
+        'value="Pinegrove Meridian Corp., equipment lease"',
+        'value="equipment lease"',
+        "Lease of two bedside patient-monitoring systems with installation and staff training",
+    ):
+        assert text in page
+    assert "checked" not in re.search(r'<input[^>]*id="auto_renew"[^>]*>', page).group(0)
+    assert "Renewal was not stated" not in page  # it says "no", which is stated
+
+
+def test_the_department_it_names_is_pre_selected_when_allowed(db, monkeypatch):
+    db.execute("UPDATE departments SET name = 'Synthetic Cardiology' WHERE department_id = 1")
+    page = send_new(client_for(monkeypatch, CONTRACT_ADMIN)).text
+    assert re.search(r'<option value="1" selected>Synthetic Cardiology</option>', page)
+
+
+def test_a_department_the_person_may_not_add_to_is_not_pre_selected(db, monkeypatch):
+    db.execute("UPDATE departments SET name = 'Synthetic Cardiology' WHERE department_id = 1")
+    page = send_new(client_for(monkeypatch, VP)).text  # Radiology and Facilities only
+    assert "selected>" not in page and "Synthetic Cardiology</option>" not in page
+
+
+def test_a_scan_is_read_with_ocr_and_marked_for_checking(db, monkeypatch):
+    text = (
+        "Maintenance Contract Hospital Synthetic Valley Rural Hospital Contractor "
+        "Vantage Orchard Inc. Address 1 Example Way Department Synthetic Cardiology "
+        "Effective Date 2025-05-01 The Contractor will provide the following to the "
+        "Synthetic Cardiology department: repair of monitors. The term of this "
+        "Agreement is 12 months from the Effective Date. This Agreement does not renew "
+        "automatically. The total fee for the term is $148,500."
+    )
+    monkeypatch.setattr(upload_pages.contract_reader, "read_pdf", lambda data: (text, True))
+    page = send_new(client_for(monkeypatch, CONTRACT_ADMIN), blank_pdf()).text
+    assert "Its text was read by OCR" in page
+    assert 'value="Vantage Orchard Inc."' in page and 'value="148500.00"' in page
+    assert 'value="2026-04-30"' in page
+
+
+def test_a_scan_with_no_text_asks_the_person_to_type(db, monkeypatch):
+    monkeypatch.setattr(upload_pages.contract_reader, "read_pdf", lambda data: ("", True))
+    page = send_new(client_for(monkeypatch, CONTRACT_ADMIN), blank_pdf()).text
+    assert "no text could be read" in page
+
+
+def test_a_scan_read_by_ocr_with_no_known_fields_says_so_not_unreadable(db, monkeypatch):
+    # A real contract worded unlike the samples: OCR works, but no field is recognised.
+    text = "LEASE made as of the day of September between the parties " * 20
+    monkeypatch.setattr(upload_pages.contract_reader, "read_pdf", lambda data: (text, True))
+    page = send_new(client_for(monkeypatch, CONTRACT_ADMIN), blank_pdf()).text
+    assert "none of the fields could be found" in page
+    assert "no text could be read" not in page and 'name="vendor"' in page

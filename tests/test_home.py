@@ -355,6 +355,7 @@ def detailed(db, monkeypatch):
             " start_date = ?, end_date = ?, value = ? WHERE contract_id = ?",
             (*values, contract_id),
         )
+    db.execute("UPDATE contracts SET status = 'Approved'")  # only approved ones are counted
     monkeypatch.setattr(main, "today", lambda: date(2026, 12, 8))
     monkeypatch.setattr(main, "get_first_department", lambda: None)
     return db
@@ -460,7 +461,7 @@ def test_dashboard_copes_with_one_contract_or_none(detailed, monkeypatch):
 
 
 def test_home_tab_lists_the_contracts_pending_approval(detailed, monkeypatch):
-    detailed.execute("UPDATE contracts SET status = 'Approved' WHERE contract_id != 2")
+    detailed.execute("UPDATE contracts SET status = 'Draft' WHERE contract_id = 2")
     page = open_page(monkeypatch, CONTRACT_ADMIN, "/")
     waiting = page.split('id="pending-approval"')[1]
     assert (
@@ -663,8 +664,9 @@ def test_home_summary_functions():
         row("Coming due", "5 days left", 30, end=date(2026, 12, 10)),
     ]
     summary = build_summary(rows)
-    assert summary["total"] == 3 and summary["total_value"] == "$60"
-    assert summary["status_counts"] == {"Expired": 1, "Coming due": 1, "Active": 1}
+    # The Draft ($20) is waiting for approval, so it is not in the totals.
+    assert summary["total"] == 2 and summary["total_value"] == "$40"
+    assert summary["status_counts"] == {"Expired": 1, "Coming due": 1, "Active": 0}
     assert pending_approval(rows)["count"] == 1
     assert build_summary([])["total_value"] == "$0"
 
@@ -673,9 +675,7 @@ def test_home_summary_functions():
 
 
 def test_statistics_tab_counts_only_approved_contracts(detailed, monkeypatch):
-    detailed.execute(
-        "UPDATE contracts SET status = 'Approved' WHERE contract_id IN (1, 3)"
-    )  # 2 stays a Draft
+    detailed.execute("UPDATE contracts SET status = 'Draft' WHERE contract_id = 2")
     page = open_page(monkeypatch, CONTRACT_ADMIN, "/stats")
     assert "Contract statistics" in page and "2 contracts across 2 departments" in page
     assert "$400 in total value" in page  # 100 + 300, not the Draft's 200
@@ -707,6 +707,7 @@ def test_statistics_only_cover_what_the_role_may_see(detailed, monkeypatch):
 
 
 def test_statistics_with_nothing_approved_says_so(detailed, monkeypatch):
+    detailed.execute("UPDATE contracts SET status = 'Draft'")
     assert "nothing to chart" in open_page(monkeypatch, CONTRACT_ADMIN, "/stats")
 
 
@@ -739,3 +740,18 @@ def test_expand_all_opens_every_tracker_and_collapse_all_closes_them(detailed, m
     opened = open_page(monkeypatch, CONTRACT_ADMIN, "/?expand=all")
     assert "Collapse all" in opened and opened.count('class="wf" open') >= 5
     assert "&#9656;" not in closed  # no arrow drawn on the row
+
+
+def test_home_totals_count_approved_contracts_only():
+    from app.home_summary import build_summary
+
+    def row(status, value):
+        return {
+            "contract_id": 1, "vendor": "V", "title": "T", "contract_type": "x",
+            "status": status, "value": value, "start_date": date(2026, 1, 1),
+            "end_date": date(2028, 1, 1), "state": {"label": "Active", "headline": "x"},
+        }
+
+    summary = build_summary([row("Approved", 100), row("Draft", 5000), row("Rejected", 700)])
+    assert summary["total"] == 1 and summary["total_value"] == "$100"
+    assert summary["pending"]["count"] == 1  # the Draft is still listed as waiting

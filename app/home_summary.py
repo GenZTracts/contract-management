@@ -14,6 +14,9 @@ PENDING_LIMIT = 5
 
 # A contract waiting for approval carries this value in the contracts.status column.
 PENDING_APPROVAL = "Draft"
+# Only an approved contract counts in the totals. A Draft or a Rejected one is not yet
+# (or never will be) a real contract.
+APPROVED = "Approved"
 
 
 def money(value: Decimal) -> str:
@@ -68,8 +71,13 @@ def pending_approval(contracts: list[dict], today: date | None = None) -> dict:
 
 
 def build_summary(contracts: list[dict], today: date | None = None) -> dict:
-    """Summarize contracts that carry a "state" and a numeric "value"."""
-    dated = [c for c in contracts if c["state"] and c["value"] is not None]
+    """Summarize contracts that carry a "state" and a numeric "value". The totals count
+    Approved contracts only; the "pending" list is where Drafts are shown."""
+    dated = [
+        c
+        for c in contracts
+        if c["state"] and c["value"] is not None and c.get("status") == APPROVED
+    ]
     status_counts = {s: 0 for s in STATUS_ORDER}
     status_values = {s: Decimal(0) for s in STATUS_ORDER}
     for c in dated:
