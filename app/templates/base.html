@@ -11,7 +11,6 @@
   <link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}?v=2">
   <link rel="stylesheet" href="{{ url_for('static', path='css/banking.css') }}">
   {% if tab == "dashboard" %}<link rel="stylesheet" href="{{ url_for('static', path='css/dashboard.css') }}">{% endif %}
-  {% if tab == "stats" %}<link rel="stylesheet" href="{{ url_for('static', path='css/stats.css') }}">{% endif %}
 </head>
 <body>
   {% set home_url = "/access/users" if user and user.role == "User Admin" else "/" %}

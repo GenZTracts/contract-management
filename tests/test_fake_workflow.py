@@ -9,7 +9,7 @@ from app.fake_workflow import add_samples
 def test_steps_before_the_current_one_are_done():
     t = wf.track(wf.PRE_CONTRACT, 2)
     assert [s["state"] for s in t["steps"][:4]] == ["done", "done", "current", "waiting"]
-    assert t["headline"] == "In progress: Department VP review"
+    assert t["headline"] == "In progress: Review (Department VP)"
 
 
 def test_parallel_review_lists_who_is_still_pending():

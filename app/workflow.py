@@ -25,10 +25,11 @@ PRE_CONTRACT = {
     "number": 1,
     "steps": (
         {"label": "Request initiated", "detail": "Supervisor / user"},
-        {"label": "Department manager review"},
-        {"label": "Department VP review"},
+        {"label": "Review", "detail": "Department manager"},
+        {"label": "Review", "detail": "Department VP"},
         {
-            "label": "Reviewed in parallel",
+            "label": "Review",
+            "detail": "In parallel",
             "members": ("Biomed", "IT", "Facilities", "Budget / finance"),
         },
         {"label": "Initiate contract workflow"},
@@ -40,10 +41,11 @@ CONTRACT = {
     "name": "Contract workflow",
     "number": 2,
     "steps": (
-        {"label": "Fill contract intake form"},
-        {"label": "Upload supporting documents"},
+        {"label": "Fill contract intake form", "detail": "Supervisor / user"},
+        {"label": "Upload supporting documents", "detail": "Supervisor / user"},
         {
-            "label": "Reviewed in parallel",
+            "label": "Review",
+            "detail": "In parallel",
             "members": ("Finance schedule pricing", "Contracts admin review"),
         },
         {"label": "Initiate DocuSign"},
@@ -53,8 +55,8 @@ CONTRACT = {
             "detail": "After the vendor signature is complete",
         },
         {
-            "label": "Gifford CEO signature",
-            "detail": "After the CEO signature is initiated and complete",
+            "label": "Signature",
+            "detail": "Gifford CEO",
         },
         {"label": "Pull executed contract", "detail": "Into the Gifford Contract App"},
         {"label": "Load into approved contracts"},
@@ -117,7 +119,8 @@ def track(
         headline = "Waiting on " + ", ".join(waiting or [m["label"] for m in current["members"]])
         tone = "review"
     else:
-        headline = f"In progress: {current['label']}"
+        who = f" ({current['detail']})" if current["detail"] else ""
+        headline = f"In progress: {current['label']}{who}"
         tone = "review"
     return {
         "workflow": workflow["name"],
