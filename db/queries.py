@@ -4,6 +4,7 @@ Who may see which contracts, and what they may do with them, is written once, he
 Every query is parameterized; never build SQL from user input.
 """
 
+from db.auth_queries import join_core_group
 from db.connection import get_connection
 
 
@@ -17,23 +18,15 @@ def get_first_department() -> dict | None:
     return {"department_id": row.department_id, "name": row.name}
 
 
-# --- Roles: what each may do ------------------------------------------------
-# Any role not listed here may do nothing and sees nothing.
+# --- Permissions: what a person may do -------------------------------------
+# A person's permissions are the union of the permissions of every active group they
+# are in (db/auth_queries.py puts them in user["permissions"]). A group may also say its
+# members see every department (user["all_departments"]). The role is only a label: the
+# name of the person's core group.
 
-PERMISSIONS = {
-    "Supervisor": frozenset({"view", "upload"}),
-    "Manager": frozenset({"view", "upload", "approve", "edit"}),
-    "VP": frozenset({"view", "upload", "approve", "edit"}),
-    "Contract Admin": frozenset({"view", "upload", "approve", "edit"}),
-    "Legal": frozenset({"view"}),
-    "Finance": frozenset({"view"}),
-    # User Admin manages users only (app/auth.py); it has no contract permissions.
-}
 # A Contract Admin approves only contracts of this department (the second name is the
 # synthetic one used in development data).
 CONTRACT_ADMIN_APPROVES = ("Facilities", "Synthetic Facilities")
-# Roles that see every department.
-ALL_CONTRACT_ROLES = frozenset({"Contract Admin", "Legal", "Finance"})
 ACTIONS = ("view", "upload", "approve", "edit")
 
 # Contract fields that upload and edit accept besides the title. Only these names
@@ -54,17 +47,14 @@ DETAIL_COLUMNS = (
 
 
 def can(user: dict | None, action: str) -> bool:
-    """True if the person's role allows the action, or it was granted to them or to
-    one of their active groups (user["granted_permissions"]).
+    """True if one of the person's active groups allows the action.
 
-    A grant only adds the right to act. Which contracts the person can see still
-    comes from their role and department in visibility_clause, so a grant never
-    widens that. "Manage users" cannot be granted: it is not in ACTIONS.
+    This only says what they may do. Which contracts they can see still comes from
+    visibility_clause, so a permission never widens that. "Manage users" is not an
+    action: only the User Admin role has it.
     """
     user = user or {}
-    return action in PERMISSIONS.get(user.get("role"), ()) or (
-        action in ACTIONS and action in (user.get("granted_permissions") or ())
-    )
+    return action in ACTIONS and action in (user.get("permissions") or ())
 
 
 def decision_blocked(
@@ -76,25 +66,25 @@ def decision_blocked(
     to show the buttons, and the database function checks it again before saving.
     """
     if not can(user, "approve"):
-        return "Your role may not approve contracts."
+        return "You may not approve contracts."
     if status != "Draft":
         return "Only a Draft contract can be approved or rejected."
     if uploaded_by is not None and uploaded_by == user.get("user_id"):
         return "You cannot approve or reject a contract you uploaded."
-    if user["role"] == "Contract Admin" and department not in CONTRACT_ADMIN_APPROVES:
+    if user.get("role") == "Contract Admin" and department not in CONTRACT_ADMIN_APPROVES:
         return "A Contract admin approves only Facilities contracts."
     return None
 
 
 def _require(user: dict | None, action: str) -> None:
     if not can(user, action):
-        raise PermissionError(f"This role may not {action} contracts.")
+        raise PermissionError(f"You may not {action} contracts.")
 
 
-# --- Visibility: which contracts each role sees -----------------------------
-#   Contract Admin, Legal, Finance   every contract
-#   Supervisor, Manager, VP          contracts in their own department(s)
-#   User Admin                       none
+# --- Visibility: which contracts a person sees -------------------------------
+#   a group with all_departments     every contract
+#   otherwise                        contracts in their own department(s)
+#   no "view" permission             none
 
 
 def department_ids(user: dict | None) -> list[int]:
@@ -110,7 +100,7 @@ def visibility_clause(user: dict | None) -> tuple[str, list]:
     """SQL condition on `contracts AS c` for what this user may see, and its values."""
     if not can(user, "view"):
         return "1 = 0", []
-    if user["role"] in ALL_CONTRACT_ROLES:
+    if user.get("all_departments"):
         return "1 = 1", []
     ids = department_ids(user)
     if not ids:
@@ -171,10 +161,10 @@ def upload_contract(
 ) -> int:
     """Add a contract as a Draft, waiting for approval. Returns its id.
 
-    Everyone except a Contract Admin may upload only into their own department(s).
+    Only people whose groups give all departments may upload into any department.
     """
     _require(user, "upload")
-    if user["role"] != "Contract Admin" and department_id not in department_ids(user):
+    if not user.get("all_departments") and department_id not in department_ids(user):
         raise PermissionError("You may upload only into your own department.")
     columns, values = _detail_values(details)
     columns = ["title", "department_id", "created_by", "status", *columns]
@@ -216,7 +206,7 @@ def approve_contract(user: dict | None, contract_id: int) -> bool:
     """Move a Draft contract to Approved."""
     _require(user, "approve")
     extra = " AND status = 'Draft'"
-    if user["role"] == "Contract Admin":
+    if user.get("role") == "Contract Admin":
         # Only Facilities contracts. The names are fixed constants, never user input.
         names = ", ".join(f"'{name}'" for name in CONTRACT_ADMIN_APPROVES)
         extra += (
@@ -249,6 +239,7 @@ def get_or_create_user_id(cursor, email: str, display_name: str, role: str) -> i
             role,
         )
         row = cursor.execute(select_sql, email).fetchone()
+        join_core_group(cursor, row.user_id, role)
     return row.user_id
 
 
@@ -370,4 +361,6 @@ def insert_user_if_missing(
         department_id,
         password_hash,
     )
+    user_id = cursor.execute("SELECT user_id FROM users WHERE email = ?", email)
+    join_core_group(cursor, user_id.fetchone().user_id, role)
     return True

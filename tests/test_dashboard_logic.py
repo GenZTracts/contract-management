@@ -7,6 +7,7 @@ from decimal import Decimal
 import pytest
 
 from app import charts
+from tests.fake_auth_db import CORE_GROUPS
 from app.dashboard import (
     VIEWS,
     build_dashboard,
@@ -42,7 +43,17 @@ def contract(
 
 
 def user(role, **extra):
-    return {"user_id": 1, "role": role, "department_name": None, **extra}
+    permissions, everywhere = CORE_GROUPS.get(role, ((), False))
+    return {
+        "user_id": 1,
+        "role": role,
+        "department_name": None,
+        "permissions": sorted(permissions),
+        "all_departments": everywhere,
+        # A VP is the role with several departments; the others have one.
+        "department_ids": [1, 2] if role == "VP" else [1],
+        **extra,
+    }
 
 
 # --- status cutoffs ----------------------------------------------------------------
@@ -68,25 +79,34 @@ def test_status_counts_never_overlap():
     assert status_counts(rows) == {"active": 2, "coming_due": 1, "expired": 1}
 
 
-# --- one view per role ------------------------------------------------------------------
+# --- one layout per scope ------------------------------------------------------------------
 
 
-def test_every_role_has_its_own_view():
-    assert set(VIEWS) == {"Supervisor", "Manager", "VP", "Contract Admin"}
+def test_there_is_one_layout_per_scope():
+    assert set(VIEWS) == {"one", "several", "all"}
 
 
-def test_unknown_role_has_no_dashboard():
+def test_a_person_who_cannot_view_contracts_has_no_dashboard():
     assert build_dashboard(user("Employee"), [contract("A")], today=TODAY) is None
+    assert build_dashboard(user("User Admin"), [contract("A")], today=TODAY) is None
 
 
-def test_views_differ_as_planned():
-    roles = ("Supervisor", "Manager", "VP", "Contract Admin")
-    sup, mgr, vp, root = (VIEWS[r] for r in roles)
-    assert (sup["breakdown"], sup["filter"]) == ("contract_type", False)
-    assert (mgr["breakdown"], mgr["filter"]) == ("loaded_by", False)
-    # Their department totals are the value-by-department bars, so no second chart.
-    assert (vp["breakdown"], vp["filter"]) == (None, True)
-    assert (root["breakdown"], root["filter"]) == (None, True)
+def test_layouts_differ_as_planned():
+    one, several, everyone = VIEWS["one"], VIEWS["several"], VIEWS["all"]
+    assert [k for k, _ in one["breakdowns"]] == ["contract_type", "loaded_by"] and not one["filter"]
+    # Their departments' totals are the value-by-department bars, so no extra chart.
+    assert several["breakdowns"] == () and several["filter"]
+    assert everyone["breakdowns"] == () and everyone["filter"]
+
+
+def test_the_layout_follows_scope_never_the_role_name():
+    assert build_dashboard(user("Supervisor"), [], today=TODAY)["view"] is VIEWS["one"]
+    assert build_dashboard(user("Manager"), [], today=TODAY)["view"] is VIEWS["one"]
+    assert build_dashboard(user("VP"), [], today=TODAY)["view"] is VIEWS["several"]
+    assert build_dashboard(user("VP", department_ids=[2]), [], today=TODAY)["view"] is VIEWS["one"]
+    assert build_dashboard(user("Supervisor", all_departments=True), [], today=TODAY)["view"] is VIEWS["all"]
+    assert build_dashboard(user("Contract Admin", all_departments=False, department_ids=[1]), [], today=TODAY)["view"] is VIEWS["one"]
+    assert build_dashboard(user("Brand New Role", permissions=["view"]), [], today=TODAY)["view"] is VIEWS["one"]
 
 
 def test_statistics_come_only_from_the_contracts_handed_in():
@@ -107,39 +127,32 @@ def test_empty_contract_list_gives_zeroes_not_errors():
     page = build_dashboard(user("Supervisor"), [], today=TODAY)
     assert page["counts"] == {"active": 0, "coming_due": 0, "expired": 0}
     assert page["total_value"] == 0 and page["contract_count"] == 0
-    assert page["bars"] == [] and page["in_force_pct"] == 0
+    assert all(b["bars"] == [] for b in page["breakdowns"]) and page["in_force_pct"] == 0
 
 
-# --- the breakdown chart per role ---------------------------------------------------------
+# --- the breakdown charts of a single-department person ---------------------------------
 
 
-def test_supervisor_breakdown_is_by_contract_type():
+@pytest.mark.parametrize("role", ["Supervisor", "Manager"])
+def test_one_department_gets_both_charts(role):
     rows = [
-        contract("A", contract_type="supplies", value="300"),
-        contract("B", contract_type="lease", value="100"),
-        contract("C", contract_type="supplies", value="100"),
+        contract("A", contract_type="supplies", loaded_by="Sam", value="300"),
+        contract("B", contract_type="lease", loaded_by="Pat", value="100"),
+        contract("C", contract_type="supplies", loaded_by="Pat", value="100"),
     ]
-    bars = build_dashboard(user("Supervisor"), rows, today=TODAY)["bars"]
-    assert [(b["label"], b["total"]) for b in bars] == [
+    by = {b["key"]: b["bars"] for b in build_dashboard(user(role), rows, today=TODAY)["breakdowns"]}
+    assert [(b["label"], b["total"]) for b in by["contract_type"]] == [
         ("supplies", Decimal("400")),
         ("lease", Decimal("100")),
     ]
-    assert [round(b["percent"]) for b in bars] == [80, 20]
-    assert bars[0]["width"] == 100
-
-
-def test_manager_breakdown_is_by_who_loaded_the_contract():
-    rows = [
-        contract("A", loaded_by="Sam", value="100"),
-        contract("B", loaded_by="Pat", value="300"),
-    ]
-    bars = build_dashboard(user("Manager"), rows, today=TODAY)["bars"]
-    assert [b["label"] for b in bars] == ["Pat", "Sam"]
+    assert [round(b["percent"]) for b in by["contract_type"]] == [80, 20]
+    assert by["contract_type"][0]["width"] == 100
+    assert [(b["label"], b["total"]) for b in by["loaded_by"]] == [("Sam", Decimal("300")), ("Pat", Decimal("200"))]
 
 
 @pytest.mark.parametrize("role", ["VP", "Contract Admin"])
-def test_vp_and_contract_admin_get_no_second_department_chart(role):
-    assert build_dashboard(user(role), [contract("A")], today=TODAY)["bars"] == []
+def test_several_or_all_departments_get_no_second_department_chart(role):
+    assert build_dashboard(user(role), [contract("A")], today=TODAY)["breakdowns"] == []
 
 
 def test_share_of_value_still_in_force():
@@ -231,16 +244,17 @@ def test_supervisor_and_manager_have_no_department_filter(role):
 # --- scope line ----------------------------------------------------------------------------------
 
 
-def test_scope_text_per_role():
+def test_scope_text_per_scope():
     assert scope_text(user("Supervisor", department_name="Synthetic Cardiology"), []) == (
         "All contracts in Synthetic Cardiology"
     )
     assert scope_text(user("Manager", department_name="Synthetic Cardiology"), []) == (
         "All contracts in Synthetic Cardiology"
     )
-    assert scope_text(user("Manager"), []) == "No department assigned"
+    assert scope_text(user("Manager", department_ids=[]), []) == "No department assigned"
     assert scope_text(user("VP"), ["A", "B"]) == "Departments: A, B"
     assert scope_text(user("VP"), []) == "No departments assigned"
+    assert scope_text(user("Supervisor", all_departments=True), []) == "All departments"
     assert scope_text(user("Contract Admin"), []) == "All departments"
 
 
@@ -286,7 +300,7 @@ def test_contract_count_matches_what_the_statistics_cover():
 @pytest.mark.parametrize("role", ["Legal", "Finance"])
 def test_legal_and_finance_get_the_all_contracts_view(role):
     page = build_dashboard(user(role), [contract("A"), contract("B", "Synthetic Radiology")], today=TODAY)
-    assert page["view"] is VIEWS["Contract Admin"]
+    assert page["view"] is VIEWS["all"]
     assert page["scope"] == "All departments" and page["department_choices"]
 
 

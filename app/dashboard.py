@@ -1,4 +1,4 @@
-"""Role-based dashboard (written by Myra). Builds everything the dashboard shows from the contracts one user may see.
+"""Dashboard (written by Myra). Builds everything the dashboard shows from the contracts one user may see.
 
 This module never decides who may see what: it is handed the contracts that
 db.queries.list_visible_contracts already limited to that user, and every number
@@ -10,13 +10,10 @@ from decimal import Decimal
 
 from app.charts import bar_rows
 
-# Our role names. The dashboard is built from the contracts a person may see (get_contracts
-# in db/queries.py), so it never decides who sees what.
-SUPERVISOR = "Supervisor"
-MANAGER = "Manager"
-VICE_PRESIDENT = "VP"
-SUPERADMIN = "Contract Admin"  # Legal and Finance also see every contract
-SEES_ALL = {SUPERADMIN, "Legal", "Finance"}
+# The dashboard is built from the contracts a person may see (get_contracts in
+# db/queries.py), so it never decides who sees what. Its layout follows only the person's
+# scope: all departments, several, or one. It never looks at the role name.
+ALL, SEVERAL, ONE = "all", "several", "one"
 
 EXPIRING_WINDOW_DAYS = 30
 
@@ -43,45 +40,52 @@ def status_counts(contracts: list[dict]) -> dict:
     return counts
 
 
-# What each role's dashboard contains. It shows statistics and charts only:
-# never an individual contract.
+# What each layout contains. It shows statistics and charts only: never an individual contract.
 VIEWS = {
-    SUPERVISOR: {
+    ONE: {
         "heading": "My department's contracts",
-        "breakdown": "contract_type",
-        "breakdown_title": "Spending by contract type",
+        "breakdowns": (
+            ("contract_type", "Spending by contract type"),
+            ("loaded_by", "Spending by supervisor"),
+        ),
         "filter": False,
     },
-    MANAGER: {
-        "heading": "My department's contracts",
-        "breakdown": "loaded_by",
-        "breakdown_title": "Spending by supervisor",
-        "filter": False,
-    },
-    VICE_PRESIDENT: {
+    SEVERAL: {
         "heading": "My departments' contracts",
-        "breakdown": None,  # the value-by-department bars below cover this
+        "breakdowns": (),  # the value-by-department bars below cover this
         "filter": True,
     },
-    SUPERADMIN: {
+    ALL: {
         "heading": "All contracts",
-        "breakdown": None,  # the value-by-department bars below cover this
+        "breakdowns": (),  # the value-by-department bars below cover this
         "filter": True,
     },
 }
 
 
+def scope_of(user: dict) -> str:
+    """ALL if their groups give every department, SEVERAL if they have more than one."""
+    if user.get("all_departments"):
+        return ALL
+    return SEVERAL if len(user.get("department_ids") or []) > 1 else ONE
+
+
+def view_for(user: dict) -> dict | None:
+    """The layout for this person's scope. Someone who cannot view contracts has none."""
+    if "view" not in (user.get("permissions") or ()):
+        return None
+    return VIEWS[scope_of(user)]
+
+
 def scope_text(user: dict, vp_departments: list[str]) -> str:
     """One line telling the user whose contracts they are looking at."""
-    role = user["role"]
-    if role in (SUPERVISOR, MANAGER):
-        name = user.get("department_name")
-        return f"All contracts in {name}" if name else "No department assigned"
-    if role == VICE_PRESIDENT:
-        if not vp_departments:
-            return "No departments assigned"
-        return "Departments: " + ", ".join(vp_departments)
-    return "All departments"
+    scope = scope_of(user)
+    if scope == ALL:
+        return "All departments"
+    if scope == SEVERAL:
+        return "Departments: " + ", ".join(vp_departments) if vp_departments else "No departments assigned"
+    name = user.get("department_name")
+    return f"All contracts in {name}" if name else "No department assigned"
 
 
 def _group_totals(contracts: list[dict], key: str) -> list[dict]:
@@ -101,11 +105,11 @@ def build_dashboard(
     vp_departments: list[str] | None = None,
     today: date | None = None,
 ) -> dict | None:
-    """The page's data, or None if this role has no dashboard.
+    """The page's data, or None if this person has no dashboard.
 
     `contracts` must already be limited to what `user` may see.
     """
-    view = VIEWS.get(SUPERADMIN if user["role"] in SEES_ALL else user["role"])
+    view = view_for(user)
     if view is None:
         return None
     today = today or date.today()
@@ -125,9 +129,10 @@ def build_dashboard(
     for c in rows:
         c["status"] = contract_status(c["end_date"], today)
 
-    bars = []
-    if view["breakdown"]:
-        bars = bar_rows(_group_totals(rows, view["breakdown"]))
+    breakdowns = [
+        {"key": key, "title": title, "bars": bar_rows(_group_totals(rows, key))}
+        for key, title in view["breakdowns"]
+    ]
     total = sum((c["value"] for c in rows), Decimal(0))
     live = sum((c["value"] for c in rows if c["status"] != "Expired"), Decimal(0))
 
@@ -140,7 +145,7 @@ def build_dashboard(
         "contract_count": len(rows),
         "total_value": total,
         "in_force_pct": round(live / total * 100) if total else 0,
-        "bars": bars,
+        "breakdowns": breakdowns,
         "scope": scope,
         "department_choices": choices,
         "selected_departments": selected,

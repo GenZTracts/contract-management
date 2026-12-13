@@ -338,8 +338,8 @@
     </div>
     {% endcall %}
 
-    {# 2. Pie: value by contract type (a Supervisor already has this as bars above) #}
-    {% if not (role_dashboard and role_dashboard.view.breakdown == "contract_type") %}
+    {# 2. Pie: value by contract type (a single-department person already has this as bars above) #}
+    {% if not (role_dashboard and role_dashboard.breakdowns) %}
     {% call card("Value by contract type", "Each slice is a type's share of the total contract value.") %}
     <div class="pie-wrap">
       <svg class="pie-svg" viewBox="0 0 180 180" role="img" aria-label="Pie chart of contract value by contract type">

@@ -43,14 +43,17 @@ Users, Permissions, Groups and Activity.
 - A User admin can add a user, edit their name, role and departments, reset their
   password, and **deactivate** or reactivate them. Nobody is ever deleted. A
   deactivated person cannot log in and is signed out at once.
-- Groups are named sets of people. Permissions (View, Upload, Approve, Edit) can be given
-  to a person or to a group. They **add to** the person's role. They never change which
-  contracts the person can see (that is still `visibility_clause`), a Contract admin still
-  approves only Facilities contracts, and "Manage users" cannot be given.
+- What a person may do (View, Upload, Approve, Edit) comes from groups only: the union of
+  every active group they are in. Each person has one **core group**, which is their role
+  (picked first on the Add user form, with what it allows shown beside it), plus any extra
+  groups. Core groups are seeded by migration 044. A group can also say its members **see all
+  departments**; otherwise a person sees only their own departments. Permissions never change
+  which departments a person sees, a Contract admin still approves only Facilities
+  contracts, and "Manage users" cannot be given. See CLAUDE.md.
 - You cannot deactivate yourself or change your own role, and the last active User admin
   cannot be deactivated or changed to another role.
 - Every change is written to `audit_log` and shown under Activity.
-- Until the migration has run, the app still works; it just has no groups or grants.
+- Run migrations 043 to 045 before deploying this version: they add the core groups and put everyone in the group of their role, so nobody's access changes.
 
 ## Run
 

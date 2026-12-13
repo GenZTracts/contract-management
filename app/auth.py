@@ -48,8 +48,9 @@ ROLE_LABELS = {
     "Legal": "Legal",
     "Finance": "Finance",
 }
-# Roles tied to one department (a VP may have several). Other roles have none.
-DEPARTMENT_ROLES = ("Supervisor", "Manager", "VP")
+# Departments: a Supervisor or Manager has exactly one, a VP one or more. A role from a
+# core group that sees all departments, or gives no permissions, has none.
+ONE_DEPARTMENT_ROLES = ("Supervisor", "Manager")
 templates.env.globals["role_labels"] = ROLE_LABELS
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -185,18 +186,32 @@ def _require_admin(user: dict) -> None:
 # --- Admin: users -------------------------------------------------------
 
 
-def role_department_error(role: str, chosen: list) -> str | None:
-    """The rule for how many departments a role needs, shared by every user form."""
-    if role not in ROLE_LABELS:
+def needs_departments(group: dict) -> bool:
+    """A core group's members are tied to departments unless it gives all of them
+    or gives no permissions at all."""
+    return not group["all_departments"] and bool(group["permissions"])
+
+
+def role_department_error(role: str, chosen: list, core: dict | None = None) -> str | None:
+    """The rule for how many departments a role needs, shared by every user form.
+
+    core maps each core group's name to the group (see access_queries.list_groups).
+    """
+    group = (core or {}).get(role)
+    if group is None:
         return "Choose a role."
-    if role == "VP" and not chosen:
-        return "Tick at least one department for a VP."
-    if role in ("Supervisor", "Manager") and len(chosen) != 1:
+    if not needs_departments(group):
+        return None
+    if role in ONE_DEPARTMENT_ROLES and len(chosen) != 1:
         return "Tick exactly one department for this role."
+    if not chosen:
+        return "Tick at least one department for this role."
     return None
 
 
-def check_new_user(email: str, password: str, role: str, chosen: list) -> list[str]:
+def check_new_user(
+    email: str, password: str, role: str, chosen: list, core: dict | None = None
+) -> list[str]:
     errors = []
     if not _EMAIL.match(email) or len(email) > 255:
         errors.append("Enter a valid email address.")
@@ -204,7 +219,7 @@ def check_new_user(email: str, password: str, role: str, chosen: list) -> list[s
         errors.append(
             f"Password must be {MIN_PASSWORD} to {MAX_PASSWORD} characters long."
         )
-    problem = role_department_error(role, chosen)
+    problem = role_department_error(role, chosen, core)
     if problem:
         errors.append(problem)
     return errors

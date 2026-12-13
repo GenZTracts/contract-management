@@ -10,7 +10,7 @@ from math import ceil
 
 import pyodbc
 
-from db.auth_queries import _audit, _user, _with_departments
+from db.auth_queries import _audit, _user, _with_departments, join_core_group
 from db.connection import get_connection
 from db.queries import ACTIONS
 
@@ -63,24 +63,27 @@ def _full_user(cursor, row) -> dict:
 
 
 def _attach_access(cursor, users: list[dict]) -> None:
-    """Adds each person's groups and the permissions given to them directly."""
+    """Adds each person's groups: their one core group and any extra (custom) ones."""
     for user in users:
         user["groups"] = []
-        user["direct_permissions"] = []
+        user["core_group"] = None
     by_id = {u["user_id"]: u for u in users}
     for r in cursor.execute(
-        "SELECT user_id, permission FROM user_permissions ORDER BY permission"
+        "SELECT m.user_id, g.group_id, g.name, g.is_active, g.is_core, g.all_departments "
+        "FROM group_members m JOIN user_groups g ON g.group_id = m.group_id "
+        "ORDER BY g.is_core DESC, g.name"
     ).fetchall():
         if r.user_id in by_id:
-            by_id[r.user_id]["direct_permissions"].append(r.permission)
-    for r in cursor.execute(
-        "SELECT m.user_id, g.group_id, g.name, g.is_active FROM group_members m "
-        "JOIN user_groups g ON g.group_id = m.group_id ORDER BY g.name"
-    ).fetchall():
-        if r.user_id in by_id:
-            by_id[r.user_id]["groups"].append(
-                {"group_id": r.group_id, "name": r.name, "is_active": bool(r.is_active)}
-            )
+            group = {
+                "group_id": r.group_id,
+                "name": r.name,
+                "is_active": bool(r.is_active),
+                "is_core": bool(r.is_core),
+                "all_departments": bool(r.all_departments),
+            }
+            by_id[r.user_id]["groups"].append(group)
+            if group["is_core"]:
+                by_id[r.user_id]["core_group"] = group
 
 
 # --- Users -----------------------------------------------------------------
@@ -184,11 +187,14 @@ def update_user(
     role: str,
     department_ids: list[int],
     acted_by: str,
+    extra_group_ids: list[int] | None = None,
 ) -> bool:
-    """Change a person's name, role and departments.
+    """Change a person's name, role (core group), departments and extra groups.
 
-    False if there is no such person, or the change would take the last active
-    User admin away from that role.
+    False if there is no such person, the role is not a core group, or the change
+    would take the last active User admin away from that role. The role label and the
+    core group change together, in one transaction.
+    extra_group_ids None leaves their extra groups alone.
     """
     sql = (
         "UPDATE users SET display_name = ?, role = ?, department_id = ? "
@@ -203,14 +209,48 @@ def update_user(
         ).fetchone()
         if before is None:
             return False
+        if not cursor.execute(
+            "SELECT 1 FROM user_groups WHERE name = ? AND is_core = 1", role
+        ).fetchone():
+            return False
         changed = cursor.execute(
             sql, display_name, role, first, user_id, role, user_id
         ).rowcount
         if changed == 0:
             return False
         _replace_departments(cursor, user_id, department_ids)
-        detail = f"role {before.role} -> {role}" if before.role != role else "details"
-        _audit(cursor, acted_by, "user.update", "user", user_id, before.email, detail)
+        parts = []
+        if before.role != role:
+            cursor.execute(
+                "DELETE FROM group_members WHERE user_id = ? AND is_core = 1", user_id
+            )
+            join_core_group(cursor, user_id, role)
+            parts.append(f"role {before.role} -> {role}")
+        if extra_group_ids is not None:
+            old_groups = {
+                r.group_id
+                for r in cursor.execute(
+                    "SELECT group_id FROM group_members WHERE user_id = ? AND is_core = 0",
+                    user_id,
+                )
+            }
+            cursor.execute(
+                "DELETE FROM group_members WHERE user_id = ? AND is_core = 0", user_id
+            )
+            for group_id in sorted(set(extra_group_ids)):
+                cursor.execute(
+                    "INSERT INTO group_members (group_id, user_id, is_core) "
+                    "SELECT group_id, ?, 0 FROM user_groups "
+                    "WHERE group_id = ? AND is_core = 0",
+                    user_id,
+                    group_id,
+                )
+            if set(extra_group_ids) != old_groups:
+                parts.append("groups")
+        _audit(
+            cursor, acted_by, "user.update", "user", user_id, before.email,
+            "; ".join(parts) or "details",
+        )
         return True
 
 
@@ -272,32 +312,6 @@ def set_user_password(user_id: int, password_hash: str, acted_by: str) -> bool:
         return True
 
 
-def set_user_permissions(user_id: int, permissions, acted_by: str) -> bool:
-    """Replace the permissions given directly to one person."""
-    wanted = _check_permissions(permissions)
-    with get_connection() as conn:
-        cursor = conn.cursor()
-        row = cursor.execute(
-            "SELECT email FROM users WHERE user_id = ?", user_id
-        ).fetchone()
-        if row is None:
-            return False
-        cursor.execute("DELETE FROM user_permissions WHERE user_id = ?", user_id)
-        for permission in wanted:
-            cursor.execute(
-                "INSERT INTO user_permissions (user_id, permission, granted_by) "
-                "VALUES (?, ?, ?)",
-                user_id,
-                permission,
-                acted_by,
-            )
-        _audit(
-            cursor, acted_by, "user.permissions", "user", user_id, row.email,
-            ", ".join(wanted) or "none",
-        )
-        return True
-
-
 # --- Groups ----------------------------------------------------------------
 
 
@@ -307,6 +321,8 @@ def _group(row) -> dict:
         "name": row.name,
         "description": row.description or "",
         "is_active": bool(row.is_active),
+        "is_core": bool(row.is_core),
+        "all_departments": bool(row.all_departments),
         "created_at": row.created_at,
         "deactivated_at": row.deactivated_at,
         "permissions": [],
@@ -316,8 +332,8 @@ def _group(row) -> dict:
 
 
 _GROUP_SQL = (
-    "SELECT group_id, name, description, is_active, created_at, deactivated_at "
-    "FROM user_groups"
+    "SELECT group_id, name, description, is_active, is_core, all_departments, "
+    "created_at, deactivated_at FROM user_groups"
 )
 
 
@@ -351,7 +367,7 @@ def _fill_group(cursor, groups: list[dict]) -> None:
 def list_groups() -> list[dict]:
     with get_connection() as conn:
         cursor = conn.cursor()
-        groups = [_group(r) for r in cursor.execute(_GROUP_SQL + " ORDER BY name")]
+        groups = [_group(r) for r in cursor.execute(_GROUP_SQL + " ORDER BY is_core DESC, name")]
         _fill_group(cursor, groups)
         return groups
 
@@ -365,7 +381,10 @@ def search_groups(search: str = "") -> list[dict]:
         params = [like, like]
     with get_connection() as conn:
         cursor = conn.cursor()
-        groups = [_group(r) for r in cursor.execute(sql + " ORDER BY name", *params)]
+        groups = [
+            _group(r)
+            for r in cursor.execute(sql + " ORDER BY is_core DESC, name", *params)
+        ]
         _fill_group(cursor, groups)
         return groups
 
@@ -381,31 +400,67 @@ def get_group(group_id: int) -> dict | None:
         return groups[0]
 
 
-def create_group(name: str, description: str, acted_by: str) -> int | None:
-    """The new group's id, or None if a group already has that name."""
+def create_group(
+    name: str, description: str, acted_by: str, all_departments: bool = False
+) -> int | None:
+    """The new (custom) group's id, or None if a group already has that name."""
     sql = (
-        "INSERT INTO user_groups (name, description) OUTPUT INSERTED.group_id "
-        "VALUES (?, ?)"
+        "INSERT INTO user_groups (name, description, all_departments) "
+        "OUTPUT INSERTED.group_id VALUES (?, ?, ?)"
     )
     try:
         with get_connection() as conn:
             cursor = conn.cursor()
-            group_id = cursor.execute(sql, name, description or None).fetchone().group_id
-            _audit(cursor, acted_by, "group.create", "group", group_id, name)
+            group_id = (
+                cursor.execute(sql, name, description or None, int(all_departments))
+                .fetchone()
+                .group_id
+            )
+            _audit(
+                cursor, acted_by, "group.create", "group", group_id, name,
+                "all departments" if all_departments else None,
+            )
             return group_id
     except pyodbc.IntegrityError:
         return None
 
 
-def update_group(group_id: int, name: str, description: str, acted_by: str) -> bool:
-    """False if there is no such group or another group already has that name."""
-    sql = "UPDATE user_groups SET name = ?, description = ? WHERE group_id = ?"
+def update_group(
+    group_id: int,
+    name: str,
+    description: str,
+    acted_by: str,
+    all_departments: bool | None = None,
+) -> bool:
+    """False if there is no such group or another group already has that name.
+
+    all_departments None leaves the flag alone. Changing it changes what every member
+    sees, so it is logged on its own.
+    """
     try:
         with get_connection() as conn:
             cursor = conn.cursor()
-            if cursor.execute(sql, name, description or None, group_id).rowcount == 0:
+            before = cursor.execute(
+                "SELECT all_departments FROM user_groups WHERE group_id = ?", group_id
+            ).fetchone()
+            if before is None:
+                return False
+            flag = before.all_departments if all_departments is None else int(all_departments)
+            if (
+                cursor.execute(
+                    "UPDATE user_groups SET name = ?, description = ?, "
+                    "all_departments = ? WHERE group_id = ?",
+                    name, description or None, flag, group_id,
+                ).rowcount
+                == 0
+            ):
                 return False
             _audit(cursor, acted_by, "group.update", "group", group_id, name)
+            if bool(flag) != bool(before.all_departments):
+                _audit(
+                    cursor, acted_by, "group.all_departments", "group", group_id, name,
+                    "now sees all departments" if flag else "no longer sees all departments",
+                )
             return True
     except pyodbc.IntegrityError:
         return False
@@ -421,7 +476,7 @@ def set_group_active(group_id: int, active: bool, acted_by: str) -> bool:
     else:
         sql = (
             "UPDATE user_groups SET is_active = 0, deactivated_at = SYSUTCDATETIME() "
-            "WHERE group_id = ? AND is_active = 1"
+            "WHERE group_id = ? AND is_active = 1 AND is_core = 0"
         )
     with get_connection() as conn:
         cursor = conn.cursor()
@@ -446,9 +501,9 @@ def set_group_members(group_id: int, user_ids, acted_by: str) -> bool:
     with get_connection() as conn:
         cursor = conn.cursor()
         group = cursor.execute(
-            "SELECT name FROM user_groups WHERE group_id = ?", group_id
+            "SELECT name FROM user_groups WHERE group_id = ? AND is_core = 0", group_id
         ).fetchone()
-        if group is None:
+        if group is None:  # no such group, or a core group (a person's role sets it)
             return False
         before = {
             r.email
@@ -461,8 +516,8 @@ def set_group_members(group_id: int, user_ids, acted_by: str) -> bool:
         cursor.execute("DELETE FROM group_members WHERE group_id = ?", group_id)
         for user_id in sorted(set(user_ids)):
             cursor.execute(
-                "INSERT INTO group_members (group_id, user_id) "
-                "SELECT ?, user_id FROM users WHERE user_id = ?",
+                "INSERT INTO group_members (group_id, user_id, is_core) "
+                "SELECT ?, user_id, 0 FROM users WHERE user_id = ?",
                 group_id,
                 user_id,
             )
@@ -503,6 +558,13 @@ def set_group_permissions(group_id: int, permissions, acted_by: str) -> bool:
                 group_id,
                 permission,
             )
+        if not cursor.execute(
+            "SELECT 1 FROM group_permissions gp JOIN user_groups g "
+            "ON g.group_id = gp.group_id AND g.is_active = 1 "
+            "WHERE gp.permission = 'view'"
+        ).fetchone():
+            conn.rollback()  # nobody could view a contract any more
+            return False
         _audit(
             cursor, acted_by, "group.permissions", "group", group_id, group.name,
             ", ".join(wanted) or "none",

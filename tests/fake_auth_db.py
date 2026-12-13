@@ -16,13 +16,23 @@ NAMES = (
 )
 
 
+# The core groups the migrations seed: name -> (permissions, sees all departments).
+CORE_GROUPS = {
+    "Supervisor": (("view", "upload"), False),
+    "Manager": (("view", "upload", "approve", "edit"), False),
+    "VP": (("view", "upload", "approve", "edit"), False),
+    "Contract Admin": (("view", "upload", "approve", "edit"), True),
+    "Legal": (("view",), True),
+    "Finance": (("view",), True),
+    "User Admin": ((), False),
+}
+
 ACCESS_NAMES = (
     "list_users",
     "get_user",
     "update_user",
     "set_user_active",
     "set_user_password",
-    "set_user_permissions",
     "list_groups",
     "get_group",
     "create_group",
@@ -74,6 +84,15 @@ class FakeAuthDB:
         self.user_permissions: dict[int, set[str]] = {}
         self.audit: list[dict] = []
         self._next_group = 1
+        for name, (permissions, everywhere) in CORE_GROUPS.items():
+            gid = self._next_group
+            self._next_group += 1
+            self.groups[gid] = {
+                "name": name, "description": "", "is_active": True, "is_core": True,
+                "all_departments": everywhere, "created_at": _now(), "deactivated_at": None,
+            }
+            self.group_permissions[gid] = set(permissions)
+            self.group_members[gid] = set()
         _clock_offset[0] = timedelta(0)
         self.requests: dict[int, dict] = {}  # forgot-password requests
         self.notifications: dict[int, dict] = {}
@@ -110,7 +129,18 @@ class FakeAuthDB:
             "locked_at": None,
         }
         self.users[uid]["department_ids"] = self._ids(self.users[uid]["department_names"])
+        self._join_core(uid, role)
         return uid
+
+    def _join_core(self, uid, role):
+        for gid, g in self.groups.items():
+            if g["is_core"] and g["name"] == role:
+                self.group_members[gid].add(uid)
+
+    def _leave_core(self, uid):
+        for gid, g in self.groups.items():
+            if g["is_core"]:
+                self.group_members[gid].discard(uid)
 
     def _ids(self, names):
         return sorted(d["department_id"] for d in self.departments if d["name"] in names)
@@ -137,8 +167,11 @@ class FakeAuthDB:
     def create_user(
         self, email, role, department_ids, password_hash,
         first_name=None, middle_name=None, last_name=None, acted_by=None,
+        extra_group_ids=None,
     ):
         if self.get_user_by_email(email):
+            return False
+        if not any(g["is_core"] and g["name"] == role for g in self.groups.values()):
             return False
         names = [
             d["name"] for d in self.departments if d["department_id"] in department_ids
@@ -151,6 +184,10 @@ class FakeAuthDB:
             names[0] if names else None,
             departments=names,
         )
+        uid = self.get_user_by_email(email)["user_id"]
+        for gid in extra_group_ids or ():
+            if gid in self.groups and not self.groups[gid]["is_core"]:
+                self.group_members[gid].add(uid)
         if acted_by:
             self._log(acted_by, "user.create", "user", email)
         return True
@@ -187,16 +224,24 @@ class FakeAuthDB:
         shown = {
             k: v for k, v in user.items() if k not in ("password_hash", "created_at")
         }
-        shown["granted_permissions"] = self.granted(user["user_id"])
+        shown["permissions"] = self.granted(user["user_id"])
+        shown["all_departments"] = self.sees_all(user["user_id"])
         return shown
 
     def granted(self, user_id):
-        """Permissions given directly plus those of active groups."""
-        found = set(self.user_permissions.get(user_id, ()))
+        """Permissions of every active group the person is in."""
+        found = set()
         for gid, members in self.group_members.items():
             if user_id in members and self.groups[gid]["is_active"]:
                 found |= self.group_permissions.get(gid, set())
         return sorted(found)
+
+    def sees_all(self, user_id):
+        return any(
+            user_id in members and self.groups[gid]["is_active"]
+            and self.groups[gid]["all_departments"]
+            for gid, members in self.group_members.items()
+        )
 
     def delete_session(self, token_hash):
         self.sessions.pop(token_hash, None)
@@ -211,12 +256,17 @@ class FakeAuthDB:
     def _detail(self, user):
         shown = {k: v for k, v in user.items() if k != "password_hash"}
         uid = user["user_id"]
-        shown["direct_permissions"] = sorted(self.user_permissions.get(uid, ()))
         shown["groups"] = [
-            {"group_id": gid, "name": g["name"], "is_active": g["is_active"]}
-            for gid, g in sorted(self.groups.items(), key=lambda i: i[1]["name"])
+            {
+                "group_id": gid, "name": g["name"], "is_active": g["is_active"],
+                "is_core": g["is_core"], "all_departments": g["all_departments"],
+            }
+            for gid, g in sorted(
+                self.groups.items(), key=lambda i: (not i[1]["is_core"], i[1]["name"])
+            )
             if uid in self.group_members.get(gid, ())
         ]
+        shown["core_group"] = next((g for g in shown["groups"] if g["is_core"]), None)
         shown.setdefault("deactivated_at", None)
         return shown
 
@@ -261,9 +311,13 @@ class FakeAuthDB:
         u = self.users.get(user_id)
         return self._detail(u) if u else None
 
-    def update_user(self, user_id, display_name, role, department_ids, acted_by):
+    def update_user(
+        self, user_id, display_name, role, department_ids, acted_by, extra_group_ids=None
+    ):
         u = self.users.get(user_id)
         if u is None:
+            return False
+        if not any(g["is_core"] and g["name"] == role for g in self.groups.values()):
             return False
         if (
             u["role"] == "User Admin"
@@ -288,8 +342,24 @@ class FakeAuthDB:
             department_names=sorted(names),
             department_ids=sorted(department_ids),
         )
-        detail = f"role {before} -> {role}" if before != role else "details"
-        self._log(acted_by, "user.update", "user", u["email"], detail)
+        parts = []
+        if before != role:
+            self._leave_core(user_id)
+            self._join_core(user_id, role)
+            parts.append(f"role {before} -> {role}")
+        if extra_group_ids is not None:
+            old = {
+                gid for gid, g in self.groups.items()
+                if not g["is_core"] and user_id in self.group_members[gid]
+            }
+            for gid in old:
+                self.group_members[gid].discard(user_id)
+            for gid in extra_group_ids:
+                if gid in self.groups and not self.groups[gid]["is_core"]:
+                    self.group_members[gid].add(user_id)
+            if set(extra_group_ids) != old:
+                parts.append("groups")
+        self._log(acted_by, "user.update", "user", u["email"], "; ".join(parts) or "details")
         return True
 
     def set_user_active(self, user_id, active, acted_by):
@@ -322,15 +392,6 @@ class FakeAuthDB:
         self._log(acted_by, "user.password_reset", "user", u["email"])
         return True
 
-    def set_user_permissions(self, user_id, permissions, acted_by):
-        wanted = self._check(permissions)
-        u = self.users.get(user_id)
-        if u is None:
-            return False
-        self.user_permissions[user_id] = set(wanted)
-        self._log(acted_by, "user.permissions", "user", u["email"], ", ".join(wanted) or "none")
-        return True
-
     @staticmethod
     def _check(permissions):
         unknown = set(permissions) - {"view", "upload", "approve", "edit"}
@@ -361,7 +422,10 @@ class FakeAuthDB:
         }
 
     def list_groups(self):
-        order = sorted(self.groups, key=lambda i: self.groups[i]["name"].lower())
+        order = sorted(
+            self.groups,
+            key=lambda i: (not self.groups[i]["is_core"], self.groups[i]["name"].lower()),
+        )
         return [self._group_view(i) for i in order]
 
     def search_groups(self, search=""):
@@ -384,14 +448,17 @@ class FakeAuthDB:
             if i != except_id
         )
 
-    def create_group(self, name, description, acted_by):
+    def create_group(self, name, description, acted_by, all_departments=False):
         if self._name_taken(name):
             return None
         gid = self._next_group
         self._next_group += 1
+        self.group_members.setdefault(gid, set())
         self.groups[gid] = {
             "name": name,
             "description": description or "",
+            "is_core": False,
+            "all_departments": bool(all_departments),
             "is_active": True,
             "created_at": _now(),
             "deactivated_at": None,
@@ -399,16 +466,22 @@ class FakeAuthDB:
         self._log(acted_by, "group.create", "group", name)
         return gid
 
-    def update_group(self, group_id, name, description, acted_by):
+    def update_group(self, group_id, name, description, acted_by, all_departments=None):
         if group_id not in self.groups or self._name_taken(name, group_id):
             return False
-        self.groups[group_id].update(name=name, description=description or "")
+        g = self.groups[group_id]
+        before = g["all_departments"]
+        g.update(name=name, description=description or "")
+        if all_departments is not None:
+            g["all_departments"] = bool(all_departments)
         self._log(acted_by, "group.update", "group", name)
+        if g["all_departments"] != before:
+            self._log(acted_by, "group.all_departments", "group", name)
         return True
 
     def set_group_active(self, group_id, active, acted_by):
         g = self.groups.get(group_id)
-        if g is None or g["is_active"] == active:
+        if g is None or g["is_active"] == active or (g["is_core"] and not active):
             return False
         g.update(is_active=active, deactivated_at=None if active else _now())
         self._log(
@@ -418,7 +491,7 @@ class FakeAuthDB:
 
     def set_group_members(self, group_id, user_ids, acted_by):
         g = self.groups.get(group_id)
-        if g is None:
+        if g is None or g["is_core"]:
             return False
         self.group_members[group_id] = {i for i in user_ids if i in self.users}
         self._log(acted_by, "group.members", "group", g["name"])
@@ -429,7 +502,14 @@ class FakeAuthDB:
         g = self.groups.get(group_id)
         if g is None:
             return False
+        before = self.group_permissions.get(group_id, set())
         self.group_permissions[group_id] = set(wanted)
+        if not any(
+            "view" in self.group_permissions.get(i, ()) and self.groups[i]["is_active"]
+            for i in self.groups
+        ):
+            self.group_permissions[group_id] = before
+            return False
         self._log(acted_by, "group.permissions", "group", g["name"], ", ".join(wanted) or "none")
         return True
 

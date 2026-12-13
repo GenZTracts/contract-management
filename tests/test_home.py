@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from app import main
 from db import queries
+from tests.fake_auth_db import CORE_GROUPS
 
 
 @pytest.fixture(autouse=True)
@@ -37,25 +38,39 @@ def test_home_page_warns_only_when_the_database_is_down(monkeypatch):
     assert "Cannot reach the database" in response.text
 
 
-SUPERVISOR = {"role": "Supervisor", "user_id": 10, "department_id": 1}
+def core(role, user_id, department_id, **more):
+    """A signed-in user as the login loader builds them: the role is their core group,
+    which gives their permissions and whether they see every department."""
+    permissions, everywhere = CORE_GROUPS.get(role, ((), False))
+    return {
+        "role": role,
+        "user_id": user_id,
+        "department_id": department_id,
+        "permissions": sorted(permissions),
+        "all_departments": everywhere,
+        **more,
+    }
 
 
-MANAGER = {"role": "Manager", "user_id": 20, "department_id": 1}
+SUPERVISOR = core("Supervisor", 10, 1)
 
 
-VP = {"role": "VP", "user_id": 30, "department_id": 2}
+MANAGER = core("Manager", 20, 1)
 
 
-CONTRACT_ADMIN = {"role": "Contract Admin", "user_id": 40, "department_id": None}
+VP = core("VP", 30, 2)
 
 
-USER_ADMIN = {"role": "User Admin", "user_id": 50, "department_id": None}  # users only
+CONTRACT_ADMIN = core("Contract Admin", 40, None)
 
 
-LEGAL = {"role": "Legal", "user_id": 60, "department_id": None}  # views everything
+USER_ADMIN = core("User Admin", 50, None)  # users only
 
 
-FINANCE = {"role": "Finance", "user_id": 70, "department_id": None}  # views everything
+LEGAL = core("Legal", 60, None)  # views everything
+
+
+FINANCE = core("Finance", 70, None)  # views everything
 
 
 OUTSIDERS = [
@@ -165,7 +180,9 @@ def seen(user):
     ],
 )
 def test_what_each_role_may_do(role, allowed):
-    assert {a for a in queries.ACTIONS if queries.can({"role": role}, a)} == allowed
+    # can() reads only the person's permissions (from their groups), never the role name.
+    assert {a for a in queries.ACTIONS if queries.can(core(role, 1, None), a)} == allowed
+    assert not any(queries.can({"role": role}, a) for a in queries.ACTIONS)
 
 
 def test_what_each_role_sees(db):
@@ -564,7 +581,7 @@ def test_the_contract_list_keeps_several_chosen_departments(detailed, monkeypatc
     [
         (SUPERVISOR, "My department&#39;s contracts", "Spending by contract type"),
         (MANAGER, "My department&#39;s contracts", "Spending by supervisor"),
-        (VP, "My departments&#39; contracts", "Gifford Contracts Heat Map"),
+        ({**VP, "department_ids": [2, 3]}, "My departments&#39; contracts", "Gifford Contracts Heat Map"),
         (CONTRACT_ADMIN, "All contracts", "Gifford Contracts Heat Map"),
         (LEGAL, "All contracts", "Gifford Contracts Heat Map"),
         (FINANCE, "All contracts", "Gifford Contracts Heat Map"),

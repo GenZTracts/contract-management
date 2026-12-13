@@ -11,7 +11,7 @@ from db.queries import ACTIONS
 MIGRATIONS = Path(migrate.MIGRATIONS_DIR)
 SCRIPT = MIGRATIONS / "014_user_groups.sql"
 TEXT = SCRIPT.read_text(encoding="utf-8")
-TABLES = ("user_groups", "group_members", "group_permissions", "user_permissions", "audit_log")
+TABLES = ("user_groups", "group_members", "group_permissions", "audit_log")
 
 
 def all_scripts_text():
@@ -90,5 +90,5 @@ def test_every_table_and_column_the_code_uses_is_created_by_the_script():
     source = Path(access_queries.__file__).read_text(encoding="utf-8")
     for table in TABLES:
         assert table in source
-    for column in ("deactivated_at", "granted_by", "target_label", "acted_by"):
+    for column in ("deactivated_at", "target_label", "acted_by"):
         assert column in TEXT and column in source
