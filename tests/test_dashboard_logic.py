@@ -7,6 +7,7 @@ from decimal import Decimal
 import pytest
 
 from app import charts
+from tests.fake_auth_db import CORE_GROUPS
 from app.dashboard import (
     VIEWS,
     build_dashboard,
@@ -42,7 +43,15 @@ def contract(
 
 
 def user(role, **extra):
-    return {"user_id": 1, "role": role, "department_name": None, **extra}
+    permissions, everywhere = CORE_GROUPS.get(role, ((), False))
+    return {
+        "user_id": 1,
+        "role": role,
+        "department_name": None,
+        "permissions": sorted(permissions),
+        "all_departments": everywhere,
+        **extra,
+    }
 
 
 # --- status cutoffs ----------------------------------------------------------------

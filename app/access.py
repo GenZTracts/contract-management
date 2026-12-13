@@ -12,20 +12,20 @@ from fastapi.responses import RedirectResponse
 
 from app import security
 from app.auth import (
-    DEPARTMENT_ROLES,
     MAX_PASSWORD,
     MIN_PASSWORD,
     ROLE_LABELS,
     _text,
     check_new_user,
     current_user,
+    needs_departments,
     read_form,
     role_department_error,
 )
 from app.templating import render
 from db import access_queries as xq
 from db import auth_queries as aq
-from db.queries import ACTIONS, CONTRACT_ADMIN_APPROVES, PERMISSIONS
+from db.queries import ACTIONS, CONTRACT_ADMIN_APPROVES
 
 router = APIRouter(prefix="/access")
 
@@ -43,16 +43,6 @@ SECTION_INFO = {
     "activity": ("Activity", ""),
 }
 MAX_SEARCH = 100
-# What each role sees. Written once here, shown on the Permissions section.
-ROLE_SCOPE = {
-    "Supervisor": "Contracts they uploaded",
-    "Manager": "Their department",
-    "VP": "Their departments",
-    "Contract Admin": "Every contract",
-    "User Admin": "No contracts",
-    "Legal": "Every contract",
-    "Finance": "Every contract",
-}
 MAX_NAME = 100
 MAX_DESCRIPTION = 500
 SAVED_MESSAGES = {
@@ -104,6 +94,20 @@ def _department_ids(form: dict) -> list[int]:
         d["department_id"]
         for d in aq.list_departments()
         if f"dept_{d['department_id']}" in form
+    ]
+
+
+def _core_groups() -> dict[str, dict]:
+    """The active core groups by name: the roles a person can be given."""
+    return {g["name"]: g for g in xq.list_groups() if g["is_core"] and g["is_active"]}
+
+
+def _extra_group_ids(form: dict) -> list[int]:
+    """Ticked custom groups. Only active custom groups can be chosen."""
+    return [
+        g["group_id"]
+        for g in xq.list_groups()
+        if not g["is_core"] and g["is_active"] and f"group_{g['group_id']}" in form
     ]
 
 
@@ -222,6 +226,10 @@ def _new_user_page(request, user, form=None, errors=None, status_code=200):
         "users",
         {
             "departments": aq.list_departments(),
+            "core_groups": list(_core_groups().values()),
+            "extra_groups": [
+                g for g in xq.list_groups() if not g["is_core"] and g["is_active"]
+            ],
             "form": form or {},
             "errors": errors,
         },
@@ -247,10 +255,11 @@ async def new_user(request: Request):
     password = form.get("password", "")
     role = form.get("role", "")
     chosen = _department_ids(form)
-    errors = check_new_user(email, password, role, chosen)
+    core = _core_groups()
+    errors = check_new_user(email, password, role, chosen, core)
     if errors:
         return _new_user_page(request, user, form, errors, 400)
-    if role not in DEPARTMENT_ROLES:
+    if not needs_departments(core[role]):
         chosen = []
     if not aq.create_user(
         email,
@@ -261,6 +270,7 @@ async def new_user(request: Request):
         middle_name=_text(form, "middle_name") or None,
         last_name=_text(form, "last_name") or None,
         acted_by=user["email"],
+        extra_group_ids=_extra_group_ids(form),
     ):
         return _new_user_page(
             request,
@@ -291,6 +301,11 @@ def _edit_page(request, user, target, form=None, errors=None, status_code=200):
             "errors": errors,
             "saved": _saved(request),
             "departments": aq.list_departments(),
+            "core_groups": list(_core_groups().values()),
+            "extra_groups": [
+                g for g in xq.list_groups() if not g["is_core"] and g["is_active"]
+            ],
+            "member_of": {g["group_id"] for g in target["groups"]},
             "is_self": target["user_id"] == user["user_id"],
         },
         status_code,
@@ -316,16 +331,19 @@ async def edit_user(request: Request, user_id: int):
     name = _fixed_name(form, "display_name", "The name", errors, MAX_NAME)
     role = form.get("role", "")
     chosen = _department_ids(form)
-    problem = role_department_error(role, chosen)
+    core = _core_groups()
+    problem = role_department_error(role, chosen, core)
     if problem:
         errors.append(problem)
     if target["user_id"] == user["user_id"] and role != target["role"]:
         errors.append("You cannot change your own role. Ask another User admin.")
     if errors:
         return _edit_page(request, user, target, form, errors, 400)
-    if role not in DEPARTMENT_ROLES:
+    if not needs_departments(core[role]):
         chosen = []
-    if not xq.update_user(user_id, name, role, chosen, user["email"]):
+    if not xq.update_user(
+        user_id, name, role, chosen, user["email"], _extra_group_ids(form)
+    ):
         return _edit_page(
             request,
             user,
@@ -335,19 +353,6 @@ async def edit_user(request: Request, user_id: int):
             409,
         )
     return RedirectResponse(f"/access/users/{user_id}/edit?saved=details", status_code=303)
-
-
-@router.post("/users/{user_id}/permissions")
-async def edit_user_permissions(request: Request, user_id: int):
-    user, early = _admin(request)
-    if early:
-        return early
-    _target_user(user_id)
-    form = await read_form(request)
-    xq.set_user_permissions(user_id, _ticked(form, "perm_", ACTIONS), user["email"])
-    return RedirectResponse(
-        f"/access/users/{user_id}/edit?saved=permissions", status_code=303
-    )
 
 
 @router.post("/users/{user_id}/password")
@@ -443,40 +448,35 @@ async def activate_user(request: Request, user_id: int):
 # --- Permissions ---------------------------------------------------------------
 
 
-def _role_rows() -> list[dict]:
+def _role_rows(groups: list[dict]) -> list[dict]:
+    """One row per core group: what it allows and whether it sees every department."""
     rows = []
-    for role, label in ROLE_LABELS.items():
-        allowed = PERMISSIONS.get(role, frozenset())
+    for g in groups:
+        if not g["is_core"]:
+            continue
         rows.append(
             {
-                "label": label,
-                "scope": ROLE_SCOPE[role],
-                "actions": {a: a in allowed for a in ACTIONS},
+                "label": ROLE_LABELS.get(g["name"], g["name"]),
+                "scope": "Every contract" if g["all_departments"] else "Their departments",
+                "actions": {a: a in g["permissions"] for a in ACTIONS},
                 "approve_note": (
-                    f"{CONTRACT_ADMIN_APPROVES[0]} only"
-                    if role == "Contract Admin"
-                    else ""
+                    f"{CONTRACT_ADMIN_APPROVES[0]} only" if g["name"] == "Contract Admin" else ""
                 ),
-                "manages_users": role == "User Admin",
+                "manages_users": g["name"] == "User Admin",
             }
         )
     return rows
 
 
 def permission_sources(person: dict, groups: list[dict]) -> dict[str, list[str]]:
-    """For each action, where this person's right to do it comes from.
+    """For each action, the active groups that give this person the right to do it.
 
-    A right can come from their role, from a permission given to them, or from an
-    active group they belong to. An empty list means they may not.
+    An empty list means they may not.
     """
     by_id = {g["group_id"]: g for g in groups}
     found = {}
     for action in ACTIONS:
         sources = []
-        if action in PERMISSIONS.get(person["role"], ()):
-            sources.append("Role")
-        if action in person.get("direct_permissions", ()):
-            sources.append("Given to them")
         for g in person.get("groups", ()):
             full = by_id.get(g["group_id"])
             if full and full["is_active"] and action in full["permissions"]:
@@ -498,7 +498,7 @@ def permissions(request: Request):
         "access_permissions.html",
         "permissions",
         {
-            "role_rows": _role_rows(),
+            "role_rows": _role_rows(groups),
             "groups": groups,
             "people": [(p, permission_sources(p, groups)) for p in people],
         },
@@ -542,6 +542,12 @@ def new_group(request: Request):
     return _new_group_page(request, user)
 
 
+ALL_DEPARTMENTS_WARNING = (
+    "Everyone in a group that sees all departments sees every contract, now and in "
+    "future departments. Tick the confirmation box to go ahead."
+)
+
+
 def _group_fields(form: dict, errors: list) -> tuple[str, str]:
     name = _fixed_name(form, "name", "The name", errors, MAX_NAME)
     description = _text(form, "description")
@@ -558,9 +564,12 @@ async def create_group(request: Request):
     form = await read_form(request)
     errors = []
     name, description = _group_fields(form, errors)
+    every = "all_departments" in form
+    if every and "confirm_all" not in form:
+        errors.append(ALL_DEPARTMENTS_WARNING)
     if errors:
         return _new_group_page(request, user, form, errors, 400)
-    group_id = xq.create_group(name, description, user["email"])
+    group_id = xq.create_group(name, description, user["email"], every)
     if group_id is None:
         return _new_group_page(
             request, user, form, ["A group with that name already exists."], 409
@@ -610,9 +619,12 @@ async def edit_group(request: Request, group_id: int):
     form = await read_form(request)
     errors = []
     name, description = _group_fields(form, errors)
+    every = "all_departments" in form
+    if every and not group["all_departments"] and "confirm_all" not in form:
+        errors.append(ALL_DEPARTMENTS_WARNING)
     if errors:
         return _group_page(request, user, group, form, errors, 400)
-    if not xq.update_group(group_id, name, description, user["email"]):
+    if not xq.update_group(group_id, name, description, user["email"], every):
         return _group_page(
             request, user, group, form, ["A group with that name already exists."], 409
         )
@@ -624,7 +636,9 @@ async def edit_group_members(request: Request, group_id: int):
     user, early = _admin(request)
     if early:
         return early
-    _target_group(group_id)
+    group = _target_group(group_id)
+    if group["is_core"]:
+        raise HTTPException(status_code=400, detail="Set a person's role to change this.")
     form = await read_form(request)
     chosen = [
         p["user_id"] for p in xq.list_users() if f"member_{p['user_id']}" in form
@@ -638,9 +652,24 @@ async def edit_group_permissions(request: Request, group_id: int):
     user, early = _admin(request)
     if early:
         return early
-    _target_group(group_id)
+    group = _target_group(group_id)
     form = await read_form(request)
-    xq.set_group_permissions(group_id, _ticked(form, "perm_", ACTIONS), user["email"])
+    wanted = _ticked(form, "perm_", ACTIONS)
+    if group["is_core"] and set(wanted) != set(group["permissions"]) and "confirm_core" not in form:
+        return _group_page(
+            request, user, group, form,
+            [
+                "This is a core group: the change applies to everyone with this role. "
+                "Tick the confirmation box to go ahead."
+            ],
+            400,
+        )
+    if not xq.set_group_permissions(group_id, wanted, user["email"]):
+        return _group_page(
+            request, user, group, form,
+            ["Not saved. At least one active group must allow viewing contracts."],
+            409,
+        )
     return RedirectResponse(
         f"/access/groups/{group_id}?saved=permissions", status_code=303
     )
@@ -652,6 +681,8 @@ def deactivate_group_form(request: Request, group_id: int):
     if early:
         return early
     group = _target_group(group_id)
+    if group["is_core"]:
+        raise HTTPException(status_code=400, detail="A core group cannot be deactivated.")
     return _page(
         request,
         user,

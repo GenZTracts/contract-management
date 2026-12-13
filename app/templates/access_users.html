@@ -28,7 +28,7 @@
         <td>{{ p.email }}{% if p.display_name %}<br><small class="text-muted">{{ p.display_name }}</small>{% endif %}</td>
         <td>{{ role_labels.get(p.role, p.role) }}</td>
         <td>{{ p.department_names|join(", ") or "None" }}</td>
-        <td>{% for g in p.groups %}<a href="/access/groups/{{ g.group_id }}">{{ g.name }}</a>{% if not g.is_active %} (not active){% endif %}{% if not loop.last %}, {% endif %}{% else %}None{% endfor %}</td>
+        <td>{% for g in p.groups if not g.is_core %}<a href="/access/groups/{{ g.group_id }}">{{ g.name }}</a>{% if not g.is_active %} (not active){% endif %}{% if not loop.last %}, {% endif %}{% else %}None{% endfor %}</td>
         <td><span class="state-badge {{ 'state-on' if p.is_active else 'state-off' }}">{{ "Active" if p.is_active else "Not active" }}</span></td>
         <td>
           <a href="/access/users/{{ p.user_id }}/edit">Edit</a>

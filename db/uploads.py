@@ -13,14 +13,14 @@ from db.queries import (
 
 
 def may_upload(user: dict | None) -> bool:
-    """May add a new contract: Supervisor, Manager, VP, Contract admin, or a grant."""
+    """May add a new contract: one of the person's groups gives "upload"."""
     return can(user, "upload")
 
 
 def upload_departments(user: dict, departments: list[dict]) -> list[dict]:
-    """The departments this person may add a contract to: any for a Contract admin,
-    their own for everyone else."""
-    if user.get("role") == "Contract Admin":
+    """The departments this person may add a contract to: any for someone whose
+    groups give all departments, their own for everyone else."""
+    if user.get("all_departments"):
         return departments
     own = set(department_ids(user))
     return [d for d in departments if d["department_id"] in own]

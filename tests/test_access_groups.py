@@ -21,7 +21,13 @@ def make_group(fake_db, name="Radiology Leads", description="", permissions=(), 
     return gid
 
 
-def person(fake_db, email="pat@example.test", role="Supervisor", **extra):
+def custom(fake_db):
+    """The groups an admin made (not the seven core groups the migration seeds)."""
+    return {i: g for i, g in fake_db.groups.items() if not g["is_core"]}
+
+
+def person(fake_db, email="pat@example.test", role="User Admin", **extra):
+    # User Admin's core group gives no permissions, so a test sees only what it adds.
     return fake_db.add_user(email, role=role, **extra)
 
 
@@ -81,16 +87,21 @@ def test_an_unknown_group_is_a_404(fake_db, admin, path):
 # --- create and edit -------------------------------------------------------------------
 
 
-def test_the_groups_page_says_when_there_are_none(fake_db, admin):
+def test_the_groups_page_lists_the_core_groups_first_and_locked(fake_db, admin):
     client, _ = admin
-    assert "no groups yet" in client.get("/access/groups").text
+    make_group(fake_db, "Aardvarks")
+    page = client.get("/access/groups").text
+    assert page.count("Core</span>") == 7
+    assert page.index("Supervisor") < page.index("Aardvarks")
+    supervisor = next(i for i, g in fake_db.groups.items() if g["name"] == "Supervisor")
+    assert f"/access/groups/{supervisor}/deactivate" not in page
 
 
 def test_a_group_is_created_and_logged(fake_db, admin):
     client, _ = admin
     r = send(client, "/access/groups", {"name": "  Radiology Leads ", "description": "Heads of imaging"})
     assert r.status_code == 303
-    gid = next(iter(fake_db.groups))
+    gid = max(fake_db.groups)
     assert r.headers["location"] == f"/access/groups/{gid}?saved=created"
     assert fake_db.groups[gid]["name"] == "Radiology Leads"
     assert fake_db.groups[gid]["is_active"] is True
@@ -105,14 +116,14 @@ def test_a_group_needs_a_sensible_name(fake_db, admin, name):
     client, _ = admin
     r = send(client, "/access/groups", {"name": name})
     assert r.status_code == 400 and "must be 1 to 100" in r.text
-    assert fake_db.groups == {}
+    assert custom(fake_db) == {}
 
 
 def test_a_long_description_is_refused(fake_db, admin):
     client, _ = admin
     r = send(client, "/access/groups", {"name": "A", "description": "x" * 501})
     assert r.status_code == 400 and "up to 500" in r.text
-    assert fake_db.groups == {}
+    assert custom(fake_db) == {}
 
 
 @pytest.mark.parametrize("again", ["Radiology Leads", "radiology leads"])
@@ -121,7 +132,7 @@ def test_two_groups_cannot_share_a_name(fake_db, admin, again):
     make_group(fake_db)
     r = send(client, "/access/groups", {"name": again})
     assert r.status_code == 409 and "already exists" in r.text
-    assert len(fake_db.groups) == 1
+    assert len(custom(fake_db)) == 1
 
 
 def test_the_group_page_shows_what_was_saved(fake_db, admin):
@@ -252,22 +263,109 @@ def test_removing_a_group_permission_takes_it_from_the_members(fake_db, admin):
     assert fake_db.granted(a) == ["edit"]
 
 
-def test_a_person_gets_the_union_of_direct_and_group_permissions(fake_db):
-    a = person(fake_db, "a@example.test")
+def test_a_person_gets_the_union_of_every_group_they_are_in(fake_db):
+    a = person(fake_db, "a@example.test", "Supervisor")
     make_group(fake_db, "One", members=[a], permissions=["view", "edit"])
     make_group(fake_db, "Two", members=[a], permissions=["edit", "approve"])
-    fake_db.set_user_permissions(a, ["upload", "view"], "x")
-    assert fake_db.granted(a) == ["approve", "edit", "upload", "view"]
+    assert fake_db.granted(a) == ["approve", "edit", "upload", "view"]  # Supervisor: view, upload
 
 
 def test_unknown_permission_names_are_refused_by_the_database_layer(fake_db):
-    a = person(fake_db, "a@example.test")
     gid = make_group(fake_db)
     for bad in (["manage_users"], ["view", "delete"]):
         with pytest.raises(ValueError):
             fake_db.set_group_permissions(gid, bad, "x")
-        with pytest.raises(ValueError):
-            fake_db.set_user_permissions(a, bad, "x")
+
+
+# --- core groups --------------------------------------------------------------------------
+
+
+def core_id(fake_db, name):
+    return next(i for i, g in fake_db.groups.items() if g["name"] == name and g["is_core"])
+
+
+def test_a_core_group_cannot_be_deactivated(fake_db, admin):
+    client, _ = admin
+    gid = core_id(fake_db, "Legal")
+    assert client.get(f"/access/groups/{gid}/deactivate").status_code == 400
+    send(client, f"/access/groups/{gid}/deactivate")
+    assert fake_db.groups[gid]["is_active"] is True
+    assert fake_db.audit == []
+
+
+def test_a_core_groups_members_follow_the_persons_role(fake_db, admin):
+    client, _ = admin
+    a = person(fake_db, "a@example.test", "Legal")
+    gid = core_id(fake_db, "Legal")
+    assert send(client, f"/access/groups/{gid}/members", {}).status_code == 400
+    assert a in fake_db.group_members[gid]
+
+
+def test_changing_a_core_groups_permissions_asks_for_a_confirmation(fake_db, admin):
+    client, _ = admin
+    gid = core_id(fake_db, "Legal")
+    r = send(client, f"/access/groups/{gid}/permissions", {"perm_view": "1", "perm_upload": "1"})
+    assert r.status_code == 400 and "core group" in r.text
+    assert fake_db.group_permissions[gid] == {"view"}
+    r = send(client, f"/access/groups/{gid}/permissions", {"perm_view": "1", "perm_upload": "1", "confirm_core": "1"})
+    assert r.status_code == 303 and fake_db.group_permissions[gid] == {"view", "upload"}
+    assert fake_db.audit[-1]["action"] == "group.permissions"
+    legal = person(fake_db, "l@example.test", "Legal")
+    assert fake_db.granted(legal) == ["upload", "view"]  # the edit reaches the whole role
+
+
+def test_the_last_group_that_allows_viewing_cannot_lose_it(fake_db, admin):
+    client, _ = admin
+    for name in ("Supervisor", "Manager", "VP", "Contract Admin", "Legal"):
+        fake_db.group_permissions[core_id(fake_db, name)] = set()
+    finance = core_id(fake_db, "Finance")
+    r = send(client, f"/access/groups/{finance}/permissions", {"confirm_core": "1"})
+    assert r.status_code == 409 and "viewing" in r.text
+    assert fake_db.group_permissions[finance] == {"view"}
+
+
+def test_core_group_names_cannot_be_reused_by_a_custom_group(fake_db, admin):
+    client, _ = admin
+    r = send(client, "/access/groups", {"name": "legal"})
+    assert r.status_code == 409 and custom(fake_db) == {}
+
+
+# --- the all-departments setting ----------------------------------------------------------
+
+
+def test_a_group_that_sees_all_departments_needs_the_confirmation_box(fake_db, admin):
+    client, _ = admin
+    r = send(client, "/access/groups", {"name": "Auditors", "all_departments": "1"})
+    assert r.status_code == 400 and "sees all departments" in r.text
+    assert custom(fake_db) == {}
+    r = send(client, "/access/groups", {"name": "Auditors", "all_departments": "1", "confirm_all": "1"})
+    assert r.status_code == 303
+    gid = max(fake_db.groups)
+    assert fake_db.groups[gid]["all_departments"] is True
+    assert "All departments" in client.get("/access/groups").text
+
+
+def test_the_flag_reaches_every_member_and_is_logged_when_it_changes(fake_db, admin):
+    client, _ = admin
+    a = person(fake_db, "a@example.test", "Supervisor")
+    gid = make_group(fake_db, "Auditors", members=[a], permissions=["view"])
+    assert fake_db.sees_all(a) is False
+    send(client, f"/access/groups/{gid}/details", {"name": "Auditors", "all_departments": "1"})
+    assert fake_db.sees_all(a) is False  # no confirmation, no change
+    r = send(client, f"/access/groups/{gid}/details", {"name": "Auditors", "all_departments": "1", "confirm_all": "1"})
+    assert r.status_code == 303 and fake_db.sees_all(a) is True
+    assert [e["action"] for e in fake_db.audit] == ["group.update", "group.all_departments"]
+    send(client, f"/access/groups/{gid}/details", {"name": "Auditors"})
+    assert fake_db.sees_all(a) is False
+
+
+def test_a_not_active_group_gives_no_all_departments(fake_db, admin):
+    a = person(fake_db, "a@example.test", "Supervisor")
+    gid = make_group(fake_db, "Auditors", members=[a])
+    fake_db.groups[gid]["all_departments"] = True
+    assert fake_db.sees_all(a) is True
+    fake_db.set_group_active(gid, False, "x")
+    assert fake_db.sees_all(a) is False
 
 
 # --- deactivate and reactivate ----------------------------------------------------------
@@ -325,15 +423,16 @@ def test_the_list_marks_not_active_groups(fake_db, admin):
 # --- the permissions overview -----------------------------------------------------------------
 
 
-def test_the_role_table_matches_the_rules_the_app_enforces():
-    from db.queries import ACTIONS, PERMISSIONS
+def test_the_role_table_matches_the_core_groups(fake_db):
+    from db.queries import ACTIONS
 
-    rows = {r["label"]: r for r in access._role_rows()}
+    rows = {r["label"]: r for r in access._role_rows(fake_db.list_groups())}
     assert len(rows) == 7
-    for role, label in access.ROLE_LABELS.items():
+    for g in fake_db.list_groups():
+        row = rows[access.ROLE_LABELS[g["name"]]]
         for action in ACTIONS:
-            assert rows[label]["actions"][action] == (action in PERMISSIONS.get(role, ()))
-    assert rows[access.ROLE_LABELS["User Admin"]]["manages_users"] is True
+            assert row["actions"][action] == (action in g["permissions"])
+        assert row["scope"] == ("Every contract" if g["all_departments"] else "Their departments")
     assert sum(r["manages_users"] for r in rows.values()) == 1
 
 
@@ -349,35 +448,34 @@ def test_the_page_shows_where_each_persons_rights_come_from(fake_db, admin):
     client, _ = admin
     a = person(fake_db, "a@example.test", "Legal")
     make_group(fake_db, "Radiology Leads", members=[a], permissions=["approve"])
-    fake_db.set_user_permissions(a, ["upload"], "x")
     page = client.get("/access/permissions").text
     section = page.split("<table")[1]
     assert "mark-yes" in section and "mark-no" in section
-    assert "Group: Radiology Leads" not in section and "Given to them" not in section
 
 
-def test_permission_sources_name_role_direct_and_group():
+def test_permission_sources_name_every_active_group_that_gives_the_right():
     person_ = {
         "role": "Manager",
-        "direct_permissions": ["upload", "view"],
         "groups": [
+            {"group_id": 0, "name": "Manager", "is_active": True},
             {"group_id": 1, "name": "G1", "is_active": True},
             {"group_id": 2, "name": "G2", "is_active": False},
         ],
     }
     groups = [
+        {"group_id": 0, "name": "Manager", "is_active": True, "permissions": ["view", "upload"]},
         {"group_id": 1, "name": "G1", "is_active": True, "permissions": ["approve", "view"]},
         {"group_id": 2, "name": "G2", "is_active": False, "permissions": ["edit"]},
     ]
     found = access.permission_sources(person_, groups)
-    assert found["approve"] == ["Role", "Group: G1"]
-    assert found["upload"] == ["Role", "Given to them"]
-    assert found["view"] == ["Role", "Given to them", "Group: G1"]
-    assert found["edit"] == ["Role"]  # the not-active group gives nothing
+    assert found["approve"] == ["Group: G1"]
+    assert found["upload"] == ["Group: Manager"]
+    assert found["view"] == ["Group: Manager", "Group: G1"]
+    assert found["edit"] == []  # the not-active group gives nothing
 
 
-def test_a_role_with_nothing_shows_no_sources_until_something_is_given():
-    person_ = {"role": "User Admin", "direct_permissions": [], "groups": []}
+def test_a_person_in_no_group_shows_no_sources():
+    person_ = {"role": "User Admin", "groups": []}
     assert all(v == [] for v in access.permission_sources(person_, []).values())
 
 
@@ -435,5 +533,5 @@ def test_group_names_are_escaped_on_every_page(fake_db, admin):
     for path in ("/access/groups", "/access/permissions", "/access/activity"):
         page = client.get(path).text
         assert "<script>alert(1)</script>" not in page
-    gid = next(iter(fake_db.groups))
+    gid = max(fake_db.groups)
     assert "<script>alert(1)</script>" not in client.get(f"/access/groups/{gid}").text

@@ -35,7 +35,6 @@ USER_PAGES = [
     ("GET", "/access/users/1/deactivate"),
     ("POST", "/access/users/new"),
     ("POST", "/access/users/1/edit"),
-    ("POST", "/access/users/1/permissions"),
     ("POST", "/access/users/1/password"),
     ("POST", "/access/users/1/deactivate"),
     ("POST", "/access/users/1/activate"),
@@ -319,47 +318,72 @@ def test_a_bad_user_id_is_not_a_server_error(fake_db, admin):
     assert client.get("/access/users/abc/edit").status_code == 422
 
 
-# --- permissions given to one person ---------------------------------------------
+# --- extra groups on one person --------------------------------------------------
 
 
-def test_permissions_are_given_directly_and_logged(fake_db, admin):
+def test_extra_groups_are_chosen_on_the_user_page_and_logged(fake_db, admin):
     client, _ = admin
     uid = person(fake_db)
-    r = send(client, f"/access/users/{uid}/permissions", {"perm_approve": "1", "perm_edit": "1"})
+    gid = fake_db.create_group("Special", "", "x")
+    fake_db.set_group_permissions(gid, ["approve"], "x")
+    r = send(
+        client,
+        f"/access/users/{uid}/edit",
+        {"display_name": "Pat", "role": "Supervisor", "dept_1": "1", f"group_{gid}": "1"},
+    )
     assert r.status_code == 303
-    assert fake_db.user_permissions[uid] == {"approve", "edit"}
-    assert log_of(fake_db, "user.permissions")[0]["detail"] == "approve, edit"
+    assert uid in fake_db.group_members[gid]
+    assert fake_db.granted(uid) == ["approve", "upload", "view"]
+    assert log_of(fake_db, "user.update")[0]["detail"] == "groups"
     page = client.get(f"/access/users/{uid}/edit").text
-    assert 'id="perm_approve" name="perm_approve" value="1" checked' in page
-    assert 'id="perm_view" name="perm_view" value="1" checked' not in page
+    assert f'id="group_{gid}" name="group_{gid}" value="1" checked' in page
 
 
-def test_saving_with_nothing_ticked_takes_them_all_away(fake_db, admin):
+def test_unticking_an_extra_group_takes_its_permissions_away(fake_db, admin):
     client, _ = admin
     uid = person(fake_db)
-    fake_db.user_permissions[uid] = {"approve"}
-    assert send(client, f"/access/users/{uid}/permissions").status_code == 303
-    assert fake_db.user_permissions[uid] == set()
-    assert fake_db.granted(uid) == []
+    gid = fake_db.create_group("Special", "", "x")
+    fake_db.set_group_permissions(gid, ["approve"], "x")
+    fake_db.group_members[gid].add(uid)
+    send(client, f"/access/users/{uid}/edit", {"display_name": "Pat", "role": "Supervisor", "dept_1": "1"})
+    assert fake_db.granted(uid) == ["upload", "view"]
 
 
-def test_only_the_four_contract_actions_can_be_given(fake_db, admin):
+def test_a_core_group_cannot_be_added_as_an_extra_group(fake_db, admin):
     client, _ = admin
     uid = person(fake_db)
-    data = {"perm_manage_users": "1", "perm_admin": "1", "perm_view": "1"}
-    send(client, f"/access/users/{uid}/permissions", data)
-    assert fake_db.user_permissions[uid] == {"view"}
+    manager = next(g for g, v in fake_db.groups.items() if v["name"] == "Manager")
+    send(
+        client,
+        f"/access/users/{uid}/edit",
+        {"display_name": "Pat", "role": "Supervisor", "dept_1": "1", f"group_{manager}": "1"},
+    )
+    assert uid not in fake_db.group_members[manager]
+    assert "approve" not in fake_db.granted(uid)
 
 
-def test_a_given_permission_shows_on_the_persons_next_request(fake_db, admin):
+def test_changing_the_role_moves_the_person_to_that_core_group(fake_db, admin):
+    client, _ = admin
+    uid = person(fake_db)
+    send(client, f"/access/users/{uid}/edit", {"display_name": "Pat", "role": "Legal"})
+    core = [g["name"] for g in fake_db.get_user(uid)["groups"] if g["is_core"]]
+    assert core == ["Legal"] and fake_db.users[uid]["role"] == "Legal"
+    assert fake_db.granted(uid) == ["view"] and fake_db.sees_all(uid)
+
+
+def test_a_given_group_shows_on_the_persons_next_request(fake_db, admin):
     client, _ = admin
     uid = person(fake_db, "pat@example.test")
     fake_db.users[uid]["role"] = "Legal"  # a role that cannot upload on its own
+    fake_db._leave_core(uid)
+    fake_db._join_core(uid, "Legal")
+    gid = fake_db.create_group("Loaders", "", "x")
+    fake_db.set_group_permissions(gid, ["upload"], "x")
     pat = new_client()
     fake_db.start_session(uid, "pat-token")
     pat.cookies.set("session", "pat-token")
     assert 'action="/contracts/upload"' not in pat.get("/contracts").text
-    send(client, f"/access/users/{uid}/permissions", {"perm_upload": "1"})
+    send(client, f"/access/groups/{gid}/members", {f"member_{uid}": "1"})
     assert 'action="/contracts/upload"' in pat.get("/contracts").text
 
 

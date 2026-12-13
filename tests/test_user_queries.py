@@ -11,6 +11,7 @@ from db import auth_queries as aq
 class FakeCursor:
     def __init__(self, log, rows=()):
         self.log, self.rows = log, rows
+        self.rowcount = 1
 
     def execute(self, sql, *params):
         self.log.append((sql, params))
@@ -83,7 +84,7 @@ def test_every_value_is_a_parameter_never_part_of_the_sql(log):
     for sql, params in log:
         assert "DROP" not in sql and "x@example.test" not in sql
         assert sql.count("?") == len(params)
-    assert len(log) == 2  # the user, then the extra VP department
+    assert len(log) == 3  # the user, their core group, then the extra VP department
 
 
 def test_list_users_returns_names_added_date_and_status(monkeypatch):

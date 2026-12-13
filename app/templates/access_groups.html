@@ -13,13 +13,13 @@
     <tbody>
       {% for g in groups %}
       <tr>
-        <td><a href="/access/groups/{{ g.group_id }}">{{ g.name }}</a>{% if g.description %}<br><small class="text-muted">{{ g.description }}</small>{% endif %}</td>
+        <td><a href="/access/groups/{{ g.group_id }}">{{ g.name }}</a>{% if g.is_core %} <span class="state-badge state-on">Core</span>{% endif %}{% if g.all_departments %} <span class="state-badge state-on">All departments</span>{% endif %}{% if g.description %}<br><small class="text-muted">{{ g.description }}</small>{% endif %}</td>
         <td>{{ g.member_count }}</td>
         <td>{{ g.permissions|map("capitalize")|join(", ") or "None" }}</td>
         <td><span class="state-badge {{ 'state-on' if g.is_active else 'state-off' }}">{{ "Active" if g.is_active else "Not active" }}</span></td>
         <td>
           <a href="/access/groups/{{ g.group_id }}">Edit</a>
-          {% if g.is_active %}&middot; <a href="/access/groups/{{ g.group_id }}/deactivate">Deactivate</a>
+          {% if g.is_core %}{% elif g.is_active %}&middot; <a href="/access/groups/{{ g.group_id }}/deactivate">Deactivate</a>
           {% else %}
           &middot; <form method="post" action="/access/groups/{{ g.group_id }}/activate" class="d-inline">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

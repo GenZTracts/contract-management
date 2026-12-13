@@ -17,12 +17,16 @@ from app import contracts as contract_pages
 from app import main
 from db import contracts as store
 from db import queries
+from tests.fake_auth_db import CORE_GROUPS
 
 CARDIOLOGY, RADIOLOGY, FACILITIES = 1, 2, 3
 
 
 def person(role, user_id, department_id=None, department_ids=None):
+    permissions, everywhere = CORE_GROUPS.get(role, ((), False))
     return {
+        "permissions": sorted(permissions),
+        "all_departments": everywhere,
         "user_id": user_id,
         "display_name": f"Synthetic {role}",
         "role": role,

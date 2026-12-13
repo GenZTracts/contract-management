@@ -17,10 +17,15 @@
     <label for="role">Role</label>
     <select id="role" name="role" required>
       <option value="">Choose a role</option>
-      {% for value, label in role_labels.items() %}<option value="{{ value }}"{% if form.get('role') == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      {% for g in core_groups %}<option value="{{ g.name }}"{% if form.get('role') == g.name %} selected{% endif %}>{{ role_labels.get(g.name, g.name) }}</option>{% endfor %}
     </select>
+    <table class="bank-table">
+      <caption class="text-start">What each role allows</caption>
+      <thead><tr><th>Role</th><th>Allows</th><th>Contracts seen</th></tr></thead>
+      <tbody>{% for g in core_groups %}<tr><td>{{ role_labels.get(g.name, g.name) }}</td><td>{{ g.permissions|map("capitalize")|join(", ") or "None" }}</td><td>{{ "All departments" if g.all_departments else "Their departments" }}</td></tr>{% endfor %}</tbody>
+    </table>
     <fieldset>
-      <legend class="h6">Departments (one for Supervisor or Manager, one or more for VP)</legend>
+      <legend class="h6">Departments (one for Supervisor or Manager, one or more for VP; not used for roles that see all departments)</legend>
       {% for d in departments %}
       <div class="form-check">
         <input class="form-check-input" type="checkbox" id="dept_{{ d.department_id }}" name="dept_{{ d.department_id }}" value="1"{% if ('dept_' ~ d.department_id) in form %} checked{% endif %}>
@@ -28,6 +33,17 @@
       </div>
       {% endfor %}
     </fieldset>
+    {% if extra_groups %}
+    <fieldset>
+      <legend class="h6">Extra groups (optional; they add permissions to the role)</legend>
+      {% for g in extra_groups %}
+      <div class="form-check">
+        <input class="form-check-input" type="checkbox" id="group_{{ g.group_id }}" name="group_{{ g.group_id }}" value="1"{% if ('group_' ~ g.group_id) in form %} checked{% endif %}>
+        <label class="form-check-label" for="group_{{ g.group_id }}">{{ g.name }} <small class="text-muted">({{ g.permissions|map("capitalize")|join(", ") or "no permissions" }}{% if g.all_departments %}; all departments{% endif %})</small></label>
+      </div>
+      {% endfor %}
+    </fieldset>
+    {% endif %}
     <button type="submit" class="auth-button btn btn-primary">Add user</button>
     <a href="/access/users" class="mt-2">Cancel</a>
   </form>

@@ -15,8 +15,7 @@ from app.charts import bar_rows
 SUPERVISOR = "Supervisor"
 MANAGER = "Manager"
 VICE_PRESIDENT = "VP"
-SUPERADMIN = "Contract Admin"  # Legal and Finance also see every contract
-SEES_ALL = {SUPERADMIN, "Legal", "Finance"}
+SUPERADMIN = "Contract Admin"  # the layout for anyone whose groups see all departments
 
 EXPIRING_WINDOW_DAYS = 30
 
@@ -74,6 +73,8 @@ VIEWS = {
 def scope_text(user: dict, vp_departments: list[str]) -> str:
     """One line telling the user whose contracts they are looking at."""
     role = user["role"]
+    if user.get("all_departments"):
+        return "All departments"
     if role in (SUPERVISOR, MANAGER):
         name = user.get("department_name")
         return f"All contracts in {name}" if name else "No department assigned"
@@ -82,6 +83,21 @@ def scope_text(user: dict, vp_departments: list[str]) -> str:
             return "No departments assigned"
         return "Departments: " + ", ".join(vp_departments)
     return "All departments"
+
+
+def view_for(user: dict) -> dict | None:
+    """The layout for this person, from the contracts they can see: everyone whose groups
+    give all departments gets the all-contracts layout; otherwise a Supervisor, Manager
+    or VP gets their own, and any other role with "view" gets the layout that fits how
+    many departments it has. Someone who cannot view contracts has no dashboard."""
+    if "view" not in (user.get("permissions") or ()):
+        return None
+    if user.get("all_departments"):
+        return VIEWS[SUPERADMIN]
+    if user["role"] in VIEWS:
+        return VIEWS[user["role"]]
+    many = len(user.get("department_ids") or []) > 1
+    return VIEWS[VICE_PRESIDENT if many else MANAGER]
 
 
 def _group_totals(contracts: list[dict], key: str) -> list[dict]:
@@ -105,7 +121,7 @@ def build_dashboard(
 
     `contracts` must already be limited to what `user` may see.
     """
-    view = VIEWS.get(SUPERADMIN if user["role"] in SEES_ALL else user["role"])
+    view = view_for(user)
     if view is None:
         return None
     today = today or date.today()

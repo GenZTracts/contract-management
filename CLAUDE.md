@@ -22,22 +22,42 @@ Rural hospital contract management. Built by students with mentor review. Produc
 8. Never push to main. Every change goes through a pull request that a mentor approves.
 9. Every feature needs tests. The department visibility rules need the most.
 
-## Roles
+## Roles, groups and permissions
 
-Seven roles. A person has exactly one. The role is set by a User admin, never by the person.
+What a person may do comes from **groups only**. Where they may do it comes from departments.
 
-| Role | Sees | Upload | Approve | Edit | Manage users |
-|---|---|---|---|---|---|
-| Supervisor | contracts they uploaded | yes | no | no | no |
-| Manager (department head) | their department | yes | yes | yes | no |
-| VP | their department(s) | yes | yes | yes | no |
-| Contract admin | every contract | yes | Facilities only | yes | no |
-| User admin | no contracts | no | no | no | yes |
-| Legal | every contract | no | no | no | no |
-| Finance | every contract | no | no | no | no |
+- Every person is in exactly one **core group** (their role: Supervisor, Manager, VP, Contract
+  Admin, Legal, Finance or User Admin) and any number of **custom groups**. The database
+  enforces one core group per person (`ux_group_members_one_core`, migration 043).
+- A person's permissions (view, upload, approve, edit) are the union of every **active** group
+  they are in. `db/auth_queries.py` `_with_access` builds `user["permissions"]` and
+  `user["all_departments"]`; `can(user, action)` in `db/queries.py` reads only those. Nothing
+  tests a role name to decide a permission. `users.role` is a label equal to the core group's name.
+- A group may say its members **see all departments** (`user_groups.all_departments`). If any
+  of a person's active groups has it, `visibility_clause` shows every contract and uploads may go
+  to any department. Otherwise they see the departments in their `user_departments` rows
+  (departments belong to the person, not to a group). Setting the flag asks for a confirmation and is logged.
+- Core groups cannot be deactivated or have members edited (a person's role sets it). Changing a core
+  group's permissions asks for a confirmation and is logged; the last group that allows "view"
+  cannot lose it. Core groups are seeded by migration 044 and are editable like any group.
+- The create-user form picks the core group (role) first and then optional extra groups.
+- Permissions given straight to a person were turned into "Extra: ..." custom groups by migration 045.
+  `user_permissions` is no longer read or written.
 
-- Contract admin approves only contracts of the Facilities department.
-- Upload is limited to the person's own department(s); a Contract admin may upload to any.
+| Core group | Allows | Sees all departments |
+|---|---|---|
+| Supervisor | view, upload | no |
+| Manager (department head) | view, upload, approve, edit | no |
+| VP | view, upload, approve, edit | no |
+| Contract admin | view, upload, approve, edit | yes |
+| Legal | view | yes |
+| Finance | view | yes |
+| User admin | none (manages users) | no |
+
+Hard rules that stay in code, because they depend on the contract: nobody approves their own
+upload; only a Draft is decided; a Contract admin approves only Facilities contracts; "Manage
+users" is not a permission (only the User admin role has it).
+
 - Who sees what is decided in one place: `visibility_clause` in `db/queries.py`. A contract
   outside a person's scope is a 404 (the PDF too), the same as one that does not exist.
 - User admin approves sign-ups and assigns the role and departments (`app/auth.py`).

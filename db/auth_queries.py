@@ -67,6 +67,23 @@ def _with_departments(cursor, user: dict) -> dict:
     return user
 
 
+def join_core_group(cursor, user_id: int, role: str) -> bool:
+    """Put the person in the core group named like their role. False if there is none.
+
+    Every person has exactly one core group (the database enforces it); it gives them
+    their permissions, and users.role is only its name.
+    """
+    return (
+        cursor.execute(
+            "INSERT INTO group_members (group_id, user_id, is_core) "
+            "SELECT group_id, ?, 1 FROM user_groups WHERE name = ? AND is_core = 1",
+            user_id,
+            role,
+        ).rowcount
+        > 0
+    )
+
+
 def _audit(
     cursor,
     acted_by: str,
@@ -103,26 +120,31 @@ def _audit(
         log.warning("audit_log is missing; run the database migrations")
 
 
-def _with_grants(cursor, user: dict) -> dict:
-    """Adds granted_permissions: what this person may do beyond their role.
+def _with_access(cursor, user: dict) -> dict:
+    """Adds permissions and all_departments, worked out from the person's active groups.
 
-    It comes from permissions given to them and to their active groups. Before
-    migration 014 has run the tables do not exist, so nothing is granted.
+    permissions is every action any of their active groups allows; all_departments is
+    True if any of those groups says its members see every department. This is the
+    only place either is decided.
     """
-    sql = (
-        "SELECT permission FROM user_permissions WHERE user_id = ? "
-        "UNION "
-        "SELECT gp.permission FROM group_members gm "
-        "JOIN user_groups g ON g.group_id = gm.group_id AND g.is_active = 1 "
-        "JOIN group_permissions gp ON gp.group_id = g.group_id "
-        "WHERE gm.user_id = ?"
+    user_id = user["user_id"]
+    user["permissions"] = sorted(
+        r.permission
+        for r in cursor.execute(
+            "SELECT DISTINCT gp.permission FROM group_members gm "
+            "JOIN user_groups g ON g.group_id = gm.group_id AND g.is_active = 1 "
+            "JOIN group_permissions gp ON gp.group_id = g.group_id "
+            "WHERE gm.user_id = ?",
+            user_id,
+        ).fetchall()
     )
-    try:
-        rows = cursor.execute(sql, user["user_id"], user["user_id"]).fetchall()
-    except pyodbc.ProgrammingError:
-        log.warning("Permission tables are missing; run the database migrations")
-        rows = []
-    user["granted_permissions"] = sorted(r.permission for r in rows)
+    row = cursor.execute(
+        "SELECT COUNT(*) AS n FROM group_members gm "
+        "JOIN user_groups g ON g.group_id = gm.group_id AND g.is_active = 1 "
+        "WHERE gm.user_id = ? AND g.all_departments = 1",
+        user_id,
+    ).fetchone()
+    user["all_departments"] = row.n > 0
     return user
 
 
@@ -155,8 +177,12 @@ def create_user(
     middle_name: str | None = None,
     last_name: str | None = None,
     acted_by: str | None = None,
+    extra_group_ids: list[int] | None = None,
 ) -> bool:
     """A user admin adds a staff account directly.
+
+    role is the name of a core group; the person is put in it, and in any extra
+    (custom) groups given. False if the role is not a core group.
 
     Give first_name and last_name (middle_name may be None) to store the name
     parts; display_name is then "First Last". Without them the name columns are
@@ -189,6 +215,17 @@ def create_user(
             ).fetchone()
             if row is None:
                 return False
+            if not join_core_group(cursor, row.user_id, role):
+                conn.rollback()
+                return False
+            for group_id in extra_group_ids or ():
+                cursor.execute(
+                    "INSERT INTO group_members (group_id, user_id, is_core) "
+                    "SELECT group_id, ?, 0 FROM user_groups "
+                    "WHERE group_id = ? AND is_core = 0",
+                    row.user_id,
+                    group_id,
+                )
             for department_id in department_ids[1:]:
                 cursor.execute(
                     "INSERT INTO user_departments (user_id, department_id) "
@@ -239,11 +276,9 @@ def create_admin(email: str, display_name: str, password_hash: str) -> int | Non
     )
     try:
         with get_connection() as conn:
-            row = (
-                conn.cursor()
-                .execute(sql, email, display_name, password_hash)
-                .fetchone()
-            )
+            cursor = conn.cursor()
+            row = cursor.execute(sql, email, display_name, password_hash).fetchone()
+            join_core_group(cursor, row.user_id, "User Admin")
     except pyodbc.IntegrityError:
         return None
     return row.user_id
@@ -276,7 +311,7 @@ def get_user_by_session(token_hash: str) -> dict | None:
         row = cursor.execute(sql, token_hash).fetchone()
         if row is None:
             return None
-        return _with_grants(cursor, _with_departments(cursor, _user(row)))
+        return _with_access(cursor, _with_departments(cursor, _user(row)))
 
 
 def delete_session(token_hash: str) -> None:
