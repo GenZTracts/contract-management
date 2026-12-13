@@ -1,4 +1,4 @@
-{# Myra's role-based dashboard: statistics and charts only, never an individual contract.
+{# Myra's dashboard: statistics and charts only, never an individual contract.
    rd is the dict from app/dashboard.py build_dashboard. #}
 {% set view = rd.view %}{% set counts = rd.counts %}{% set bars = rd.bars %}
 {% set scope = rd.scope %}{% set department_choices = rd.department_choices %}{% set selected = rd.selected_departments %}
@@ -74,16 +74,16 @@
   </div>
 </section>
 
-{% if view.breakdown %}
-<section class="card app-card mb-4" aria-labelledby="breakdown-heading"><div class="card-body">
-  <h2 class="section-title" id="breakdown-heading">{{ view.breakdown_title }}</h2>
+{% for bd in rd.breakdowns %}{% set bars = bd.bars %}
+<section class="card app-card mb-4" aria-labelledby="breakdown-heading-{{ bd.key }}"><div class="card-body">
+  <h2 class="section-title" id="breakdown-heading-{{ bd.key }}">{{ bd.title }}</h2>
   {% if bars %}
   <table class="table bar-table mb-0">
     <thead class="visually-hidden"><tr><th scope="col">Name</th><th scope="col">Share, scaled to the largest</th><th scope="col">Total value</th><th scope="col">Share</th></tr></thead>
     <tbody>
       {% for b in bars %}
       <tr>
-        {% if view.breakdown == "loaded_by" %}{% set there = to_list('valued', loader=b.label) %}
+        {% if bd.key == "loaded_by" %}{% set there = to_list('valued', loader=b.label) %}
         {% elif b.label == "Not set" %}{% set there = to_list('valued', type_group='none') %}
         {% else %}{% set there = to_list('valued', contract_type=b.label) %}{% endif %}
         <th scope="row" class="fw-normal"><a class="drill" href="{{ there }}">{{ b.label }}</a></th>
@@ -98,4 +98,4 @@
   <p class="text-muted mb-0">No spend data.</p>
   {% endif %}
 </div></section>
-{% endif %}
+{% endfor %}

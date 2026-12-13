@@ -581,7 +581,7 @@ def test_the_contract_list_keeps_several_chosen_departments(detailed, monkeypatc
     [
         (SUPERVISOR, "My department&#39;s contracts", "Spending by contract type"),
         (MANAGER, "My department&#39;s contracts", "Spending by supervisor"),
-        (VP, "My departments&#39; contracts", "Gifford Contracts Heat Map"),
+        ({**VP, "department_ids": [2, 3]}, "My departments&#39; contracts", "Gifford Contracts Heat Map"),
         (CONTRACT_ADMIN, "All contracts", "Gifford Contracts Heat Map"),
         (LEGAL, "All contracts", "Gifford Contracts Heat Map"),
         (FINANCE, "All contracts", "Gifford Contracts Heat Map"),
