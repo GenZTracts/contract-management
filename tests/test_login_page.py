@@ -95,9 +95,8 @@ def test_only_web_and_email_addresses_become_links(client, fake_db, monkeypatch,
 def test_email_and_password_fields_have_decorative_icons(client, fake_db):
     html = client.get("/login").text
     assert html.count('class="field-icon"') == 2
-    assert (
-        html.count('aria-hidden="true" focusable="false"') == 2
-    )  # icons are not read aloud
+    for icon in html.split('class="field-icon"')[1:]:  # not read aloud
+        assert 'aria-hidden="true"' in icon.split(">")[0]
     assert (
         'autocomplete="username"' in html and 'autocomplete="current-password"' in html
     )

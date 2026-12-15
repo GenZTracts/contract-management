@@ -262,9 +262,9 @@ body > main { flex: 1 0 auto; }
 .login-page .app-header-inner { max-width: calc(var(--login-width) + 2rem); padding: 1.45rem 1rem; }
 .login-page .brand img { height: 56px; width: auto; }
 .login-page .brand .wordmark { font-size: 1.3rem; font-weight: 600; }
-.login-page > main { align-items: flex-start; display: flex; justify-content: center; max-width: calc(var(--login-width) + 2rem); padding: 1.75rem 1rem 2.5rem; width: 100%; }
+.login-page > main { align-items: center; display: flex; justify-content: center; max-width: calc(var(--login-width) + 2rem); padding: 1.75rem 1rem calc(1.75rem + 10vh); width: 100%; }
 .login-split { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-raised); display: grid; grid-template-columns: 1fr 1fr; max-width: var(--login-width); min-height: 503px; overflow: hidden; width: 100%; }
-.login-hero { background: linear-gradient(165deg, var(--brand) 0%, var(--brand-dark) 100%); border-bottom: 4px solid var(--accent); color: #fff; display: flex; flex-direction: column; padding: 3.4rem 1.6rem 2.2rem 2.2rem; }
+.login-hero { background: radial-gradient(circle at 100% 0, rgba(255, 255, 255, 0.07) 0 130px, transparent 131px), radial-gradient(circle at 0 100%, rgba(255, 255, 255, 0.05) 0 170px, transparent 171px), radial-gradient(circle at 88% 78%, rgba(255, 255, 255, 0.04) 0 90px, transparent 91px), linear-gradient(165deg, var(--brand) 0%, var(--brand-dark) 100%); border-bottom: 4px solid var(--accent); color: #fff; display: flex; flex-direction: column; padding: 3.4rem 1.6rem 2.2rem 2.2rem; }
 .login-hero .hero-title { font-size: 1.45rem; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; margin: 0 0 1rem; }
 .hero-list { font-size: 0.95rem; list-style: none; margin: 0; padding: 0; }
 .hero-list li { margin-bottom: 0.6rem; padding-left: 1.5rem; position: relative; }
@@ -302,6 +302,11 @@ body > main { flex: 1 0 auto; }
 .field:focus-within .field-icon { stroke: var(--brand); }
 .login-form .field input[type="email"], .login-form .field .pw-input { padding-left: 46px; width: 100%; }
 
+/* Arrow on the button and shield beside the notice. */
+.button-arrow, .notice-shield { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2; vertical-align: -0.22em; }
+.button-arrow { margin-left: 0.35rem; }
+.notice-shield { margin-right: 0.4rem; }
+
 /* Motion: only for people who have not asked for less of it. Everyone else sees
    the finished page at once. */
 @media (prefers-reduced-motion: no-preference) {
@@ -318,6 +323,8 @@ body > main { flex: 1 0 auto; }
   .hero-art { animation: pop-in 0.5s cubic-bezier(.2, .7, .2, 1) 0.55s both; }
   .login-form input { transition: border-color 0.15s, box-shadow 0.15s; }
   .field-icon { transition: stroke 0.15s; }
+  .button-arrow { transition: transform 0.15s; }
+  .login-button:hover .button-arrow { transform: translateX(4px); }
   .login-button { transition: transform 0.15s, box-shadow 0.15s, background-color 0.15s; }
 }
 .login-button:hover { box-shadow: 0 4px 12px color-mix(in srgb, var(--brand) 35%, transparent); transform: translateY(-1px); }
