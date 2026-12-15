@@ -280,6 +280,19 @@
       </table>
     </div>
   </section>
+  {% if pages > 1 %}
+  <nav class="pager d-flex align-items-center justify-content-center gap-3 my-3" aria-label="Contract pages">
+    {% if page > 1 %}
+    <a class="btn btn-outline-secondary btn-sm" rel="prev" aria-label="Previous page"
+       href="{{ link('/contracts', sort=sort, dir=dir, page=page - 1, **active_filters) }}">&#9664; Previous</a>
+    {% else %}<span class="btn btn-outline-secondary btn-sm disabled" aria-hidden="true">&#9664; Previous</span>{% endif %}
+    <span>Page {{ page }} of {{ pages }} &middot; showing {{ first_shown }}&ndash;{{ last_shown }} of {{ matched_count }}</span>
+    {% if page < pages %}
+    <a class="btn btn-outline-secondary btn-sm" rel="next" aria-label="Next page"
+       href="{{ link('/contracts', sort=sort, dir=dir, page=page + 1, **active_filters) }}">Next &#9654;</a>
+    {% else %}<span class="btn btn-outline-secondary btn-sm disabled" aria-hidden="true">Next &#9654;</span>{% endif %}
+  </nav>
+  {% endif %}
   {% endif %}
 
   {% elif tab == "stats" %}

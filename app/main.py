@@ -691,6 +691,8 @@ def build_dashboard(contracts: list[dict], as_of: date) -> dict | None:
 
 # --- Pages: Home, Contracts and Dashboard tabs ------------------------------
 
+PAGE_SIZE = 10  # contracts per page on the Contracts list
+
 TABS = [("home", "Home", "/"), ("contracts", "Contracts", "/contracts")]
 TABS.append(("dashboard", "Dashboard", "/dashboard"))
 TABS.append(("stats", "Statistics", "/stats"))
@@ -777,7 +779,19 @@ def show_tab(request: Request, tab: str):
         sort = asked.get("sort")
         sort = sort if sort in dict(COLUMNS) else "end_date"
         direction = "desc" if asked.get("dir") == "desc" else "asc"
+        matched = sort_contracts(search_contracts(contracts, filters), sort, direction)
+        pages = max(1, -(-len(matched) // PAGE_SIZE))
+        try:
+            page = int(asked.get("page", "1"))
+        except ValueError:
+            page = 1
+        page = min(max(page, 1), pages)
         context.update(
+            page=page,
+            pages=pages,
+            matched_count=len(matched),
+            first_shown=(page - 1) * PAGE_SIZE + 1 if matched else 0,
+            last_shown=min(page * PAGE_SIZE, len(matched)),
             columns=COLUMNS,
             filters=filters,
             active_filters={k: v for k, v in filters.items() if v},
@@ -786,9 +800,7 @@ def show_tab(request: Request, tab: str):
             departments=sorted({c["department"] for c in contracts}),
             types=sorted({c["contract_type"] for c in contracts if c["contract_type"]}),
             status_choices=STATUS_ORDER,
-            contracts=sort_contracts(
-                search_contracts(contracts, filters), sort, direction
-            ),
+            contracts=matched[(page - 1) * PAGE_SIZE : page * PAGE_SIZE],
         )
     if tab == "stats":
         # rakesh's statistics count approved contracts only (a Draft has not been agreed yet).
