@@ -1,0 +1,27 @@
+{# Gmail-style pager: "[rows per page] 1-10 of 18 < >". Shown above and below the table. #}
+{% set keep = dict({"sort": sort, "dir": dir, "per_page": per_page}, **active_filters) %}
+<nav class="pager d-flex flex-wrap align-items-center justify-content-end gap-3 my-2" aria-label="Contract pages">
+  {% if show_size %}
+  <form class="d-flex align-items-center gap-2" method="get" action="/contracts">
+    <input type="hidden" name="sort" value="{{ sort }}">
+    <input type="hidden" name="dir" value="{{ dir }}">
+    {% for k, v in active_filters.items() %}{% if v is string %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% else %}{% for item in v %}<input type="hidden" name="{{ k }}" value="{{ item }}">{% endfor %}{% endif %}{% endfor %}
+    <label for="per-page">Show</label>
+    <select id="per-page" name="per_page" class="form-select form-select-sm w-auto">
+      {% for size in page_sizes %}
+      <option value="{{ size }}"{% if per_page == size %} selected{% endif %}>{% if size == "all" %}All {{ matched_count }} contracts{% else %}{{ size }} per page{% endif %}</option>
+      {% endfor %}
+    </select>
+    <button class="btn btn-sm btn-outline-secondary" type="submit">Apply</button>
+  </form>
+  {% endif %}
+  <span>{{ first_shown }}&ndash;{{ last_shown }} of {{ matched_count }}</span>
+  {% if page > 1 %}
+  <a class="btn btn-outline-secondary btn-sm" rel="prev" aria-label="Previous page" title="Newer"
+     href="{{ link('/contracts', page=page - 1, **keep) }}">&#9664;</a>
+  {% else %}<span class="btn btn-outline-secondary btn-sm disabled" aria-hidden="true">&#9664;</span>{% endif %}
+  {% if page < pages %}
+  <a class="btn btn-outline-secondary btn-sm" rel="next" aria-label="Next page" title="Older"
+     href="{{ link('/contracts', page=page + 1, **keep) }}">&#9654;</a>
+  {% else %}<span class="btn btn-outline-secondary btn-sm disabled" aria-hidden="true">&#9654;</span>{% endif %}
+</nav>
