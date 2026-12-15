@@ -543,7 +543,8 @@ def test_the_contract_list_keeps_several_chosen_departments(detailed, monkeypatc
         "/contracts?department=Cardiology+Test&department=Radiology+Test",
     )
     assert "Cardiology Test, Radiology Test" in page
-    assert page.count('type="hidden" name="department"') == 2
+    # once in the search form and once in the "show N per page" form
+    assert page.count('type="hidden" name="department"') == 4
 
 
 @pytest.mark.parametrize(

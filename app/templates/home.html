@@ -220,6 +220,7 @@
   {% if not contracts %}
   <p class="warn-panel p-3">{{ "No contracts match your search." if active_filters else "There are no contracts for you to see yet." }}</p>
   {% else %}
+  {% with show_size = true %}{% include "_pager.html" %}{% endwith %}
   <section class="panel">
     <div class="table-wrap">
       <table class="contracts-table">
@@ -231,7 +232,7 @@
               <span class="th-label">{{ label }}</span>
               <span class="sort-arrows">
                 {% for d, arrow, word in [("asc", "&#9650;", "Ascending"), ("desc", "&#9660;", "Descending")] %}
-                <a href="{{ link('/contracts', sort=key, dir=d, **active_filters) }}"
+                <a href="{{ link('/contracts', sort=key, dir=d, per_page=per_page, **active_filters) }}"
                    class="{% if key == sort and dir == d %}on{% endif %}"
                    title="{{ word }}" aria-label="Sort {{ label }} {{ word|lower }}">{{ arrow|safe }}</a>
                 {% endfor %}
@@ -280,19 +281,7 @@
       </table>
     </div>
   </section>
-  {% if pages > 1 %}
-  <nav class="pager d-flex align-items-center justify-content-center gap-3 my-3" aria-label="Contract pages">
-    {% if page > 1 %}
-    <a class="btn btn-outline-secondary btn-sm" rel="prev" aria-label="Previous page"
-       href="{{ link('/contracts', sort=sort, dir=dir, page=page - 1, **active_filters) }}">&#9664; Previous</a>
-    {% else %}<span class="btn btn-outline-secondary btn-sm disabled" aria-hidden="true">&#9664; Previous</span>{% endif %}
-    <span>Page {{ page }} of {{ pages }} &middot; showing {{ first_shown }}&ndash;{{ last_shown }} of {{ matched_count }}</span>
-    {% if page < pages %}
-    <a class="btn btn-outline-secondary btn-sm" rel="next" aria-label="Next page"
-       href="{{ link('/contracts', sort=sort, dir=dir, page=page + 1, **active_filters) }}">Next &#9654;</a>
-    {% else %}<span class="btn btn-outline-secondary btn-sm disabled" aria-hidden="true">Next &#9654;</span>{% endif %}
-  </nav>
-  {% endif %}
+  {% if pages > 1 %}{% with show_size = false %}{% include "_pager.html" %}{% endwith %}{% endif %}
   {% endif %}
 
   {% elif tab == "stats" %}

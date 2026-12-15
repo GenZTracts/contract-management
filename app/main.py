@@ -691,7 +691,8 @@ def build_dashboard(contracts: list[dict], as_of: date) -> dict | None:
 
 # --- Pages: Home, Contracts and Dashboard tabs ------------------------------
 
-PAGE_SIZE = 10  # contracts per page on the Contracts list
+PAGE_SIZE = 10  # contracts per page on the Contracts list unless the person picks another
+PAGE_SIZES = ["10", "25", "50", "all"]
 
 TABS = [("home", "Home", "/"), ("contracts", "Contracts", "/contracts")]
 TABS.append(("dashboard", "Dashboard", "/dashboard"))
@@ -780,7 +781,10 @@ def show_tab(request: Request, tab: str):
         sort = sort if sort in dict(COLUMNS) else "end_date"
         direction = "desc" if asked.get("dir") == "desc" else "asc"
         matched = sort_contracts(search_contracts(contracts, filters), sort, direction)
-        pages = max(1, -(-len(matched) // PAGE_SIZE))
+        per_page = asked.get("per_page", "")
+        per_page = per_page if per_page in PAGE_SIZES else str(PAGE_SIZE)
+        size = max(len(matched), 1) if per_page == "all" else int(per_page)
+        pages = max(1, -(-len(matched) // size))
         try:
             page = int(asked.get("page", "1"))
         except ValueError:
@@ -789,9 +793,11 @@ def show_tab(request: Request, tab: str):
         context.update(
             page=page,
             pages=pages,
+            per_page=per_page,
+            page_sizes=PAGE_SIZES,
             matched_count=len(matched),
-            first_shown=(page - 1) * PAGE_SIZE + 1 if matched else 0,
-            last_shown=min(page * PAGE_SIZE, len(matched)),
+            first_shown=(page - 1) * size + 1 if matched else 0,
+            last_shown=min(page * size, len(matched)),
             columns=COLUMNS,
             filters=filters,
             active_filters={k: v for k, v in filters.items() if v},
@@ -800,7 +806,7 @@ def show_tab(request: Request, tab: str):
             departments=sorted({c["department"] for c in contracts}),
             types=sorted({c["contract_type"] for c in contracts if c["contract_type"]}),
             status_choices=STATUS_ORDER,
-            contracts=matched[(page - 1) * PAGE_SIZE : page * PAGE_SIZE],
+            contracts=matched[(page - 1) * size : page * size],
         )
     if tab == "stats":
         # rakesh's statistics count approved contracts only (a Draft has not been agreed yet).

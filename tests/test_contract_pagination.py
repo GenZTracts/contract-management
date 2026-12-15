@@ -29,7 +29,7 @@ def page(monkeypatch, n, query=""):
 
 def test_ten_contracts_per_page_with_a_next_link(monkeypatch):
     html = page(monkeypatch, 25, "?sort=vendor&dir=asc")
-    assert len(set(re.findall(r"Vendor\d\d", html))) == 10 and "Page 1 of 3" in html
+    assert len(set(re.findall(r"Vendor\d\d", html))) == 10 and "1&ndash;10 of 25" in html
     assert 'aria-label="Next page"' in html and "page=2" in html
 
 
@@ -40,6 +40,16 @@ def test_later_pages_continue_and_the_last_has_the_remainder(monkeypatch):
 
 
 def test_bad_page_numbers_fall_back_and_short_lists_have_no_pager(monkeypatch):
-    assert "Page 3 of 3" in page(monkeypatch, 25, "?page=99")
-    assert "Page 1 of 3" in page(monkeypatch, 25, "?page=abc")
-    assert "Contract pages" not in page(monkeypatch, 10)
+    assert "21&ndash;25 of 25" in page(monkeypatch, 25, "?page=99")
+    assert "1&ndash;10 of 25" in page(monkeypatch, 25, "?page=abc")
+    short = page(monkeypatch, 10)
+    assert "1&ndash;10 of 10" in short and "Next page" not in short
+
+
+def test_the_per_page_dropdown_shows_more_or_all_contracts(monkeypatch):
+    html = page(monkeypatch, 60, "?sort=vendor&dir=asc&per_page=25")
+    assert len(set(re.findall(r"Vendor\d\d", html))) == 25 and "1&ndash;25 of 60" in html
+    html = page(monkeypatch, 60, "?sort=vendor&dir=asc&per_page=all")
+    assert len(set(re.findall(r"Vendor\d\d", html))) == 60 and "1&ndash;60 of 60" in html
+    assert "All 60 contracts" in html and "Contract pages" in html
+    assert "1&ndash;10 of 60" in page(monkeypatch, 60, "?per_page=7")
