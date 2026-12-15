@@ -1,11 +1,14 @@
-{# Gmail-style pager: "[rows per page] 1-10 of 18 < >". Shown above and below the table. #}
-{% set keep = dict({"sort": sort, "dir": dir, "per_page": per_page}, **active_filters) %}
-<nav class="pager d-flex flex-wrap align-items-center justify-content-end gap-3 my-2" aria-label="Contract pages">
+{# Gmail-style pager: "[rows per page] 1-10 of 18 < >". Shown above and below the table.
+   Used by the Contracts list and by Home's Pending approval. Home passes pager_action,
+   pager_keep (the filters to carry along) and pager_anchor; Contracts passes nothing extra. #}
+{% set action = pager_action if pager_action is defined else "/contracts" %}
+{% set anchor = pager_anchor if pager_anchor is defined else "" %}
+{% set base = pager_keep if pager_keep is defined else dict({"sort": sort, "dir": dir}, **active_filters) %}
+{% set keep = dict(base, per_page=per_page) %}
+<nav class="pager d-flex flex-wrap align-items-center justify-content-end gap-3 my-2" aria-label="{{ pager_label if pager_label is defined else 'Contract pages' }}">
   {% if show_size %}
-  <form class="d-flex align-items-center gap-2" method="get" action="/contracts">
-    <input type="hidden" name="sort" value="{{ sort }}">
-    <input type="hidden" name="dir" value="{{ dir }}">
-    {% for k, v in active_filters.items() %}{% if v is string %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% else %}{% for item in v %}<input type="hidden" name="{{ k }}" value="{{ item }}">{% endfor %}{% endif %}{% endfor %}
+  <form class="d-flex align-items-center gap-2" method="get" action="{{ action }}{{ anchor }}">
+    {% for k, v in base.items() %}{% if v is string %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% else %}{% for item in v %}<input type="hidden" name="{{ k }}" value="{{ item }}">{% endfor %}{% endif %}{% endfor %}
     <label for="per-page">Show</label>
     <select id="per-page" name="per_page" class="form-select form-select-sm w-auto">
       {% for size in page_sizes %}
@@ -18,10 +21,10 @@
   <span>{{ first_shown }}&ndash;{{ last_shown }} of {{ matched_count }}</span>
   {% if page > 1 %}
   <a class="btn btn-outline-secondary btn-sm" rel="prev" aria-label="Previous page" title="Newer"
-     href="{{ link('/contracts', page=page - 1, **keep) }}">&#9664;</a>
+     href="{{ link(action, page=page - 1, **keep) }}{{ anchor }}">&#9664;</a>
   {% else %}<span class="btn btn-outline-secondary btn-sm disabled" aria-hidden="true">&#9664;</span>{% endif %}
   {% if page < pages %}
   <a class="btn btn-outline-secondary btn-sm" rel="next" aria-label="Next page" title="Older"
-     href="{{ link('/contracts', page=page + 1, **keep) }}">&#9654;</a>
+     href="{{ link(action, page=page + 1, **keep) }}{{ anchor }}">&#9654;</a>
   {% else %}<span class="btn btn-outline-secondary btn-sm disabled" aria-hidden="true">&#9654;</span>{% endif %}
 </nav>

@@ -101,6 +101,15 @@
 
   <section class="row g-3">
     <div class="col-12">
+      {# The same pager as the Contracts page (_pager.html), above the box on the right. #}
+      {% with show_size = true, page = pager.page, pages = pager.pages, per_page = pager.per_page,
+              page_sizes = pager_sizes, matched_count = pager.matched_count,
+              first_shown = pager.first_shown, last_shown = pager.last_shown,
+              pager_action = "/", pager_anchor = "#pending-approval",
+              pager_keep = {"department": selected_departments},
+              pager_label = "Pending approval pages" %}
+      {% include "_pager.html" %}
+      {% endwith %}
       <div class="card app-card h-100" id="pending-approval">
         <form class="card-body pending-form" autocomplete="off">
           <div class="pending-head">

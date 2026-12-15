@@ -31,7 +31,7 @@ def test_a_step_outside_the_workflow_is_rejected():
 
 def test_samples_follow_the_department_filter():
     pending = {"count": 0, "rows": []}
-    assert add_samples(pending, [])["count"] == 5
+    assert add_samples(pending, [])["count"] == 8
     only = add_samples(pending, ["Synthetic Radiology"])
     assert only["count"] == 1 and only["rows"][0]["sample"]
 

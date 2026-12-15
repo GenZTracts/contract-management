@@ -519,7 +519,7 @@ def test_select_all_only_ticks_the_boxes(detailed, monkeypatch):
     after = open_page(
         monkeypatch, CONTRACT_ADMIN, "/?select_all=1&applied=Radiology+Test"
     )
-    boxes = re.findall(r'<input[^>]*name="department"[^>]*>', after)
+    boxes = re.findall(r'<input[^>]*type="checkbox"[^>]*name="department"[^>]*>', after)
     assert len(boxes) >= 2 and all("checked" in box for box in boxes)
     assert '<details class="position-relative" open>' in after  # menu stays open
     assert re.search(r"Departments:\s+Radiology Test", after)  # nothing was applied
@@ -909,3 +909,54 @@ def test_expired_is_red_on_the_dashboard(detailed, monkeypatch):
     assert "dashboard.css" in open_page(monkeypatch, CONTRACT_ADMIN, "/dashboard")
     for path in ("/", "/contracts"):
         assert "dashboard.css" not in open_page(monkeypatch, CONTRACT_ADMIN, path)
+
+
+def test_pending_approval_pages_default_to_five_with_a_size_menu():
+    from app.home_summary import PENDING_PAGE_SIZES, paginate
+
+    assert PENDING_PAGE_SIZES == ["5", "10", "20", "50", "all"]
+    rows = list(range(12))
+    assert paginate(rows, 1, "")["rows"] == [0, 1, 2, 3, 4]  # default 5
+    assert paginate(rows, 3, "5")["rows"] == [10, 11] and paginate(rows, 3, "5")["pages"] == 3
+    assert len(paginate(rows, 1, "10")["rows"]) == 10 and paginate(rows, 2, "10")["rows"] == [10, 11]
+    assert paginate(rows, 1, "all")["rows"] == rows and paginate(rows, 1, "all")["pages"] == 1
+    # Anything odd falls back to something real instead of an error.
+    assert paginate(rows, "x", "7")["page"] == 1 and paginate(rows, "x", "7")["per_page"] == "5"
+    assert paginate(rows, 99, "5")["page"] == 3
+    empty = paginate([], 1, "5")
+    assert empty["pages"] == 1 and empty["first_shown"] == 0 and empty["last_shown"] == 0
+
+
+def test_pending_approval_pager_sits_above_the_box_and_reuses_the_contracts_pager(
+    detailed, monkeypatch
+):
+    first = open_page(monkeypatch, CONTRACT_ADMIN, "/")
+    before_box = first.split('id="pending-approval"')[0]
+    # The Contracts page's own pager markup, above the Pending approval box.
+    assert 'aria-label="Pending approval pages"' in before_box
+    assert 'name="per_page"' in before_box and 'rel="next"' in before_box
+    for size in ("5 per page", "10 per page", "20 per page", "50 per page", "All "):
+        assert size in before_box
+    box = first.split('id="pending-approval"')[1]
+    assert box.count('class="pending-item"') == 5
+    assert "1&ndash;5 of" in before_box
+
+    second = open_page(monkeypatch, CONTRACT_ADMIN, "/?page=2")
+    assert 'rel="prev"' in second.split('id="pending-approval"')[0]
+
+    ten = open_page(monkeypatch, CONTRACT_ADMIN, "/?per_page=10")
+    assert ten.split('id="pending-approval"')[1].count('class="pending-item"') > 5
+    everything = open_page(monkeypatch, CONTRACT_ADMIN, "/?per_page=all")
+    assert 'rel="next"' not in everything.split('id="pending-approval"')[0]
+
+
+def test_pending_approval_pager_keeps_the_department_filter(detailed, monkeypatch):
+    page = open_page(monkeypatch, CONTRACT_ADMIN, "/?department=Radiology+Test&per_page=5")
+    pager = page.split('id="pending-approval"')[0]
+    assert 'name="department" value="Radiology Test"' in pager
+
+
+def test_contracts_page_pager_is_unchanged(detailed, monkeypatch):
+    page = open_page(monkeypatch, CONTRACT_ADMIN, "/contracts")
+    assert 'aria-label="Contract pages"' in page and "10 per page" in page
+    assert 'action="/contracts"' in page
