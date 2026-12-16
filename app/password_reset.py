@@ -4,6 +4,7 @@ Plain HTML forms only (no JavaScript). Every POST checks a CSRF token.
 """
 
 import logging
+import os
 import secrets
 
 import pyodbc
@@ -105,9 +106,19 @@ def notifications(request: Request):
     return _notifications_page(request, user)
 
 
+def _app_address(request: Request) -> str:
+    """The address people use to reach the app: APP_BASE_URL if set, else the one
+    the User Admin has open (which may only work on their own computer).
+    """
+    configured = os.environ.get("APP_BASE_URL", "").strip()
+    if configured.lower().startswith(("https://", "http://")):
+        return configured.rstrip("/")
+    return str(request.base_url).rstrip("/")
+
+
 def _link_page(request, user, token: str, email_note: str):
     """Shown once: the link is not stored anywhere (only its hash is)."""
-    link = str(request.base_url).rstrip("/") + "/reset/" + token
+    link = _app_address(request) + "/reset/" + token
     response = render(
         request,
         "reset_link.html",
