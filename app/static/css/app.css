@@ -785,16 +785,17 @@ a.stat-link:hover .money-card { box-shadow: var(--shadow-raised); }
 /* Domino's style: a row of round checkpoints joined by a progress line, labels below. */
 .tracker { list-style: none; margin: 0; padding: 0; display: flex; counter-reset: stage; width: 100%; }
 .tr-step {
-  --tone: var(--bad-line); --tone-bg: var(--bad-bg); --tone-text: var(--bad-text);
+  --tone: var(--switch-off); --tone-bg: var(--surface); --tone-text: var(--muted);  /* not started: white */
   counter-increment: stage; flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; position: relative; text-align: center;
   padding: 2.6rem 0.25rem 0; font-size: 0.75rem; line-height: 1.25; color: var(--text);
 }
 .tr-step.tr-done { --tone: var(--ok-line); --tone-bg: var(--ok-bg); --tone-text: var(--ok-text); }
+.tr-step.tr-declined { --tone: var(--bad-line); --tone-bg: var(--bad-bg); --tone-text: var(--bad-text); }
 .tr-step.tr-current { --tone: var(--warn-line); --tone-bg: var(--warn-bg); --tone-text: var(--warn-text); }
 /* The joining line is two halves per step, so it stays straight whatever the step's width.
-   The line after a finished step is green; after any other step it is red (not complete). */
+   The line after a finished step is green; after any other step it is plain (not started). */
 .tr-step::before, .tr-step::after {
-  content: ""; position: absolute; top: 0.85rem; height: 6px; width: 50%; background: var(--bad-line);
+  content: ""; position: absolute; top: 0.85rem; height: 6px; width: 50%; background: var(--border);
 }
 .tr-step::before { left: 0; }
 .tr-step::after { right: 0; }
@@ -827,11 +828,12 @@ a.stat-link:hover .money-card { box-shadow: var(--shadow-raised); }
   border: 2px dashed var(--tone); border-radius: var(--radius);   /* one outline: these belong to this step */
 }
 .tr-members .tr-member { flex: 1 1 0; min-width: 0; border-radius: var(--radius-sm); padding: 0.25rem 0.2rem; }
-.tr-member { border-radius: var(--radius-pill); padding: 0.1rem 0.4rem; border: 1px solid transparent; font-weight: 500; }
+.tr-member { border-radius: var(--radius-pill); padding: 0.1rem 0.4rem; border: 1px solid transparent; font-weight: 700; }
 .tr-m-approved { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok-text); }
 .tr-m-pending { background: var(--corn); border-color: var(--corn-line); color: var(--corn-text); }
-.tr-m-cancelled { background: var(--border-soft); border-color: var(--switch-off); color: var(--muted); }
-.tr-m-waiting, .tr-m-declined { background: var(--bad-bg); border-color: var(--bad-line); color: var(--bad-text); }
+.tr-m-cancelled { background: var(--border-soft); border-color: var(--border); color: var(--switch-off); font-weight: 400; }
+.tr-m-waiting { background: var(--surface); border-color: var(--switch-off); color: var(--muted); }
+.tr-m-declined { background: var(--bad-bg); border-color: var(--bad-line); color: var(--bad-text); }
 .tr-key { list-style: none; display: flex; gap: 1rem; margin: 0.4rem 0 0; padding: 0; font-size: 0.75rem; color: var(--muted); }
 .tr-dot { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 50%; margin-right: 0.3rem; border: 1px solid; }
 .wf-outcome { margin: 0.4rem 0 0; font-size: 0.85rem; color: var(--bad-text); }
@@ -848,7 +850,7 @@ a.stat-link:hover .money-card { box-shadow: var(--shadow-raised); }
 
 .tr-dot.tr-done { background: var(--ok-line); border-color: var(--ok-line); }
 .tr-dot.tr-current { background: var(--corn); border-color: var(--corn-line); }
-.tr-dot.tr-waiting { background: var(--bad-bg); border-color: var(--bad-line); }
+.tr-dot.tr-waiting { background: var(--surface); border-color: var(--switch-off); }
 
 /* Compliance and risk tiles (Home tab) */
 .risk-tile .risk-figure { font-size: 2.25rem; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
@@ -875,8 +877,10 @@ a.stat-link:hover .money-card { box-shadow: var(--shadow-raised); }
 .tr-declined .tr-node { background: var(--bad-line); border-color: var(--bad-text); color: #fff; }
 .tr-dot.tr-current { background: var(--corn); border-color: var(--corn-line); }
 /* After a decline nothing else will happen: grey out the line and every later step. */
-.tr-step.tr-cancelled { --tone: var(--switch-off); --tone-bg: var(--border-soft); --tone-text: var(--muted); color: var(--muted); }
-.tr-cancelled .tr-node { animation: none; }
+/* Cancelled is a solid grey checkpoint with light grey (disabled) text; Not started is a white outline. */
+.tr-step.tr-cancelled { --tone: var(--switch-off); --tone-bg: var(--switch-off); --tone-text: var(--surface); color: var(--switch-off); }
+.tr-cancelled .tr-label, .tr-cancelled .tr-detail { color: var(--switch-off); font-weight: 400; }
+.tr-cancelled .tr-node { animation: none; font-weight: 400; }
 .tr-step.tr-cancelled::before, .tr-step.tr-cancelled::after,
 .tr-step.tr-declined::after, .tr-step.tr-declined + .tr-step::before { background: var(--switch-off); }
 .tr-key { margin: 0 0 0.75rem; }
@@ -907,7 +911,7 @@ a.stat-link:hover .money-card { box-shadow: var(--shadow-raised); }
 .pending-head .tr-key { font-size: calc(0.75rem + 1pt); }
 .pending-head .tr-dot { width: calc(0.7rem + 1pt); height: calc(0.7rem + 1pt); }
 .tr-dot.tr-declined { background: var(--bad-line); border-color: var(--bad-text); }
-.tr-dot.tr-cancelled { background: var(--border-soft); border-color: var(--switch-off); }
+.tr-dot.tr-cancelled { background: var(--switch-off); border-color: var(--switch-off); }
 
 /* Approve / reject on the Contracts page */
 .contracts-table td.decision { min-width: 14rem; white-space: nowrap; }
