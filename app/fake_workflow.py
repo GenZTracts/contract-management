@@ -103,6 +103,31 @@ SAMPLES = (
         # Contract workflow, waiting on the Gifford CEO signature.
         "workflow": wf.track(wf.CONTRACT, 6),
     },
+    # Far-off deadlines, so they sort last and make a second page to try the pager on.
+    {
+        "contract_id": -6,
+        **pick_name("equipment_lease"),
+        "contract_type": "equipment_lease",
+        "department": "Synthetic Oncology",
+        "end_date": date.today() + timedelta(days=500),
+        "workflow": wf.track(wf.PRE_CONTRACT, 1),
+    },
+    {
+        "contract_id": -7,
+        **pick_name("maintenance"),
+        "contract_type": "maintenance",
+        "department": "Synthetic Oncology",
+        "end_date": date.today() + timedelta(days=560),
+        "workflow": wf.track(wf.CONTRACT, 3),
+    },
+    {
+        "contract_id": -8,
+        **pick_name("supplies"),
+        "contract_type": "supplies",
+        "department": "Synthetic Pharmacy",
+        "end_date": date.today() + timedelta(days=620),
+        "workflow": wf.track(wf.PRE_CONTRACT, 2),
+    },
 )
 
 
