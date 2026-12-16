@@ -1,5 +1,5 @@
 {% extends "bank_base.html" %}
-{% block title %}Log in - Gifford Contracts{% endblock %}
+{% block title %}Log in - Contract Management{% endblock %}
 {% block body_class %}login-page{% endblock %}
 {# No Sign up here (a User Admin creates users) and no About page yet: no header links. #}
 {% block guest_nav %}{% endblock %}
@@ -48,7 +48,7 @@
       <label for="email">Work email</label>
       <div class="field">
         <svg class="field-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
-        <input id="email" name="email" type="email" value="{{ email }}" required autocomplete="username" maxlength="255" placeholder="name@yourorganization.org">
+        <input id="email" name="email" type="email" value="{{ email }}" required autofocus autocomplete="username" maxlength="255" placeholder="name@yourorganization.org">
       </div>
       <label for="password">Password</label>
       <div class="pw-field field">
@@ -61,13 +61,13 @@
           <span class="pw-hide">Hidden</span><span class="pw-show">Showing</span>
         </label>
       </div>
-      <button type="submit" class="auth-button btn btn-primary login-button">Log in</button>
+      <button type="submit" class="auth-button btn btn-primary login-button">Log in <svg class="button-arrow" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
     </form>
     <p class="login-help">
       <a href="/forgot">Forgot password?</a>
       {% if site_link("IT_SUPPORT_URL") %}<a href="{{ site_link('IT_SUPPORT_URL') }}">Contact IT support</a>{% else %}<span>Contact IT support</span>{% endif %}
     </p>
-    <p class="login-notice">Authorized users only. Activity on this system may be monitored.</p>
+    <p class="login-notice"><svg class="notice-shield" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" focusable="false"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>Authorized users only. Activity on this system may be monitored.</p>
   </section>
 </div>
 {% endblock %}

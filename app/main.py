@@ -20,7 +20,7 @@ from app.compliance import build_compliance
 from app import contracts as contract_pages
 from app.fake_stage_times import SAMPLE_STAGE_DAYS  # TEMPORARY
 from app.fake_workflow import COMPLIANCE_FIGURES, add_samples  # TEMPORARY
-from app.home_summary import build_summary
+from app.home_summary import PENDING_PAGE_SIZES, build_summary, paginate
 from app.stage_times import build_stage_times
 from app.templating import render
 from db.queries import (
@@ -532,6 +532,15 @@ def show_tab(request: Request, tab: str):
         context["summary"]["pending"] = add_samples(  # TEMPORARY
             context["summary"]["pending"], chosen, today()
         )
+        pending = context["summary"]["pending"]
+        pager = paginate(
+            pending["rows"],
+            request.query_params.get("page"),
+            request.query_params.get("per_page", ""),
+        )
+        pending["rows"] = pager.pop("rows")
+        context["pager"] = pager
+        context["pager_sizes"] = PENDING_PAGE_SIZES
         context["compliance"] = build_compliance(shown, COMPLIANCE_FIGURES)  # TEMPORARY figures
         context["home_departments"] = names
         context["selected_departments"] = chosen

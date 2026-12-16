@@ -312,3 +312,21 @@ def test_every_post_needs_a_form_token(client, fake_db):
         r = admin.post(f"/admin/notifications/1/{action}", data={"csrf_token": "x"})
         assert r.status_code == 403
     assert fake_db.requests[1]["status"] == "Pending"
+
+
+@pytest.mark.parametrize(
+    "setting, start",
+    [
+        ("https://contracts.example.test/", "https://contracts.example.test/reset/"),
+        ("", "http://testserver/reset/"),
+        ("javascript:alert(1)", "http://testserver/reset/"),
+    ],
+)
+def test_reset_links_use_the_shared_address_when_set(
+    client, fake_db, monkeypatch, setting, start
+):
+    monkeypatch.setenv("APP_BASE_URL", setting)
+    person(fake_db)
+    forgot(client, "ann@example.test")
+    admin, _ = login_as(fake_db, "User Admin")
+    assert link_from(send(admin, "/admin/notifications/1/approve")).startswith(start)

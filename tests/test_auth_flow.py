@@ -117,7 +117,7 @@ def test_sign_out_needs_csrf_token(client, fake_db):
 def test_site_title_is_gifford_contracts(client, fake_db):
     for path in ("/login",):
         text = client.get(path).text
-        assert "<title>" in text and "Gifford Contracts</title>" in text
+        assert "<title>Log in - Contract Management</title>" in text
         assert 'alt="Gifford Health Care"' in text
         assert '<span class="wordmark">Contract Management</span></a>' in text
     uid = fake_db.add_user("a@example.test")

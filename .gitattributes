@@ -1,0 +1,2 @@
+# Never rewrite line endings in PDFs (Windows checkouts corrupted two test files).
+*.pdf binary

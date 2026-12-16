@@ -10,7 +10,8 @@ from decimal import Decimal
 
 EXPIRED, COMING_DUE, ACTIVE = "Expired", "Coming due", "Active"
 STATUS_ORDER = (EXPIRED, COMING_DUE, ACTIVE)
-PENDING_LIMIT = 5
+PENDING_PAGE_SIZE = 5  # Pending approval rows per page unless the person picks another
+PENDING_PAGE_SIZES = ["5", "10", "20", "50", "all"]
 
 # A contract waiting for approval carries this value in the contracts.status column.
 PENDING_APPROVAL = "Draft"
@@ -65,8 +66,34 @@ def pending_approval(contracts: list[dict], today: date | None = None) -> dict:
                 "end_date": c["end_date"].isoformat() if c["end_date"] else "not set",
                 **deadline_info(c["end_date"], today),
             }
-            for c in waiting[:PENDING_LIMIT]
+            for c in waiting
         ],
+    }
+
+
+def paginate(rows: list, page, per_page) -> dict:
+    """One page of `rows`, in the same terms the Contracts pager uses.
+
+    `per_page` is one of PENDING_PAGE_SIZES (anything else means the default). A page that
+    is missing, not a number or out of range is clamped to a real page.
+    """
+    per_page = per_page if per_page in PENDING_PAGE_SIZES else str(PENDING_PAGE_SIZE)
+    size = max(len(rows), 1) if per_page == "all" else int(per_page)
+    pages = max(1, -(-len(rows) // size))
+    try:
+        number = int(page)
+    except (TypeError, ValueError):
+        number = 1
+    number = min(max(number, 1), pages)
+    start = (number - 1) * size
+    return {
+        "rows": rows[start : start + size],
+        "page": number,
+        "pages": pages,
+        "per_page": per_page,
+        "matched_count": len(rows),
+        "first_shown": start + 1 if rows else 0,
+        "last_shown": min(start + size, len(rows)),
     }
 
 
