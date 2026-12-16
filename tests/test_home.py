@@ -869,3 +869,14 @@ def test_expired_is_red_on_the_dashboard(detailed, monkeypatch):
     assert "dashboard.css" in open_page(monkeypatch, CONTRACT_ADMIN, "/dashboard")
     for path in ("/", "/contracts"):
         assert "dashboard.css" not in open_page(monkeypatch, CONTRACT_ADMIN, path)
+
+
+def test_the_four_boxes_start_with_total_contract_value(detailed, monkeypatch):
+    page = open_page(monkeypatch, CONTRACT_ADMIN, "/dashboard")
+    boxes = page.split('aria-label="Contract statistics"')[1].split("</section>")[0]
+    assert re.findall(r'class="stat-label">([^<]+)<', boxes) == [
+        "Total contract value",
+        "Active contracts",
+        "Coming due within 30 days",
+        "Expired contracts",
+    ]

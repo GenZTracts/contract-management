@@ -39,6 +39,16 @@
 
 <section class="row g-3 mb-4" aria-label="Contract statistics">
   <div class="col-6 col-lg-3">
+    {% if contract_count %}<a class="stat-link drill" href="{{ to_list('valued') }}" aria-label="List all contracts counted in the total value">{% endif %}
+    <div class="card app-card money-card h-100"><div class="card-body">
+      <div class="stat-label">Total contract value</div>
+      <div class="money-figure">${{ "{:,.0f}".format(total_value) }}</div>
+      <div class="kpi-sub">{{ contract_count }} contract{{ "" if contract_count == 1 else "s" }}</div>
+      <div class="kpi-sub">{{ rd.in_force_pct }}% of value still in force</div>
+    </div></div>
+    {% if contract_count %}</a>{% endif %}
+  </div>
+  <div class="col-6 col-lg-3">
     {% if counts.active %}<a class="stat-link drill" href="{{ to_list('valued', status='ok') }}" aria-label="List active contracts">{% endif %}
     <div class="card app-card stat-card stat-active h-100"><div class="card-body">
       <div class="stat-label">Active contracts</div>
@@ -61,16 +71,6 @@
       <div class="display-6">{{ counts.expired }}</div>
     </div></div>
     {% if counts.expired %}</a>{% endif %}
-  </div>
-  <div class="col-6 col-lg-3">
-    {% if contract_count %}<a class="stat-link drill" href="{{ to_list('valued') }}" aria-label="List all contracts counted in the total value">{% endif %}
-    <div class="card app-card money-card h-100"><div class="card-body">
-      <div class="stat-label">Total contract value</div>
-      <div class="money-figure">${{ "{:,.0f}".format(total_value) }}</div>
-      <div class="kpi-sub">{{ contract_count }} contract{{ "" if contract_count == 1 else "s" }}</div>
-      <div class="kpi-sub">{{ rd.in_force_pct }}% of value still in force</div>
-    </div></div>
-    {% if contract_count %}</a>{% endif %}
   </div>
 </section>
 
