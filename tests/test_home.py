@@ -960,3 +960,14 @@ def test_contracts_page_pager_is_unchanged(detailed, monkeypatch):
     page = open_page(monkeypatch, CONTRACT_ADMIN, "/contracts")
     assert 'aria-label="Contract pages"' in page and "10 per page" in page
     assert 'action="/contracts"' in page
+
+
+def test_the_four_boxes_start_with_total_contract_value(detailed, monkeypatch):
+    page = open_page(monkeypatch, CONTRACT_ADMIN, "/dashboard")
+    boxes = page.split('aria-label="Contract statistics"')[1].split("</section>")[0]
+    assert re.findall(r'class="stat-label">([^<]+)<', boxes) == [
+        "Total contract value",
+        "Active contracts",
+        "Coming due within 30 days",
+        "Expired contracts",
+    ]
